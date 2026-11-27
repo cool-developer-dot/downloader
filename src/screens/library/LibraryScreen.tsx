@@ -1,7 +1,8 @@
 import { memo, useCallback, useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { BackHandler, ScrollView, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 
-import { ds, DsHeader, DsRow, DsRowGroup, DsScreen } from '@/design';
+import { ds, DsHeader, DsIconButton, DsRow, DsRowGroup, DsScreen } from '@/design';
 import { useTranslation } from '@/localization';
 import { useShowInFolderSheetActions } from '@/screens/library/hooks/useShowInFolderSheetAction';
 import { ConfirmModal } from '@/components/modals/ConfirmModal';
@@ -37,8 +38,9 @@ import { countByKind, itemsOfKind, type LibraryKind } from './utils/library-kind
 
 export const LibraryScreen = memo(function LibraryScreen() {
   const { t } = useTranslation();
-  // Design 18: Videos · Audio split the list.
-  const [kind, setKind] = useState<LibraryKind>('video');
+  // The Player tab opens on two folders, Videos and Audio (null); a folder shows its list with its filters.
+  const [kind, setKind] = useState<LibraryKind | null>(null);
+  const [moreVisible, setMoreVisible] = useState(false);
   const {
     visibleItems,
     searchDraft,
@@ -202,6 +204,27 @@ export const LibraryScreen = memo(function LibraryScreen() {
     void refresh();
   }, [refresh]);
 
+  const leaveFolder = useCallback(() => {
+    if (searchDraft) {
+      onChangeSearch('');
+    }
+    setKind(null);
+  }, [onChangeSearch, searchDraft]);
+
+  // Android Back inside a folder goes back to the two folders (only while this tab is the one on screen).
+  useFocusEffect(
+    useCallback(() => {
+      if (kind == null) {
+        return undefined;
+      }
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        leaveFolder();
+        return true;
+      });
+      return () => sub.remove();
+    }, [kind, leaveFolder]),
+  );
+
   // Design 18's "48 videos · 120 songs".
   const counts = countByKind(visibleItems);
   const subtitle =
@@ -215,7 +238,7 @@ export const LibraryScreen = memo(function LibraryScreen() {
     ]
       .filter(Boolean)
       .join(' · ') || undefined;
-  const shownItems = useMemo(() => itemsOfKind(visibleItems, kind), [kind, visibleItems]);
+  const shownItems = useMemo(() => itemsOfKind(visibleItems, kind ?? 'video'), [kind, visibleItems]);
 
   // P9 #708: how many times the video was played, after the menu's usual line.
   const actionPlays = actionItemId ? (playCounts[actionItemId]?.playCount ?? 0) : 0;
@@ -240,10 +263,47 @@ export const LibraryScreen = memo(function LibraryScreen() {
     [folderOrderedIds, foldersById],
   );
 
-  const header = (
+  const folderCountLabel = (folderKind: LibraryKind) =>
+    folderKind === 'audio'
+      ? counts.audio > 0
+        ? t('playerDesign.countAudio', { count: counts.audio })
+        : t('playerDesign.folderAudioEmpty')
+      : counts.videos === 1
+        ? t('playerDesign.countVideosOne')
+        : counts.videos > 0
+          ? t('playerDesign.countVideos', { count: counts.videos })
+          : t('playerDesign.folderVideosEmpty');
+
+  const header =
+    kind == null ? (
+      <View style={{ paddingHorizontal: ds.space.screenX, gap: 10, marginBottom: 10 }}>
+        <DsHeader
+          title={t('library.title')}
+          subtitle={subtitle}
+          action={
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <PrivateHeaderButton />
+              <DsIconButton
+                icon="ellipsis-vertical"
+                accessibilityLabel={t('playerDesign.moreA11y')}
+                onPress={() => setMoreVisible(true)}
+                testID="library-more-button"
+              />
+            </View>
+          }
+          testID="library-header"
+        />
+      </View>
+    ) : (
     <View style={{ paddingHorizontal: ds.space.screenX, gap: 10, marginBottom: 10 }}>
-      <DsHeader title={t('library.title')} subtitle={subtitle} action={<PrivateHeaderButton />} testID="library-header" />
+      <DsHeader
+        title={kind === 'audio' ? t('playerDesign.kindAudio') : t('playerDesign.kindVideos')}
+        subtitle={folderCountLabel(kind)}
+        onBack={leaveFolder}
+        testID="library-header"
+      />
       <LibraryHeaderControls
+        inFolder
         kind={kind}
         onSelectKind={setKind}
         onOpenPlaylists={() => navigation.push(routePaths.playlists)}
@@ -273,40 +333,84 @@ export const LibraryScreen = memo(function LibraryScreen() {
     </View>
   );
 
-  // Design 18's last card: Include / exclude folders, and the other ways to play (videos on the phone, a stream).
-  const footer = (
-    <DsRowGroup testID="library-more">
+  // ⋮ on the Player tab: the other ways to play (playlists, a stream, videos on the phone) and Include / exclude folders.
+  const moreActions = useMemo<ActionSheetItem[]>(
+    () => [
+      {
+        id: 'playlists',
+        label: t('playerDesign.kindPlaylists'),
+        onPress: () => {
+          setMoreVisible(false);
+          navigation.push(routePaths.playlists);
+        },
+      },
+      {
+        id: 'network',
+        label: t('playerDesign.rowNetwork'),
+        onPress: () => {
+          setMoreVisible(false);
+          navigation.push(routePaths.networkStream);
+        },
+      },
+      {
+        id: 'device-videos',
+        label: t('playerDesign.rowDeviceVideos'),
+        onPress: () => {
+          setMoreVisible(false);
+          navigation.push(routePaths.deviceVideos);
+        },
+      },
+      {
+        id: 'folders',
+        label:
+          hiddenFolderCount > 0
+            ? `${t('playerDesign.rowFolders')} · ${t('playerDesign.rowFoldersHidden', { count: hiddenFolderCount })}`
+            : t('playerDesign.rowFolders'),
+        onPress: () => {
+          setMoreVisible(false);
+          openFolderVisibility();
+        },
+      },
+    ],
+    [hiddenFolderCount, openFolderVisibility, t],
+  );
+
+  // The Player tab's home: the two folders.
+  const folders = (
+    <DsRowGroup testID="library-folders">
       <DsRow
-        icon="sliders-horizontal"
-        title={t('playerDesign.rowFolders')}
-        value={hiddenFolderCount > 0 ? t('playerDesign.rowFoldersHidden', { count: hiddenFolderCount }) : undefined}
-        onPress={openFolderVisibility}
-        testID="library-folder-visibility"
+        icon="film"
+        title={t('playerDesign.kindVideos')}
+        subtitle={folderCountLabel('video')}
+        trailing="chevron"
+        onPress={() => setKind('video')}
+        testID="library-folder-video"
       />
       <DsRow
-        icon="smartphone"
-        title={t('playerDesign.rowDeviceVideos')}
-        subtitle={t('playerDesign.rowDeviceVideosSub')}
-        onPress={() => navigation.push(routePaths.deviceVideos)}
-        accessibilityLabel={t('deviceVideos.open')}
-        testID="library-device-videos"
-      />
-      <DsRow
-        icon="globe"
-        title={t('playerDesign.rowNetwork')}
-        onPress={() => navigation.push(routePaths.networkStream)}
-        accessibilityLabel={t('playerEngine.streamOpenA11y')}
-        testID="library-network-stream"
+        icon="music"
+        title={t('playerDesign.kindAudio')}
+        subtitle={folderCountLabel('audio')}
+        trailing="chevron"
+        onPress={() => setKind('audio')}
+        testID="library-folder-audio"
       />
     </DsRowGroup>
   );
 
   return (
     <DsScreen scroll={false} testID="library-screen">
-      {status !== 'ready' ? header : null}
+      {status !== 'ready' || kind == null ? header : null}
       {playlists.selecting ? (
         <LibrarySelectionBar count={playlists.selectedCount} onAdd={playlists.addSelected} onCancel={playlists.cancel} />
       ) : null}
+
+      <ActionSheetModal
+        visible={moreVisible}
+        onClose={() => setMoreVisible(false)}
+        title={t('playerDesign.moreTitle')}
+        actions={moreActions}
+        testID="library-more-sheet"
+      />
 
       <ActionSheetModal
         visible={folderSelectionSheetVisible}
@@ -351,6 +455,10 @@ export const LibraryScreen = memo(function LibraryScreen() {
 
       {status === 'loading' ? (
         <LibrarySkeleton />
+      ) : kind == null && status !== 'error' && status !== 'empty' ? (
+        <ScrollView contentContainerStyle={{ paddingHorizontal: ds.space.screenX, paddingBottom: 16 }}>
+          {folders}
+        </ScrollView>
       ) : status === 'error' ? (
         <LibraryErrorState
           message={error ?? 'Something went wrong while loading your library.'}
@@ -406,7 +514,6 @@ export const LibraryScreen = memo(function LibraryScreen() {
           onLongPressItem={playlists.selecting ? playlists.toggle : openItemActions}
           selectedIds={playlists.selectedIds}
           listHeaderComponent={header}
-          listFooterComponent={footer}
           listEmptyComponent={
             <EmptyState
               icon={kind === 'audio' ? 'music-note-outline' : 'video-outline'}
@@ -416,9 +523,6 @@ export const LibraryScreen = memo(function LibraryScreen() {
           }
         />
       )}
-      {status !== 'ready' && status !== 'loading' ? (
-        <View style={{ paddingHorizontal: ds.space.screenX, paddingBottom: 16 }}>{footer}</View>
-      ) : null}
     </DsScreen>
   );
 });

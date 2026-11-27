@@ -2640,6 +2640,33 @@ the keyboard still open → right PIN unlocks; warm lock → keyboard; prompt �
 with no keyboard left; New Recovery Code screen: Back → hint → dots/hint reopen it. Gates: tsc 0, lint 0, JS
 2,772/2,772. Not covered: the tester's own phone (Xiaomi) — needs their check.
 
+### 4.44 Simpler Player: settings inside the player, two folders (branch `claude/player-simple`, 2026-11-27)
+
+The owner found the Player cluttered (a page of chips, tiles and Up next under the video; a 56-row ⋮ list) and asked
+for "settings inside the player, like any player" and only two folders, Video and Audio. Changes:
+
+- **No portrait page.** `pageLayout` is `false` in `PlayerScreen.tsx`: portrait uses the same black stage as full
+  screen (top bar, controls on the video, timeline). The page parts (header, card overlay, `PlayerPageBody`, tab bar)
+  are dormant behind that one line — delete them in a cleanup once the owner is happy.
+- **Quick buttons on the video** (`components/PlayerQuickActions.tsx`, under the top bar): Lock, Mute, Audio only,
+  Speed (tap = speed button, long-press = list), Subtitles. Lock, Mute and Speed follow Customize controls as before
+  (they replace the old lock button and the dock's mute / speed); the dock keeps only the info line.
+- **⋮ = in-player panel** (`page/PlayerSettingsPanel.tsx`): dark, along the end edge in landscape, a bottom sheet in
+  portrait. Icons drawn from the options registry by id (so each acts exactly as its row): Audio track (several tracks
+  only), Subtitles, Audio only, Up next, Screenshot, Add bookmark, Add to playlist, Video tools; Play options: Speed,
+  A–B repeat, Sleep timer, Equalizer, Jump to time, Frame by frame, Night mode, Shuffle; Video: Aspect ratio, Mirror,
+  Orientation, Stream quality (streams only), Info overlay. On / off options show filled. "When the video ends" is a
+  Stop / Repeat one / Repeat all switch. "All settings" opens the old full list (nothing removed).
+- **Customize controls** no longer offers the page groups; the others read "Top bar", "On the video", "Quick buttons".
+- **Player tab** (`LibraryScreen.tsx`): opens on two folders, Videos and Audio, with counts. A folder shows its list
+  with its filter chips and search (`LibraryHeaderControls` `inFolder`); Back (header or Android) returns to the two
+  folders. Playlists, network stream, videos on this device and Include / exclude folders moved to a ⋮ menu.
+
+Emulator (Pixel 8, release build), PASS: two folders → Videos list → Back → folders; ⋮ menu (4 entries); portrait
+player with quick buttons; panel in portrait and landscape; Night mode on/off, Repeat all / Stop, Speed opens its
+sheet, All settings opens the full list, Audio only from the quick row. Gates: tsc 0, lint (no new warnings), JS
+2,772/2,772. Not covered: real phone; RTL (Urdu) look of the panel; TalkBack pass.
+
 ## 5. How to resume
 
 1. **Read `docs/ARCHITECTURE.md` in full** if you haven't. It is the spec. Then `docs/ROADMAP.md` for what comes next.

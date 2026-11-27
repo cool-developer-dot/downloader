@@ -111,4 +111,9 @@ export const playerDesignUr: CatalogStrings<typeof playerDesignEn> = {
   start: 'شروع کریں',
   trimTitle: 'ویڈیو کاٹیں',
   saveAsNew: 'نئی نقل محفوظ کریں',
+  folderVideosEmpty: 'ابھی کوئی ویڈیو نہیں',
+  folderAudioEmpty: 'ابھی کوئی آڈیو نہیں',
+  folderBackA11y: 'ویڈیوز اور آڈیو فولڈرز پر واپس',
+  moreTitle: 'مزید',
+  moreA11y: 'مزید: پلے لسٹس، نیٹ ورک اسٹریم، اس ڈیوائس کی ویڈیوز، فولڈرز',
 };

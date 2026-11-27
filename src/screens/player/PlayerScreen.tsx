@@ -102,7 +102,7 @@ import {
 } from '@/player/gesture-settings-preference';
 import { useSwipeSeek } from '@/player/use-swipe-seek';
 import { useDownloadsStore } from '@/store/downloads';
-import { resolveOrientationIcon, resolveVolumeIcon } from '@/player/volume-icons';
+import { resolveOrientationIcon } from '@/player/volume-icons';
 import {
   closePlayerSession,
   openPlayerSession,
@@ -113,8 +113,6 @@ import {
   type LivePlayerSession,
 } from '@/player/session-host';
 import { Button } from '@/components/buttons/Button';
-import { IconButton } from '@/components/buttons/IconButton';
-import { Pressable } from '@/components/base/Pressable';
 import { getPlayerSupportContext } from '@/support';
 import { openSupportWithContext } from '@/support/support-navigation';
 import { DsHeader, ds } from '@/design';
@@ -122,7 +120,8 @@ import { DS_TAB_ROUTES, DsTabBarView } from '@/navigation/components/DsTabBar';
 import { routePaths, tabRouteNames } from '@/navigation/constants';
 
 import { PlayerControls } from './components/PlayerControls';
-import { PlayerLockButton, PlayerLockedOverlay } from './components/PlayerLockControl';
+import { PlayerLockedOverlay } from './components/PlayerLockControl';
+import { PlayerQuickActions, type PlayerQuickAction } from './components/PlayerQuickActions';
 import { PlayerAdjustmentHud } from './components/PlayerAdjustmentHud';
 import { SpeedSheet } from './engine/SpeedSheet';
 import { OrientationSheet } from './components/OrientationSheet';
@@ -141,6 +140,7 @@ import { LongPressSpeedPill } from './page/LongPressSpeedPill';
 import { PlayerCardOverlay } from './page/PlayerCardOverlay';
 import { PlayerOptionsSheet } from './page/PlayerOptionsSheet';
 import { PlayerPageBody } from './page/PlayerPageBody';
+import { PlayerSettingsPanel } from './page/PlayerSettingsPanel';
 import { NOT_YET_ACTIONS, type PlayerPageAction } from './page/player-page-actions';
 import { SeekIntervalSheet } from './page/SeekIntervalSheet';
 import { announcePlayer, usePlayerNotYet } from './page/use-player-not-yet';
@@ -321,6 +321,8 @@ const PlayerSessionView = memo(function PlayerSessionView({
   const [speedSheetOpen, setSpeedSheetOpen] = useState(false);
   // P1: the ⋮ Video options menu, the seek interval and jump-to-time sheets, and the (non-modal) frame panel.
   const [optionsOpen, setOptionsOpen] = useState(false);
+  // ⋮ on the video: the in-player settings panel (its "All settings" opens the full options list).
+  const [panelOpen, setPanelOpen] = useState(false);
   const [seekIntervalOpen, setSeekIntervalOpen] = useState(false);
   const [jumpOpen, setJumpOpen] = useState(false);
   // P2: the Aspect ratio (#564–#566) or the Mirror / Flip (#573) sheet.
@@ -435,7 +437,6 @@ const PlayerSessionView = memo(function PlayerSessionView({
   const { mode: orientationMode, setMode: setOrientationMode } = usePlayerOrientation();
 
   const isMuted = volume.available ? volume.isMuted : session.isMuted;
-  const volumeLevel = volume.available ? volume.level : session.volume;
 
   useEffect(() => {
     if (!volume.available) {
@@ -911,6 +912,7 @@ const PlayerSessionView = memo(function PlayerSessionView({
     speedSheetOpen ||
     orientationSheetOpen ||
     optionsOpen ||
+    panelOpen ||
     seekIntervalOpen ||
     jumpOpen ||
     displaySheet != null ||
@@ -1378,7 +1380,7 @@ const PlayerSessionView = memo(function PlayerSessionView({
     showControls();
     setSpeedSheetOpen(false);
     setOrientationSheetOpen(false);
-    setOptionsOpen(true);
+    setPanelOpen(true);
   }, [endLongPress, showControls]);
 
   /** Every chip, tile, row and menu entry of the page (see page/player-page-actions.ts for which is which). */
@@ -1590,7 +1592,9 @@ const PlayerSessionView = memo(function PlayerSessionView({
   // Up next and the tab bar. Full screen and landscape keep the black stage (the design draws no frame for them).
   // The video surface sits at the same place in the tree in both, so switching never remounts the player's view.
   // In picture-in-picture the window is the small PiP window: the picture alone, never the page around it.
-  const pageLayout = !isFullscreen && !pipActive && window.height >= window.width && !showError;
+  // 2026-11-27 (owner): the Player is the black stage in portrait too — controls and settings on the video, no page
+  // of chips and tiles under it. The page parts below (header, card, PlayerPageBody, tab bar) are dormant behind this.
+  const pageLayout = false;
   // #721's box: full screen, controls hidden. A top subtitle (P4) keeps below it.
   const infoBoxVisible = showInfo && !pageLayout && !overlayVisible && !session.isSeeking && !startupCoverVisible;
   // Locked on the page: the controls under the lock overlay are hidden from TalkBack too, not only from touch.
@@ -1697,6 +1701,58 @@ const PlayerSessionView = memo(function PlayerSessionView({
     },
     ui: optionsUi,
   };
+  // The one-tap buttons on the video (lock, mute and speed as the user's Customize controls say; audio only and
+  // subtitles always). Everything else is in the ⋮ panel.
+  const subtitlesShowing = subtitles.current.kind !== 'off';
+  const quickActions: PlayerQuickAction[] = [
+    ...(videoButtons.lock
+      ? [{ id: 'lock', icon: 'lock' as const, accessibilityLabel: t('player.lockScreen'), onPress: onLock }]
+      : []),
+    ...(dockButtons.includes('mute')
+      ? [
+          {
+            id: 'mute',
+            icon: isMuted ? ('volume-x' as const) : ('volume-2' as const),
+            accessibilityLabel: isMuted ? t('player.unmute') : t('player.mute'),
+            active: isMuted,
+            disabled: Boolean(session.error),
+            onPress: onToggleMute,
+          },
+        ]
+      : []),
+    {
+      id: 'audioOnly',
+      icon: 'headphones',
+      accessibilityLabel: t('playerEngine.audioOnly'),
+      active: engine.audioOnly,
+      disabled: Boolean(session.error),
+      onPress: () => {
+        bumpControls();
+        engine.sheets.audio.engine.setAudioOnly(!engine.audioOnly);
+      },
+    },
+    ...(dockButtons.includes('speed')
+      ? [
+          {
+            id: 'speed',
+            text: formatPlaybackRateLabel(session.playbackRate),
+            accessibilityLabel: t('player.playbackSpeedSelected', { rate: formatPlaybackRateLabel(session.playbackRate) }),
+            disabled: Boolean(session.error),
+            onPress: onSpeedButton,
+            onLongPress: onOpenSpeed,
+          },
+        ]
+      : []),
+    {
+      id: 'subtitles',
+      icon: 'captions',
+      accessibilityLabel: t('videoPlayer.chipSubsA11y'),
+      active: subtitlesShowing,
+      disabled: Boolean(session.error),
+      onPress: () => onPageAction('subs'),
+    },
+  ];
+
   const closeDesignPage = () => setDesignPage(null);
   const openPlayerSettings = () => {
     setDesignPage(null);
@@ -1897,8 +1953,8 @@ const PlayerSessionView = memo(function PlayerSessionView({
                   showPreviousNext={videoButtons.previousNext}
                 />
               ) : null}
-              {overlayVisible && !startupCoverVisible && !showError && videoButtons.lock ? (
-                <PlayerLockButton onLock={onLock} />
+              {overlayVisible && !startupCoverVisible && !showError ? (
+                <PlayerQuickActions actions={quickActions} />
               ) : null}
             </>
           )}
@@ -1994,41 +2050,10 @@ const PlayerSessionView = memo(function PlayerSessionView({
             onClearLoop={repeat.clear}
             bookmarkMarkers={p9.markers}
           />
-          {session.isSeeking ? null : (
+          {/* The info line (#721); mute and speed are quick buttons on the video now. */}
+          {session.isSeeking || !showInfo ? null : (
             <Box row style={styles.dockActions}>
-              {/* P8 #692: the user's buttons in their order (nothing saved: volume, then speed), the info line after the first. */}
-              {dockButtons.map((button, index) => (
-                <Fragment key={button}>
-                  {button === 'mute' ? (
-                    <IconButton
-                      icon={resolveVolumeIcon(volumeLevel, isMuted)}
-                      size="small"
-                      variant="ghost"
-                      color={session.error ? 'disabled' : 'inverse'}
-                      accessibilityLabel={isMuted ? t('player.unmute') : t('player.mute')}
-                      disabled={Boolean(session.error)}
-                      onPress={onToggleMute}
-                    />
-                  ) : (
-                    <Pressable
-                      onPress={onSpeedButton}
-                      onLongPress={onOpenSpeed}
-                      disabled={Boolean(session.error)}
-                      accessibilityRole="button"
-                      accessibilityLabel={t('player.playbackSpeedSelected', {
-                        rate: formatPlaybackRateLabel(session.playbackRate),
-                      })}
-                      hitSlop={8}
-                      style={styles.speedChip}>
-                      <Text variant="caption" color="white">
-                        {formatPlaybackRateLabel(session.playbackRate)}
-                      </Text>
-                    </Pressable>
-                  )}
-                  {index === 0 && showInfo ? dockInfoLine : null}
-                </Fragment>
-              ))}
-              {dockButtons.length === 0 && showInfo ? dockInfoLine : null}
+              {dockInfoLine}
             </Box>
           )}
         </Box>
@@ -2162,6 +2187,16 @@ const PlayerSessionView = memo(function PlayerSessionView({
         selectedMode={orientationMode}
         onSelect={onSelectOrientation}
         onClose={onCloseOrientation}
+      />
+      <PlayerSettingsPanel
+        visible={panelOpen}
+        context={optionsContext}
+        landscape={window.width > window.height}
+        endAction={repeat.endAction}
+        onSelectEndAction={repeat.setEndAction}
+        onOpenSubtitles={() => onPageAction('subs')}
+        onOpenAllSettings={() => setOptionsOpen(true)}
+        onClose={() => setPanelOpen(false)}
       />
       <PlayerOptionsSheet
         visible={optionsOpen}
@@ -2501,15 +2536,5 @@ const styles = StyleSheet.create({
   pageInfoLine: {
     paddingHorizontal: ds.space.screenX,
     paddingTop: ds.space.grid,
-  },
-  speedChip: {
-    minWidth: 44,
-    height: 28,
-    paddingHorizontal: 10,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(255,255,255,0.5)',
   },
 });

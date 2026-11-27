@@ -69,6 +69,8 @@ export type LibraryHeaderControlsProps = {
   onToggleViewMode: () => void;
   onReset: () => void;
   testID?: string;
+  /** Inside the Videos or Audio folder: no kind chips (the folder is the kind); the search button ends the filter row. */
+  inFolder?: boolean;
   /** P9 #711: the length filter (a chip and its sheet); omitted: no chip. */
   durationBucket?: DurationBucket;
   onSelectDuration?: (bucket: DurationBucket) => void;
@@ -104,6 +106,7 @@ export const LibraryHeaderControls = memo(function LibraryHeaderControls({
   onToggleViewMode,
   onReset,
   testID = 'library-controls',
+  inFolder = false,
   durationBucket = 'any',
   onSelectDuration,
 }: LibraryHeaderControlsProps) {
@@ -198,83 +201,97 @@ export const LibraryHeaderControls = memo(function LibraryHeaderControls({
 
   return (
     <View testID={testID} style={{ gap: 10 }}>
-      <View style={{ flexDirection: rtl.rowDirection, alignItems: 'center' }}>
-        <DsChipRow style={{ flex: 1, marginEnd: 0 }} testID={`${testID}-kinds`}>
-          <DsChip
-            label={t('playerDesign.kindVideos')}
-            selected={kind === 'video'}
-            onPress={() => onSelectKind('video')}
-            testID={`${testID}-kind-video`}
+      {inFolder ? null : (
+        <View style={{ flexDirection: rtl.rowDirection, alignItems: 'center' }}>
+          <DsChipRow style={{ flex: 1, marginEnd: 0 }} testID={`${testID}-kinds`}>
+            <DsChip
+              label={t('playerDesign.kindVideos')}
+              selected={kind === 'video'}
+              onPress={() => onSelectKind('video')}
+              testID={`${testID}-kind-video`}
+            />
+            <DsChip
+              label={t('playerDesign.kindAudio')}
+              selected={kind === 'audio'}
+              onPress={() => onSelectKind('audio')}
+              testID={`${testID}-kind-audio`}
+            />
+            <DsChip label={t('playerDesign.kindPlaylists')} onPress={onOpenPlaylists} testID={`${testID}-kind-playlists`} />
+            <DsChip label={t('playerDesign.kindNetwork')} onPress={onOpenNetwork} testID={`${testID}-kind-network`} />
+          </DsChipRow>
+          <DsIconButton
+            variant="plain"
+            icon="search"
+            accessibilityLabel={searchVisible ? t('playerDesign.hideSearch') : t('playerDesign.showSearch')}
+            accessibilityHint={t('library.searchFilterHint')}
+            onPress={toggleSearch}
+            testID={`${testID}-search-toggle`}
           />
-          <DsChip
-            label={t('playerDesign.kindAudio')}
-            selected={kind === 'audio'}
-            onPress={() => onSelectKind('audio')}
-            testID={`${testID}-kind-audio`}
-          />
-          <DsChip label={t('playerDesign.kindPlaylists')} onPress={onOpenPlaylists} testID={`${testID}-kind-playlists`} />
-          <DsChip label={t('playerDesign.kindNetwork')} onPress={onOpenNetwork} testID={`${testID}-kind-network`} />
-        </DsChipRow>
-        <DsIconButton
-          variant="plain"
-          icon="search"
-          accessibilityLabel={searchVisible ? t('playerDesign.hideSearch') : t('playerDesign.showSearch')}
-          accessibilityHint={t('library.searchFilterHint')}
-          onPress={toggleSearch}
-          testID={`${testID}-search-toggle`}
-        />
-      </View>
+        </View>
+      )}
 
-      <DsChipRow testID={`${testID}-chips`}>
-        {FILTER_CHIPS.map((chip) => (
+      <View style={{ flexDirection: rtl.rowDirection, alignItems: 'center' }}>
+        <DsChipRow style={{ flex: 1, marginEnd: 0 }} testID={`${testID}-chips`}>
+          {FILTER_CHIPS.map((chip) => (
+            <DsChip
+              key={chip.id}
+              label={t(chip.label)}
+              selected={filter === chip.id}
+              onPress={() => pickFilter(chip.id)}
+              testID={`${testID}-chip-${chip.id}`}
+            />
+          ))}
           <DsChip
-            key={chip.id}
-            label={t(chip.label)}
-            selected={filter === chip.id}
-            onPress={() => pickFilter(chip.id)}
-            testID={`${testID}-chip-${chip.id}`}
+            label={t('playerDesign.chipMostPlayed')}
+            selected={sort === 'most_played'}
+            onPress={toggleMostPlayed}
+            testID={`${testID}-chip-most-played`}
           />
-        ))}
-        <DsChip
-          label={t('playerDesign.chipMostPlayed')}
-          selected={sort === 'most_played'}
-          onPress={toggleMostPlayed}
-          testID={`${testID}-chip-most-played`}
-        />
-        {MORE_FILTER_CHIPS.map((chip) => (
+          {MORE_FILTER_CHIPS.map((chip) => (
+            <DsChip
+              key={chip.id}
+              label={t(chip.label)}
+              selected={filter === chip.id}
+              onPress={() => pickFilter(chip.id)}
+              testID={`${testID}-chip-${chip.id}`}
+            />
+          ))}
+          {qualities.length > 0 ? (
+            <DsChip
+              label={quality ?? t('library.qualityTitle')}
+              selected={Boolean(quality)}
+              onPress={onOpenQuality}
+              testID={`${testID}-quality-chip`}
+            />
+          ) : null}
+          {onSelectDuration ? (
+            <DsChip
+              label={t(DURATION_LABEL_KEYS[durationBucket] ?? 'libraryStats.durationAny')}
+              selected={durationBucket !== 'any'}
+              onPress={() => setDurationSheetVisible(true)}
+              testID={`${testID}-duration-chip`}
+            />
+          ) : null}
+          <PlayerTagFilterChip testID={testID} />
           <DsChip
-            key={chip.id}
-            label={t(chip.label)}
-            selected={filter === chip.id}
-            onPress={() => pickFilter(chip.id)}
-            testID={`${testID}-chip-${chip.id}`}
+            label={sort === 'newest' || sort === 'most_played' ? t('playerDesign.chipSort') : t(SORT_LABEL_KEYS[sort])}
+            selected={sort !== 'newest' && sort !== 'most_played'}
+            onPress={onOpenSort}
+            accessibilityLabel={t('playerDesign.sortA11y')}
+            testID={`${testID}-sort-button`}
           />
-        ))}
-        {qualities.length > 0 ? (
-          <DsChip
-            label={quality ?? t('library.qualityTitle')}
-            selected={Boolean(quality)}
-            onPress={onOpenQuality}
-            testID={`${testID}-quality-chip`}
+        </DsChipRow>
+        {inFolder ? (
+          <DsIconButton
+            variant="plain"
+            icon="search"
+            accessibilityLabel={searchVisible ? t('playerDesign.hideSearch') : t('playerDesign.showSearch')}
+            accessibilityHint={t('library.searchFilterHint')}
+            onPress={toggleSearch}
+            testID={`${testID}-search-toggle`}
           />
         ) : null}
-        {onSelectDuration ? (
-          <DsChip
-            label={t(DURATION_LABEL_KEYS[durationBucket] ?? 'libraryStats.durationAny')}
-            selected={durationBucket !== 'any'}
-            onPress={() => setDurationSheetVisible(true)}
-            testID={`${testID}-duration-chip`}
-          />
-        ) : null}
-        <PlayerTagFilterChip testID={testID} />
-        <DsChip
-          label={sort === 'newest' || sort === 'most_played' ? t('playerDesign.chipSort') : t(SORT_LABEL_KEYS[sort])}
-          selected={sort !== 'newest' && sort !== 'most_played'}
-          onPress={onOpenSort}
-          accessibilityLabel={t('playerDesign.sortA11y')}
-          testID={`${testID}-sort-button`}
-        />
-      </DsChipRow>
+      </View>
 
       {searchVisible ? (
         <DsSearchField
