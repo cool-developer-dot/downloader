@@ -2768,6 +2768,7 @@ export const en = {
   appLock: {
     enterPin: 'Enter PIN',
     enterPinA11y: 'Enter your 4-digit App Lock PIN',
+    showKeyboard: 'Tap here to type your PIN',
     unlock: 'Unlock',
     incorrectPin: 'Incorrect PIN',
     unlockError: 'Could not verify PIN. Try again.',

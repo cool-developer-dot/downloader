@@ -8,7 +8,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
 
 import { AppLockForgotFlow } from './AppLockForgotFlow';
-import { AppLockPinInput } from './AppLockPinInput';
+import { AppLockPinInput, type AppLockPinInputHandle } from './AppLockPinInput';
 import { useAppLockStore } from './app-lock.store';
 import { useBiometricUnlockPrefs } from './biometric-prefs-store';
 import { offersBiometricUnlock, type BiometricOutcome } from './biometric-unlock';
@@ -51,16 +51,24 @@ export const AppLockScreen = memo(function AppLockScreen({
   });
   const [biometricResult, setBiometricResult] = useState<BiometricOutcome | null>(null);
   const promptedRef = useRef(false);
+  const pinInputRef = useRef<AppLockPinInputHandle>(null);
+
+  const showKeyboard = useCallback(() => {
+    pinInputRef.current?.showKeyboard();
+  }, []);
 
   const promptBiometric = useCallback(async () => {
     setBiometricResult(null);
-    setBiometricResult(
-      await unlockAppLockWithBiometrics({
-        promptMessage: t('appLock.biometricPrompt'),
-        cancelLabel: t('appLock.biometricUsePin'),
-      }),
-    );
-  }, [t]);
+    const outcome = await unlockAppLockWithBiometrics({
+      promptMessage: t('appLock.biometricPrompt'),
+      cancelLabel: t('appLock.biometricUsePin'),
+    });
+    setBiometricResult(outcome);
+    if (outcome !== 'success') {
+      // "Use PIN" (or a failed prompt): the keyboard comes up right away instead of waiting for a tap.
+      showKeyboard();
+    }
+  }, [showKeyboard, t]);
 
   // Once per lock (a re-lock while still locked does not prompt again); the button stays for another try.
   useEffect(() => {
@@ -136,9 +144,12 @@ export const AppLockScreen = memo(function AppLockScreen({
     return <AppLockForgotFlow />;
   }
 
+  // A tap anywhere on the empty screen opens the keyboard (the buttons keep their own taps).
   return (
-    <View
+    <Pressable
       testID={testID}
+      onPress={showKeyboard}
+      accessible={false}
       accessibilityViewIsModal
       style={{
         flex: 1,
@@ -160,6 +171,7 @@ export const AppLockScreen = memo(function AppLockScreen({
       </Text>
 
       <AppLockPinInput
+        ref={pinInputRef}
         value={pin}
         onChange={handleChange}
         onComplete={(value) => {
@@ -221,6 +233,6 @@ export const AppLockScreen = memo(function AppLockScreen({
           {t('appLock.forgotPin')}
         </Text>
       </Pressable>
-    </View>
+    </Pressable>
   );
 });
