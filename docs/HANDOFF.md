@@ -2716,6 +2716,12 @@ install APK, Extract To, print in the PDF viewer). Fixed here:
 Gates: tsc 0, lint 0, JS 2,958/2,958; emulator-checked 18 (WAV listed under Audio, "7 videos · 2 audio", plays),
 26, 27, 57, 59, 60.
 
+Merged the same day into this branch (then `integration/files`): `claude/player-simple` (§4.44, with §4.43's App Lock
+fix under it) and `origin/main` (its malware-removal commit; no file changed — integration/files was already clean).
+Every pushed branch is now in `integration/files`; only `hamza/b8-wip` (unfinished) and the old 1.0.x release branches
+are not. After the merge: tsc 0, lint 0, JS 2,958/2,958; emulator: Player tab shows Videos (7) / Audio (2) folders,
+the browser's WAV is in Audio and plays in the simpler player.
+
 ## 5. How to resume
 
 1. **Read `docs/ARCHITECTURE.md` in full** if you haven't. It is the spec. Then `docs/ROADMAP.md` for what comes next.
