@@ -2778,6 +2778,7 @@ export const ur: CatalogStrings<typeof en> = {
   appLock: {
     enterPin: 'PIN درج کریں',
     enterPinA11y: 'اپنا 4 ہندسوں کا ایپ لاک PIN درج کریں',
+    showKeyboard: 'PIN لکھنے کے لیے یہاں ٹیپ کریں',
     unlock: 'ان لاک',
     incorrectPin: 'غلط PIN',
     unlockError: 'PIN کی تصدیق نہیں ہو سکی۔ دوبارہ کوشش کریں۔',

@@ -118,4 +118,10 @@ export const playerDesignEn = {
   // 53 · Trim
   trimTitle: 'Trim video',
   saveAsNew: 'Save as new copy',
+  // The Player tab's two folders (Videos, Audio) and its ⋮ menu for the other ways to play.
+  folderVideosEmpty: 'No videos yet',
+  folderAudioEmpty: 'No audio yet',
+  folderBackA11y: 'Back to the Videos and Audio folders',
+  moreTitle: 'More',
+  moreA11y: 'More: playlists, network stream, videos on this device, folders',
 } as const;

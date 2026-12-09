@@ -2614,6 +2614,59 @@ no stale offer; PLAY GUN saved with title + thumbnail); Add link → paste clien
 another page); DRM `vimeo.com/76979871` → "Protected video — can't be downloaded". Gates: tsc 0, lint 0, JS
 2,772/2,772. Not covered: Vimeo players inside third-party pages' iframes (the page script runs in the top frame only).
 
+### 4.43 App Lock: the PIN keyboard always comes back (branch `claude/app-lock-keyboard-fix`, 2026-11-27)
+
+A tester's video: the lock screen ("Enter PIN", fingerprint on) with no keyboard; no tap brought it up, so the PIN
+could not be typed. Cause: React Native's `focus()` is a no-op for a field it already counts as focused, and the PIN
+field is a hidden 1×1 input. Once the keyboard was closed while the field kept focus (Back, or the fingerprint prompt
+or splash holding the window when the field was focused — the emulator restores the keyboard after the prompt, that
+phone did not), tapping the dots did nothing. Also, every PIN check made the field non-editable, which dropped its
+focus to the browser page behind the lock screen, so the keyboard closed after each wrong PIN. Fixes, all in the shared
+`AppLockPinInput` (lock screen, Forgot PIN, setup, change, disable, new recovery code, Private gate, sleep-limit sheet):
+
+- `showKeyboard()` (also on a `ref`): blurs and refocuses when the field is focused but the keyboard is hidden, checks
+  after 450 ms that it opened and retries twice; runs on autofocus and on a tap on the (now 48 dp tall) dots row.
+- The keyboard reopens when the window gets focus back (AppState `focus`: prompt, notification shade, dialog closed),
+  for the field that still holds focus.
+- "Tap here to type your PIN" (`appLock.showKeyboard`, en + ur) appears 0.7 s after the keyboard is hidden.
+- The field stays editable while busy/throttled (input is ignored then), so the keyboard stays after a wrong PIN.
+- Lock screen: a tap anywhere on it opens the keyboard; after the fingerprint prompt ends without success ("Use PIN")
+  the keyboard opens at once.
+
+Emulator (Pixel 8, release build over 07733fc data, App Lock + fingerprint on), all PASS; the old build failed the
+Back case on the setup and lock screens exactly as in the video. Cold start → prompt → Use PIN → keyboard; Back →
+hint; tap dots / empty area / title / hint → keyboard; shade open/close → keyboard; wrong PIN → "Incorrect PIN" with
+the keyboard still open → right PIN unlocks; warm lock → keyboard; prompt → Use PIN → keyboard; fingerprint → unlocks
+with no keyboard left; New Recovery Code screen: Back → hint → dots/hint reopen it. Gates: tsc 0, lint 0, JS
+2,772/2,772. Not covered: the tester's own phone (Xiaomi) — needs their check.
+
+### 4.44 Simpler Player: settings inside the player, two folders (branch `claude/player-simple`, 2026-11-27)
+
+The owner found the Player cluttered (a page of chips, tiles and Up next under the video; a 56-row ⋮ list) and asked
+for "settings inside the player, like any player" and only two folders, Video and Audio. Changes:
+
+- **No portrait page.** `pageLayout` is `false` in `PlayerScreen.tsx`: portrait uses the same black stage as full
+  screen (top bar, controls on the video, timeline). The page parts (header, card overlay, `PlayerPageBody`, tab bar)
+  are dormant behind that one line — delete them in a cleanup once the owner is happy.
+- **Quick buttons on the video** (`components/PlayerQuickActions.tsx`, under the top bar): Lock, Mute, Audio only,
+  Speed (tap = speed button, long-press = list), Subtitles. Lock, Mute and Speed follow Customize controls as before
+  (they replace the old lock button and the dock's mute / speed); the dock keeps only the info line.
+- **⋮ = in-player panel** (`page/PlayerSettingsPanel.tsx`): dark, along the end edge in landscape, a bottom sheet in
+  portrait. Icons drawn from the options registry by id (so each acts exactly as its row): Audio track (several tracks
+  only), Subtitles, Audio only, Up next, Screenshot, Add bookmark, Add to playlist, Video tools; Play options: Speed,
+  A–B repeat, Sleep timer, Equalizer, Jump to time, Frame by frame, Night mode, Shuffle; Video: Aspect ratio, Mirror,
+  Orientation, Stream quality (streams only), Info overlay. On / off options show filled. "When the video ends" is a
+  Stop / Repeat one / Repeat all switch. "All settings" opens the old full list (nothing removed).
+- **Customize controls** no longer offers the page groups; the others read "Top bar", "On the video", "Quick buttons".
+- **Player tab** (`LibraryScreen.tsx`): opens on two folders, Videos and Audio, with counts. A folder shows its list
+  with its filter chips and search (`LibraryHeaderControls` `inFolder`); Back (header or Android) returns to the two
+  folders. Playlists, network stream, videos on this device and Include / exclude folders moved to a ⋮ menu.
+
+Emulator (Pixel 8, release build), PASS: two folders → Videos list → Back → folders; ⋮ menu (4 entries); portrait
+player with quick buttons; panel in portrait and landscape; Night mode on/off, Repeat all / Stop, Speed opens its
+sheet, All settings opens the full list, Audio only from the quick row. Gates: tsc 0, lint (no new warnings), JS
+2,772/2,772. Not covered: real phone; RTL (Urdu) look of the panel; TalkBack pass.
+
 ### 4.45 Every downloadable format in Files (branch `faran/all-formats`, 2026-11-28)
 
 The client's formats guide (`Downloadable_File_Formats_Guide.docx`, 266 named / 260 listed DRM-free formats) needs

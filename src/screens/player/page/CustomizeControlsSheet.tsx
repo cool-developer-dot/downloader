@@ -22,6 +22,9 @@ import { PAGE_TILES } from './player-page-actions';
 import { PlayerSheetFrame } from './PlayerSheetFrame';
 import { announcePlayer } from './use-player-not-yet';
 
+/** The page's chips, tiles and cards are gone (2026-11-27: the Player is the stage in portrait too): not offered. */
+const SHOWN_GROUPS = CONTROL_GROUPS.filter((group) => !group.startsWith('page'));
+
 const GROUP_LABELS: Readonly<Record<ControlGroupId, TranslationKey>> = {
   pageChips: 'videoPlayer.customizeGroupPageChips',
   pageTiles: 'videoPlayer.customizeGroupPageTiles',
@@ -172,7 +175,7 @@ export const CustomizeControlsSheet = memo(function CustomizeControlsSheet({
       onClose={onClose}
       testID="player-customize-controls-sheet">
       <DsText variant="rowSub">{t('videoPlayer.customizeFixedNote')}</DsText>
-      {CONTROL_GROUPS.map((group, groupIndex) => {
+      {SHOWN_GROUPS.map((group, groupIndex) => {
         const entries = controlsInGroup(availableControls(group), layout[group]);
         const reorders = CONTROL_GROUP_REORDERS[group] && entries.length > 1;
         return (
