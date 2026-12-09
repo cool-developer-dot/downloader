@@ -26,6 +26,8 @@ export const DsChip = memo(function DsChip({ label, selected = false, onPress, d
       testID={testID}
       onPress={onPress}
       disabled={disabled || !onPress}
+      // A chip with nothing to do (Files' "Internal") is a label, not a disabled control: only `disabled` fades it.
+      disabledOpacity={disabled ? undefined : 1}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ selected, disabled }}

@@ -70,8 +70,8 @@ type Sheet = 'view' | 'size' | null;
  * Confirm before delete, for Files, the Player tab and Downloads. Every change applies to the Files lists at once and
  * is kept (`files-view-settings.ts`).
  *
- * SAFETY also has F3's "Checksum verify". Later packages add their rows here: F8 "Recycle bin" in SAFETY, Faran's F15
- * the STORAGE ACCESS section and F16 "Open videos with VidoraX".
+ * Order as in design 27: VIEW, then STORAGE ACCESS (Faran's F15 folder access, F16 "Open videos with VidoraX"), then
+ * SAFETY (F8 "Recycle bin", Confirm before delete, F3's "Checksum verify").
  */
 export const FilesSettingsScreen = memo(function FilesSettingsScreen() {
   const { t } = useTranslation();
@@ -252,18 +252,15 @@ export const FilesSettingsScreen = memo(function FilesSettingsScreen() {
         />
       </DsRowGroup>
 
+      {/* Faran's F15 (SD card and folders the user picked) and F16 (VidoraX as the app that opens videos). */}
+      <DsSectionLabel>{t('filesCore.storageAccessSection')}</DsSectionLabel>
+      <DsRowGroup testID="files-settings-storage-access">
+        <FolderAccessSettingsRow />
+        <OpenWithVidoraXRow />
+      </DsRowGroup>
+
       <DsSectionLabel>{t('fileManager.sectionSafety')}</DsSectionLabel>
       <DsRowGroup testID="files-settings-safety">
-        <DsRow
-          icon="alert-triangle"
-          title={t('fileManager.confirmDelete')}
-          toggle={{
-            value: settings.confirmDelete,
-            onValueChange: (on) => setFilesViewSettings({ confirmDelete: on }),
-            accessibilityHint: t('fileManager.confirmDeleteHint'),
-          }}
-          testID="files-settings-confirm-delete"
-        />
         {/* F8: the Recycle bin on or off, with how long it keeps files — only once F13's bin is live. */}
         {filesCapabilities.recycleBin ? (
           <DsRow
@@ -280,6 +277,16 @@ export const FilesSettingsScreen = memo(function FilesSettingsScreen() {
             testID="files-settings-recycle-bin"
           />
         ) : null}
+        <DsRow
+          icon="alert-triangle"
+          title={t('fileManager.confirmDelete')}
+          toggle={{
+            value: settings.confirmDelete,
+            onValueChange: (on) => setFilesViewSettings({ confirmDelete: on }),
+            accessibilityHint: t('fileManager.confirmDeleteHint'),
+          }}
+          testID="files-settings-confirm-delete"
+        />
         {/* F3 #827: pick a file, then check its SHA-256. */}
         <DsRow
           icon="shield-check"
@@ -288,13 +295,6 @@ export const FilesSettingsScreen = memo(function FilesSettingsScreen() {
           onPress={() => setChecksumPickerOpen(true)}
           testID="files-settings-checksum"
         />
-      </DsRowGroup>
-
-      {/* Faran's F15 (SD card and folders the user picked) and F16 (VidoraX as the app that opens videos). */}
-      <DsSectionLabel>{t('filesCore.storageAccessSection')}</DsSectionLabel>
-      <DsRowGroup testID="files-settings-storage-access">
-        <FolderAccessSettingsRow />
-        <OpenWithVidoraXRow />
       </DsRowGroup>
 
       <ChoiceSheet

@@ -751,6 +751,17 @@ class VidoraMediaModule : Module() {
       withContext(Dispatchers.IO) { com.vidorax.media.files.SystemDownloads(context).copyTo(dl, target) }
     }
 
+    // Files: a downloaded `.zip` opens VidoraX's Extract screen (P8 #407) instead of another app.
+    AsyncFunction("systemDownloadArchive") Coroutine { id: String, mimeType: String?, title: String?, sizeBytes: Double? ->
+      val dl = id.toLongOrNull() ?: throw NotFoundException("No such download")
+      withContext(Dispatchers.IO) {
+        com.vidorax.media.files.SystemDownloads(context)
+          .asIncomingArchive(dl, mimeType, title, sizeBytes?.toLong())
+          ?.also { services.incomingMedia.put(it) }
+          ?.toJs()
+      }
+    }
+
     // F15 Files: "SD card" and "Folders I added" (folders picked in Android's folder picker; read-only).
     Function("listGrantedFolders") { -> com.vidorax.media.files.FolderAccess(context.contentResolver).grantedTrees() }
 

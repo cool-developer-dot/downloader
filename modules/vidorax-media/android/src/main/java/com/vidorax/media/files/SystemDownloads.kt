@@ -8,6 +8,8 @@ import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
 import com.vidorax.media.NotFoundException
+import com.vidorax.media.incoming.IncomingMedia
+import com.vidorax.media.incoming.IncomingMediaIntents
 import java.io.File
 
 /**
@@ -92,6 +94,24 @@ class SystemDownloads(private val context: Context) {
     target.parentFile?.mkdirs()
     val input = context.contentResolver.openInputStream(uriOf(id)) ?: throw NotFoundException("The file can no longer be read")
     input.use { source -> target.outputStream().use { source.copyTo(it) } }
+  }
+
+  /**
+   * The download as an incoming archive for the Extract screen (design 57), the same as a `.zip` shared to VidoraX;
+   * null when it is not a ZIP/RAR/7z by its type or name.
+   */
+  fun asIncomingArchive(id: Long, mimeType: String?, title: String?, sizeBytes: Long?): IncomingMedia? {
+    val uri = uriOf(id)
+    val candidate = IncomingMediaIntents.parse(Intent.ACTION_SEND, uri, mimeType, null, title) ?: return null
+    if (candidate.kind != IncomingMedia.Kind.ARCHIVE) return null
+    return IncomingMedia(
+      token = IncomingMediaIntents.tokenFor(uri),
+      uri = uri,
+      displayName = title,
+      mimeType = candidate.mimeType,
+      sizeBytes = sizeBytes?.takeIf { it > 0 },
+      kind = IncomingMedia.Kind.ARCHIVE,
+    )
   }
 
   private fun uriOf(id: Long): Uri =

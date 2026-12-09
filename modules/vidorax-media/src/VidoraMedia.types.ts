@@ -1232,6 +1232,11 @@ export interface VidoraMediaModuleApi {
   shareSystemDownload?(id: string, mimeType: string | null, title: string | null): Promise<void>;
   /** Copies one into the app's cache folder (`targetPath` must be inside it). */
   copySystemDownloadTo?(id: string, targetPath: string): Promise<void>;
+  /**
+   * A downloaded `.zip` (or RAR/7z) registered as an incoming archive for the Extract screen; null when it is not one.
+   * Missing on older builds.
+   */
+  systemDownloadArchive?(id: string, mimeType: string | null, title: string | null, sizeBytes: number | null): Promise<IncomingMedia | null>;
   /** Show in Folder (#398), best effort: false when no installed app opens folders. */
   openFolder?(folderUri: string): Promise<boolean>;
   getStorageStats(): Promise<StorageStats>;

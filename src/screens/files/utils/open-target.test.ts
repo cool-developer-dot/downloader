@@ -16,12 +16,12 @@ describe('Files F1: tapping a file', () => {
     assert.equal(target('apk', 'app.apk'), 'apk-details');
   });
 
-  test('images, other documents and anything unknown go to Android’s Open with; so does a ZIP for now', () => {
+  test('images, other documents and anything unknown go to Android’s Open with; a ZIP goes to the archive import', () => {
     assert.equal(target('image', 'photo.jpg'), 'open-with');
     assert.equal(target('doc', 'notes.docx'), 'open-with');
     assert.equal(target('other', 'data.bin'), 'open-with');
-    // The archive import takes only a token for a file another app opened (no library id yet): see open-target.ts.
-    assert.equal(target('archive', 'photos.zip'), 'open-with');
+    // design 57: a ZIP opens the archive import (`openFileEntry` falls back to Open with when it has no token for it).
+    assert.equal(target('archive', 'photos.zip'), 'archive');
     assert.equal(target('archive', 'photos.rar'), 'open-with');
   });
 

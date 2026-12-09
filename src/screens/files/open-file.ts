@@ -14,9 +14,11 @@ import { fileDetailsPath, navigation, openPlayer, routePaths } from '@/navigatio
 import {
   isSystemDownloadId,
   openSystemDownloadWith,
+  systemDownloadArchiveToken,
   systemDownloadMediaId,
   systemDownloadPdfCopy,
 } from '@/files/system-downloads/system-downloads';
+import { archiveImportPath } from '@/screens/archive-import/archive-import';
 
 import { openTargetOf } from './utils/open-target';
 
@@ -73,6 +75,13 @@ async function openSystemDownload(file: FileEntry): Promise<OpenFileResult> {
     const title = (fileLabel(file) || file.displayName).slice(0, 120);
     navigation.push(`${routePaths.pdfViewer}?path=${encodeURIComponent(path)}&title=${encodeURIComponent(title)}`);
     return 'opened';
+  }
+  if (target === 'archive') {
+    const token = await systemDownloadArchiveToken(file).catch(() => null);
+    if (token) {
+      navigation.push(archiveImportPath(token));
+      return 'opened';
+    }
   }
   try {
     await openSystemDownloadWith(file);

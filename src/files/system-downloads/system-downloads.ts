@@ -5,11 +5,12 @@
 import { Directory, File, Paths } from 'expo-file-system';
 
 import { getVidoraMedia, isVidoraMediaAvailable } from '@modules/vidorax-media';
-import type { SystemDownload } from '@modules/vidorax-media/src/VidoraMedia.types';
+import type { IncomingMedia, SystemDownload } from '@modules/vidorax-media/src/VidoraMedia.types';
 
 import type { MediaLibraryItem } from '@/library/types';
 import { createStore } from '@/store/shared/create-store';
 import { deviceMediaId, rememberDeviceVideos } from '@/player/device-media';
+import { rememberIncomingMedia } from '@/player/external-media';
 
 import { downloadIdOf, systemDownloadItems } from './system-downloads-model';
 
@@ -21,6 +22,7 @@ type Port = {
   openSystemDownloadWith(id: string, mimeType: string | null, title: string | null): Promise<void>;
   shareSystemDownload(id: string, mimeType: string | null, title: string | null): Promise<void>;
   copySystemDownloadTo(id: string, targetPath: string): Promise<void>;
+  systemDownloadArchive?(id: string, mimeType: string | null, title: string | null, sizeBytes: number | null): Promise<IncomingMedia | null>;
 };
 
 function port(): Port | null {
@@ -79,6 +81,21 @@ export async function shareSystemDownload(item: Pick<MediaLibraryItem, 'id' | 'm
   const downloadId = downloadIdOf(item.id);
   if (!native || !downloadId) throw new Error('unavailable');
   await native.shareSystemDownload(downloadId, item.mimeType, item.fileName);
+}
+
+/**
+ * A downloaded archive opened in VidoraX's Extract screen (design 57): its incoming-file token for `/archive-import`, or
+ * null when it is not an archive or this build cannot (the caller then offers Android's Open with).
+ */
+export async function systemDownloadArchiveToken(
+  item: Pick<MediaLibraryItem, 'id' | 'mimeType' | 'fileName' | 'fileSize'>,
+): Promise<string | null> {
+  const native = port();
+  const downloadId = downloadIdOf(item.id);
+  if (!native?.systemDownloadArchive || !downloadId) return null;
+  const media = await native.systemDownloadArchive(downloadId, item.mimeType, item.fileName, Number(item.fileSize) || null);
+  if (!media || media.kind !== 'archive') return null;
+  return rememberIncomingMedia(media) ? media.token : null;
 }
 
 /** A copy in the PDF viewer's cache folder (`PdfFiles.DIR`); its path, for `/pdf-viewer`. */

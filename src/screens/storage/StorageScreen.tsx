@@ -172,13 +172,13 @@ export const StorageScreen = memo(function StorageScreen() {
       </DsCard>
 
       <DsRowGroup testID="storage-types">
-        <DsRow icon="film" title={t('filesTab.videos')} subtitle={size(counts?.video.bytes)} onPress={() => navigation.push(filesTypeBySizePath('video'))} testID="storage-videos" />
-        <DsRow icon="music" title={t('filesTab.audio')} subtitle={size(counts?.audio.bytes)} onPress={() => navigation.push(filesTypeBySizePath('audio'))} testID="storage-audio" />
-        <DsRow icon="image" title={t('filesTab.images')} subtitle={size(counts?.image.bytes)} onPress={() => navigation.push(filesTypeBySizePath('image'))} testID="storage-images" />
+        <DsRow icon="film" title={t('filesTab.videos')} subtitle={counts ? size(counts.video.bytes) : undefined} onPress={() => navigation.push(filesTypeBySizePath('video'))} testID="storage-videos" />
+        <DsRow icon="music" title={t('filesTab.audio')} subtitle={counts ? size(counts.audio.bytes) : undefined} onPress={() => navigation.push(filesTypeBySizePath('audio'))} testID="storage-audio" />
+        <DsRow icon="image" title={t('filesTab.images')} subtitle={counts ? size(counts.image.bytes) : undefined} onPress={() => navigation.push(filesTypeBySizePath('image'))} testID="storage-images" />
         <DsRow
           icon="archive"
           title={t('fileManager.storageArchivesApks')}
-          subtitle={size((counts?.archive.bytes ?? 0) + (counts?.apk.bytes ?? 0))}
+          subtitle={counts ? size(counts.archive.bytes + counts.apk.bytes) : undefined}
           onPress={() => navigation.push(filesSearchWithPath({ types: ['archive', 'apk'], sort: 'size' }))}
           testID="storage-archives"
         />

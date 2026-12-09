@@ -2638,6 +2638,26 @@ the phone, APK after the safety warning (APKs). Gates: tsc 0, lint 0, JS 2,916/2
 Still not possible (by nature): live RTMP/RTSP/SRT/WebRTC (not files); WMV/ASF, RealMedia, MXF and pro/rare codecs
 save fine but play only in another app (no decoder in Android / media3).
 
+### 4.46 File Manager and Player checked against the 65-screen PDF (branch `faran/design-check-fm-player`, 2026-12-10)
+
+Every File Manager screen (26–29, 45, 56–60) and Player screen (18–25, 48–55) was compared on the emulator
+(release build) with `VidoraX-6-Themes-65-Screens.pdf`. They match apart from what ROADMAP "Not planned" excludes
+(music-player extras, DLNA/SMB/IPTV, screen recorder, watermark, HDR/decoder options, subtitle editor, cloud/sync,
+install APK, Extract To, print in the PDF viewer). Fixed here:
+
+- **26 Files tab**: the selected "Internal" chip looked faded. `DsChip` fades only when `disabled`, not when it has no
+  `onPress` (it is a label then).
+- **27 File manager settings**: order is now VIEW → STORAGE ACCESS → SAFETY (Recycle bin, Confirm before delete,
+  Checksum verify), as in the design.
+- **57 Archive**: tapping a ZIP in Files opened Android's Open with (`ZIP_OPENS_WITH_ANDROID`, now removed). A ZIP the
+  browser downloaded now opens VidoraX's Extract archive screen: native `systemDownloadArchive` registers it as an
+  incoming archive (same token path as a shared `.zip`), `systemDownloadArchiveToken` → `/archive-import?token=`.
+  A ZIP in the library itself (no token) and RAR/7z still use Open with.
+- **59 Storage**: the type rows said "0 B" until sizes loaded; they now show no size until then.
+
+Known difference (not changed): audio/video saved by the browser's "Download file" (§4.45) shows and plays in Files, but
+is not in the Player tab's library. Gates: tsc 0, lint 0, JS 2,958/2,958; emulator-checked 26, 27, 57, 59, 60.
+
 ## 5. How to resume
 
 1. **Read `docs/ARCHITECTURE.md` in full** if you haven't. It is the spec. Then `docs/ROADMAP.md` for what comes next.
