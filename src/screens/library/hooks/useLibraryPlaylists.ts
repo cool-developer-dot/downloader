@@ -7,6 +7,7 @@ import { canAttemptPlayback, type MediaLibraryItem } from '@/library';
 import { useTranslation } from '@/localization';
 import { describeMediaForPlaylist, libraryItemToInput } from '@/playlists/playlist-library';
 import type { PlaylistItemInput } from '@/storage/repositories/playlists.repository';
+import { isSystemDownloadId } from '@/files/system-downloads/system-downloads-model';
 
 /**
  * P7 #617 in the Library: the long-press menu's "Add to playlist" and "Select", the selection mode (tapping videos
@@ -22,6 +23,8 @@ export function useLibraryPlaylists(visibleItems: readonly MediaLibraryItem[]) {
   const byId = useMemo(() => new Map(visibleItems.map((item) => [item.id, item] as const)), [visibleItems]);
 
   const toggle = useCallback((id: string) => {
+    // A browser download (`sysdl:`) is not in the library, so it can't go into a playlist.
+    if (isSystemDownloadId(id)) return;
     setSelected((previous) => {
       if (!previous) return previous;
       const next = new Set(previous);

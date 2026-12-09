@@ -2,6 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 
 import { useBinStore } from '@/files/trash/bin-store';
+import {
+  isSystemDownloadId,
+  loadSystemDownloadItems,
+  systemDownloadMediaId,
+  useSystemDownloadsRevision,
+} from '@/files/system-downloads/system-downloads';
 import type { DownloadItem } from '@/api';
 import type { LocalDownloadRecord } from '@/downloads/engine/types';
 import { listLocalRecords } from '@/downloads/engine/persistence';
@@ -58,7 +64,7 @@ import { useFoldersStore } from '@/store/organization/folders';
 import { useMediaFolderAssignmentsStore } from '@/store/organization/folder-assignments';
 import { useLibraryStore } from '@/store/library';
 
-import { playerQueueFor } from '../utils/library-kind';
+import { kindOf, playerQueueFor } from '../utils/library-kind';
 
 /** P9 #711: the background length backfill starts this long after the Library's list last changed. */
 const LENGTH_BACKFILL_START_DELAY_MS = 3000;
@@ -206,6 +212,30 @@ export function useLibraryScreen() {
     [canonicalItems, playbackById],
   );
 
+  // The audio and video the browser handed to Android ("Download file", §4.45: WAV, FLAC, OGV…) are listed and play
+  // here too, as in Files (`sysdl:` items). Read on every focus and after a delete; while in the Recycle bin they are
+  // left out, as Files does.
+  const systemRevision = useSystemDownloadsRevision((state) => state.revision);
+  const [systemMedia, setSystemMedia] = useState<MediaLibraryItem[]>([]);
+  useFocusEffect(
+    useCallback(() => {
+      let live = true;
+      void loadSystemDownloadItems().then((items) => {
+        if (live) setSystemMedia(items.filter((item) => kindOf(item) !== null));
+      });
+      return () => {
+        live = false;
+      };
+    }, [systemRevision]),
+  );
+  const withSystemMedia = useMemo(
+    () =>
+      systemMedia.length === 0
+        ? enrichedCanonical
+        : [...enrichedCanonical, ...systemMedia.filter((item) => !binEntries[item.id])],
+    [binEntries, enrichedCanonical, systemMedia],
+  );
+
   // ── P9 Library stats ─────────────────────────────────────────────────────────────────────────────────────────
   // Play counts for Most played (#626), lengths for the length filter (#711: the items carry none of their own, so
   // the native library's measured length, else the playback record's), and the hidden folders (#628).
@@ -259,8 +289,8 @@ export function useLibraryScreen() {
   const hiddenItemIds = useItemHiddenStore((state) => state.hiddenIds);
   const { showHidden } = useFilesViewSettings();
   const shownCanonical = useMemo(
-    () => withoutHiddenItems(enrichedCanonical, new Set(hiddenItemIds), showHidden),
-    [enrichedCanonical, hiddenItemIds, showHidden],
+    () => withoutHiddenItems(withSystemMedia, new Set(hiddenItemIds), showHidden),
+    [withSystemMedia, hiddenItemIds, showHidden],
   );
 
   // "Recently downloaded" is judged at the library's last refresh (every focus and every completion
@@ -644,13 +674,13 @@ export function useLibraryScreen() {
       requestFilesDelete({
         ids: [id],
         source: 'player',
-        name: enrichedCanonical.find((item) => item.id === id)?.displayName,
+        name: withSystemMedia.find((item) => item.id === id)?.displayName,
         onDone: (result) => {
           if (result.deleted.includes(id) || result.trashed.includes(id)) setActionItemId(null);
         },
       });
     },
-    [enrichedCanonical],
+    [withSystemMedia],
   );
 
   const openDownloads = useCallback(() => {
@@ -664,7 +694,14 @@ export function useLibraryScreen() {
   // Previous / Next in the Player step through the library as shown (filter, search and sort applied).
   const openLibraryItem = useCallback(
     (id: string) => {
-      openPlayer(id, playerQueueFor(id, visibleItems));
+      // A browser download plays on its own from Android's link (as in Files); it is never in the queue.
+      if (isSystemDownloadId(id)) {
+        const item = visibleItems.find((candidate) => candidate.id === id);
+        const mediaId = item ? systemDownloadMediaId(item) : null;
+        if (mediaId) openPlayer(mediaId, [mediaId]);
+        return;
+      }
+      openPlayer(id, playerQueueFor(id, visibleItems).filter((queued) => !isSystemDownloadId(queued)));
     },
     [visibleItems],
   );

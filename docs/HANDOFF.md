@@ -2655,8 +2655,13 @@ install APK, Extract To, print in the PDF viewer). Fixed here:
   A ZIP in the library itself (no token) and RAR/7z still use Open with.
 - **59 Storage**: the type rows said "0 B" until sizes loaded; they now show no size until then.
 
-Known difference (not changed): audio/video saved by the browser's "Download file" (§4.45) shows and plays in Files, but
-is not in the Player tab's library. Gates: tsc 0, lint 0, JS 2,958/2,958; emulator-checked 26, 27, 57, 59, 60.
+- **18 Player tab**: audio/video saved by the browser's "Download file" (§4.45, `sysdl:` items) was only in Files. The
+  library (`useLibraryScreen`) now loads them on focus and after a delete (`loadSystemDownloadItems`, video/audio only,
+  binned ones left out) into Videos/Audio and the counts. Tap plays from Android's link (`systemDownloadMediaId`, never
+  in the queue); ⋮ offers only Open with / Share / Delete (Delete goes through Files' bin); playlist selection skips them.
+
+Gates: tsc 0, lint 0, JS 2,958/2,958; emulator-checked 18 (WAV listed under Audio, "7 videos · 2 audio", plays),
+26, 27, 57, 59, 60.
 
 ## 5. How to resume
 

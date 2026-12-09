@@ -14,6 +14,7 @@ import {
   LibrarySkeleton,
 } from './components';
 import { navigation, routePaths } from '@/navigation';
+import { isSystemDownloadId, openSystemDownloadWith, shareSystemDownload } from '@/files/system-downloads/system-downloads';
 
 import { useLibraryScreen } from './hooks/useLibraryScreen';
 import { useWithSaveThumbnailAction } from './hooks/useSaveThumbnailSheetAction';
@@ -109,6 +110,36 @@ export const LibraryScreen = memo(function LibraryScreen() {
       return [];
     }
     const id = actionItemId;
+    // A browser download (a `sysdl:` item, as in Files): only what Android's DownloadManager can do for it.
+    if (isSystemDownloadId(id)) {
+      const item = visibleItems.find((candidate) => candidate.id === id);
+      return [
+        {
+          id: 'open',
+          label: t('library.openWith'),
+          onPress: () => {
+            closeItemActions();
+            if (item) void openSystemDownloadWith(item).catch(() => undefined);
+          },
+        },
+        {
+          id: 'share',
+          label: t('library.share'),
+          onPress: () => {
+            closeItemActions();
+            if (item) void shareSystemDownload(item).catch(() => undefined);
+          },
+        },
+        {
+          id: 'delete',
+          label: t('library.deleteFromVidoraX'),
+          onPress: () => {
+            closeItemActions();
+            requestDeleteItem(id);
+          },
+        },
+      ];
+    }
     return [
       {
         id: 'open',
@@ -167,7 +198,11 @@ export const LibraryScreen = memo(function LibraryScreen() {
     shareItem,
     t,
   ]);
-  const completedActionsWithThumbnail = useWithSaveThumbnailAction(completedActions, actionItemId, closeItemActions);
+  const completedActionsWithThumbnail = useWithSaveThumbnailAction(
+    completedActions,
+    actionItemId && !isSystemDownloadId(actionItemId) ? actionItemId : null,
+    closeItemActions,
+  );
 
   const folderSelectionActions = useMemo<ActionSheetItem[]>(
     () => {
