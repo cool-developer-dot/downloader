@@ -131,8 +131,10 @@ export const QualitySelectionSheet = memo(function QualitySelectionSheet({
       ToastAndroid.show(t('featureEnable.subtitlesOn'), ToastAndroid.LONG);
       return;
     }
+    // The sheet is a modal over the tabs: closed first, or the settings screen opens behind it.
+    close();
     navigation.push(enableTarget('subtitles'));
-  }, [subtitlesOn, t]);
+  }, [close, subtitlesOn, t]);
 
   const openSettings = useCallback(() => {
     close();

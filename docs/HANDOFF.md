@@ -2769,6 +2769,35 @@ Gates: tsc 0, lint 0, JS 2,977/2,977, `:vidorax-web:testReleaseUnitTest` network
 Not possible by nature: playing WMV/RealMedia/APE/… inside VidoraX needs an FFmpeg/VLC engine (≈+15 MB per ABI);
 they open in any installed player. Protected PDFs/EPUBs are only detectable after download (not checked).
 
+### 4.48 No "Not available yet" dead ends (branch `faran/design-check-fm-player`, 2026-12-10)
+
+Owner's voice note: a feature that is off must open the screen where it is turned on ("X is off — turn it on here"),
+and work right away once on; required features are always on; optional ones are a visible switch. Done:
+
+- **Enable flow** (`src/screens/settings/feature-enable/`): `enableTarget(feature)` opens the feature's settings screen
+  with `?enable=<feature>`; `FeatureEnableBanner` at its top says it is off, turns it on there, then "Go back".
+  Live recording (Live & Convert card → Download settings), Remote control (Network's Remote control / extension
+  bridge, Statistics' API · CLI, Alerts' send to device, File actions' Send to computer → Remote control screen,
+  `open-remote-control.ts`), Subtitles (download sheet chip → Download settings; the sheet closes first).
+- **Always on** (required; tapping explains): server limit detection (the engine already retries 429/503), metadata
+  tagging (the library keeps title, source, quality, date), Urdu file names (native `FileNames` keeps every script).
+- **Real switches**: compress after download (`compressAfterDownload` + `media-edit/auto-compress.ts`, the Player's
+  Compress runner, medium preset), anti-fingerprinting (`antiFingerprint` + `ANTI_FINGERPRINT_PAGE_SCRIPT`), ask where to
+  save (`askWhereToSave`: the sheet's folder choice opens by itself). Organize → Tags opens Files search, Custom
+  extension opens the extension choice. Developer → Performance profiler is a new devtools section
+  (`PERFORMANCE_COMMAND`).
+- **Real reasons** instead of "Not available yet": no audio-only track, pasted-link options (rename/move after), no
+  thumbnail, private folder / edit only for VidoraX's own videos, no source link, nothing downloaded yet, torrent (not
+  in the Play build), proxy (uses the phone's connection / VPN), copy text from image (not part of VidoraX), floating
+  widget (needs a restricted permission; offers the home widget). The generic helpers now say "Not supported on this
+  phone" — reached only when a native part is missing, never on Android. `common.notAvailableYet` is gone.
+- Proxy/SOCKS and copy-text-from-image (ML Kit) were started and fully reverted on the owner's instruction: no new
+  dependency or permission.
+
+Gates: tsc 0, lint 0, JS 2,982/2,982. Emulator (release build): Live recording off → card → "Live recording is off"
+→ Turn on → "is on" → Go back; Network → Remote control → banner → Turn on → on; download sheet → Subtitles → banner
+→ Turn on → on.
+
 ## 5. How to resume
 
 1. **Read `docs/ARCHITECTURE.md` in full** if you haven't. It is the spec. Then `docs/ROADMAP.md` for what comes next.
