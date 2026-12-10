@@ -2843,6 +2843,29 @@ required) — see PLAY_SUBMISSION.md "1.3.0"; the hosted privacy page needs the 
 a black picture on the emulator only (`c2.goldfish.vp9.decoder`; Google Photos uses `c2.android`) — check one VP9
 video on a real phone; Cast on a real Chromecast is still untested.
 
+### 4.51 Release 1.3.1 (versionCode 7): files in added folders open (branch `release/1.3`, tag `v1.3.1-prod7`, 2026-12-11)
+
+Replaces 1.3.0 (vc6, never uploaded). The client's screenshot: in a folder added under Files → "Folders VidoraX can
+open", PDF/Word/Excel rows were greyed out (by design F15 only videos and audio opened). Fixes (05b18821, 63a36367):
+
+- **Other files in added folders open** in another app through Android's chooser: new native
+  `openFolderDocumentWith(documentUri, mimeType, title)` (only for a document inside a granted tree,
+  `FolderAccess.coversDocument`; read access travels with the intent; ERR_NO_APP → "No app on this phone can open this
+  file."). APKs are not handed to the installer (no REQUEST_INSTALL_PACKAGES): "VidoraX doesn't install apps."
+- **A folder picked inside another folder** (Documents/MyDocuments) showed "VidoraX can't read this folder": the router
+  hands `tree` back decoded (`%2F` → `/`), so the URI pointed at the parent. `matchTreeUri` maps the parameter back to
+  the exact added/granted URI.
+- **An APK the browser downloaded** did nothing on tap in Files (`'cancelled'`); it now says "VidoraX doesn't install
+  apps. Long-press it to share it."
+- Audit of the other tap paths (Files lists, search, favorites, Private, Downloads rows): no other dead ends.
+
+Gates: tsc 0, eslint 0, JS 2,988/2,988, native FolderAccessTest/FileActionsTest pass, check-release ✔. Emulator
+(`VidoraX_Upgrade`, updated 1.0.3 → 1.3.0 → 1.3.1, data kept): top-level and nested MyDocuments list 4 files; the PDF
+opens in Google's PDF viewer; .docx gives the no-app message (no Word app on the emulator); the APK gives its message; a
+video still plays in VidoraX's player; no crash. Package `~/Downloads/VidoraX-1.3.1-Play-Release/` (AAB `d51b6842…`).
+Build note: `packageReleaseBundle` can run out of heap with the default 2 GB; pass
+`-Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=768m"`.
+
 ## 5. How to resume
 
 1. **Read `docs/ARCHITECTURE.md` in full** if you haven't. It is the spec. Then `docs/ROADMAP.md` for what comes next.

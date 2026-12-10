@@ -276,6 +276,8 @@ New in VidoraX 1.2.0
 
 ### 1.3.0 (versionCode 6) changes (HANDOFF §4.50) — Data safety answer CHANGES
 
+> Shipped as **1.3.1 (versionCode 7)** (HANDOFF §4.51); 1.3.0 was never uploaded. Everything below applies to 1.3.1.
+
 The player's Cast to TV (P13) uses Google's Cast library (`play-services-cast-framework`). While the player is open it
 looks for Cast devices on the Wi-Fi, and the library sends Google anonymous logs of those Cast interactions (discovery
 and session events, device and app info), encrypted, with no opt-out
