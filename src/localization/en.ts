@@ -2589,7 +2589,7 @@ export const en = {
         heading: '5. Third-party and service-provider processing',
         p1: 'When you browse websites or open in-app search that loads a third-party page, those third parties process information under their own policies. VidoraX does not control third-party websites you visit. When you tap Translate page in the browser menu, the address of that page is sent to Google Translate, which opens the translated page in a new tab.',
         p2: 'Network requests needed to load pages, thumbnails, or media you choose still go to those third-party sources. This policy does not claim that browsing is hidden from the sites you visit.',
-        p3: 'The app may use on-device system notifications (for example, download-related alerts). VidoraX does not currently embed advertising networks or third-party analytics SDKs in the mobile app as described in this policy.',
+        p3: 'The app may use on-device system notifications (for example, download-related alerts). VidoraX does not currently embed advertising networks or third-party analytics SDKs in the mobile app as described in this policy. To offer Cast to TV, the player includes Google\'s Cast library: while the player is open it looks for Cast devices on your Wi-Fi, and Google\'s library sends Google anonymous logs of those Cast interactions (no account, no identifiers, encrypted in transit; see Google\'s Cast SDK data disclosure). VidoraX itself sends nothing.',
       },
       localStorage: {
         heading: '6. Local device storage',
