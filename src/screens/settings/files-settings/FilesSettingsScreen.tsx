@@ -1,14 +1,18 @@
 import { memo, useCallback, useEffect, useMemo, useReducer, useState } from 'react';
+import { AccessibilityInfo, Platform, ToastAndroid } from 'react-native';
 
+import { showAppDialog } from '@/components/modals/app-dialog';
 import { AppModal } from '@/components/modals/AppModal';
 import { DsHeader, DsIcon, DsRow, DsRowGroup, DsScreen, DsSectionLabel } from '@/design';
 import {
+  FILES_FONT_SIZES,
   FILES_SORT_DIRECTIONS,
   FILES_SORT_KEYS,
   FILES_THUMBNAIL_SIZES,
   FILES_VIEW_MODES,
   GRID_COLUMNS,
   LIST_THUMBNAIL_DP,
+  resetFilesViewSettings,
   setFilesViewSettings,
   useFilesViewSettings,
   type FilesSortDirection,
@@ -61,7 +65,7 @@ const THEME_LABELS: Record<ThemePreference, TranslationKey> = {
   blush: 'settings.themeBlush',
 };
 
-type Sheet = 'view' | 'size' | null;
+type Sheet = 'view' | 'size' | 'font' | null;
 
 /**
  * Design 27 "File manager settings" (Files F2): Settings → File manager, and the ⚙ of every Files screen but the tab.
@@ -91,6 +95,19 @@ export const FilesSettingsScreen = memo(function FilesSettingsScreen() {
   const saveLocationFolder = useSaveLocationStore((s) => s.folderName);
   const defaultFolder = saveLocationEnabled && saveLocationFolder ? saveLocationFolder : t('filesTab.vidoraxPath');
   const closeSheet = useCallback(() => setSheet(null), []);
+  const confirmReset = useCallback(async () => {
+    const confirmed = await showAppDialog({
+      title: t('fileManager.resetConfirmTitle'),
+      message: t('fileManager.resetConfirmMessage'),
+      confirmLabel: t('fileManager.resetConfirm'),
+      cancelLabel: t('common.cancel'),
+      variant: 'warning',
+    });
+    if (!confirmed) return;
+    resetFilesViewSettings();
+    if (Platform.OS === 'android') ToastAndroid.show(t('fileManager.resetDone'), ToastAndroid.SHORT);
+    AccessibilityInfo.announceForAccessibility(t('fileManager.resetDone'));
+  }, [t]);
 
   // The Sort by page is part of this screen: Back returns to the settings.
   useAndroidBackHandler({
@@ -211,6 +228,14 @@ export const FilesSettingsScreen = memo(function FilesSettingsScreen() {
             testID="files-settings-thumbnail-size"
           />
         ) : null}
+        {/* #776: the Files lists' name and "size · date" text. */}
+        <DsRow
+          icon="text-cursor-input"
+          title={t('fileManager.fontSize')}
+          subtitle={t(SIZE_LABELS[settings.fontSize])}
+          onPress={() => setSheet('font')}
+          testID="files-settings-font-size"
+        />
         <DsRow
           icon="eye"
           title={t('fileManager.showHidden')}
@@ -295,6 +320,14 @@ export const FilesSettingsScreen = memo(function FilesSettingsScreen() {
           onPress={() => setChecksumPickerOpen(true)}
           testID="files-settings-checksum"
         />
+        {/* #950: every setting on this page back to the defaults (asks first; files are not touched). */}
+        <DsRow
+          icon="undo-2"
+          title={t('fileManager.resetSettings')}
+          subtitle={t('fileManager.resetSettingsHint')}
+          onPress={() => void confirmReset()}
+          testID="files-settings-reset"
+        />
       </DsRowGroup>
 
       <ChoiceSheet
@@ -308,6 +341,18 @@ export const FilesSettingsScreen = memo(function FilesSettingsScreen() {
         }}
         onClose={closeSheet}
         testID="files-settings-view-sheet"
+      />
+      <ChoiceSheet
+        visible={sheet === 'font'}
+        title={t('fileManager.fontSize')}
+        options={FILES_FONT_SIZES.map((size) => ({ value: size, label: t(SIZE_LABELS[size]) }))}
+        value={settings.fontSize}
+        onSelect={(fontSize) => {
+          setFilesViewSettings({ fontSize });
+          closeSheet();
+        }}
+        onClose={closeSheet}
+        testID="files-settings-font-sheet"
       />
       <ChoiceSheet
         visible={sheet === 'size'}

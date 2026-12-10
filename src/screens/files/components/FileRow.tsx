@@ -40,8 +40,18 @@ export type FileRowProps = {
   nameMatch?: { start: number; end: number } | null;
   /** F3 Show in folder: the file the user came to see. */
   highlighted?: boolean;
+  /** #776 Font size: the name and "size · date" scaled (1 = the design's size). */
+  fontScale?: number;
   testID?: string;
 };
+
+/** #776: the variant's size and line height times `scale`; nothing (the design's size) at 1. */
+function scaled(variant: 'rowTitle' | 'rowSub', scale: number): { fontSize: number; lineHeight: number } | undefined {
+  if (scale === 1) return undefined;
+  const size = variant === 'rowTitle' ? ds.text.rowTitle : ds.text.rowSub;
+  const line = variant === 'rowTitle' ? ds.text.rowTitleLine : ds.text.rowSubLine;
+  return { fontSize: Math.round(size * scale), lineHeight: Math.round(line * scale) };
+}
 
 /**
  * Files F1 · #779: a file of design 26's lists — its thumbnail or its type's icon, the name, "size · date" and ⋮.
@@ -61,6 +71,7 @@ export const FileRow = memo(function FileRow({
   onSelect,
   highlighted = false,
   nameMatch,
+  fontScale = 1,
   testID,
 }: FileRowProps) {
   const theme = useTheme();
@@ -129,12 +140,12 @@ export const FileRow = memo(function FileRow({
                 {name.slice(nameMatch.end)}
               </DsText>
             ) : (
-              <DsText variant="rowTitle" numberOfLines={1} ellipsizeMode="middle">
+              <DsText variant="rowTitle" numberOfLines={1} ellipsizeMode="middle" style={scaled('rowTitle', fontScale)}>
                 {name}
               </DsText>
             )}
             {meta ? (
-              <DsText variant="rowSub" numberOfLines={1}>
+              <DsText variant="rowSub" numberOfLines={1} style={scaled('rowSub', fontScale)}>
                 {meta}
               </DsText>
             ) : null}

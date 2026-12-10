@@ -8,6 +8,7 @@ import {
   isConfirmBeforeDeleteOn,
   LIST_THUMBNAIL_DP,
   normalizeFilesViewSettings,
+  resetFilesViewSettings,
   setFilesViewSettings,
 } from './files-view-settings';
 
@@ -27,6 +28,7 @@ describe('Files F2: file manager settings (vidorax.files.viewSettings.v1)', () =
       foldersFirst: true,
       showExtensions: false,
       confirmDelete: true,
+      fontSize: 'medium',
     });
     assert.deepEqual(normalizeFilesViewSettings(undefined), DEFAULT_FILES_VIEW_SETTINGS);
     assert.deepEqual(normalizeFilesViewSettings(null), DEFAULT_FILES_VIEW_SETTINGS);
@@ -95,5 +97,18 @@ describe('Files F2: file manager settings (vidorax.files.viewSettings.v1)', () =
     setFilesViewSettings({ viewMode: 'carousel' as never });
     assert.equal(getFilesViewSettings().viewMode, 'list');
     assert.equal(getFilesViewSettings().sortKey, 'size');
+  });
+});
+
+describe('#776 Font size and #950 Reset', () => {
+  test('a saved font size is kept; anything else is Medium', () => {
+    assert.equal(normalizeFilesViewSettings({ fontSize: 'large' }).fontSize, 'large');
+    assert.equal(normalizeFilesViewSettings({ fontSize: 'huge' }).fontSize, 'medium');
+  });
+
+  test('Reset puts every Files list setting back to the defaults', () => {
+    setFilesViewSettings({ fontSize: 'small', viewMode: 'grid', confirmDelete: false });
+    assert.deepEqual(resetFilesViewSettings(), DEFAULT_FILES_VIEW_SETTINGS);
+    assert.deepEqual(getFilesViewSettings(), DEFAULT_FILES_VIEW_SETTINGS);
   });
 });

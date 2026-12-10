@@ -2798,6 +2798,22 @@ Gates: tsc 0, lint 0, JS 2,982/2,982. Emulator (release build): Live recording o
 → Turn on → "is on" → Go back; Network → Remote control → banner → Turn on → on; download sheet → Subtitles → banner
 → Turn on → on.
 
+### 4.49 Client checklist 1.1.0 re-checked; Recent files, Font size, Reset (branch `faran/design-check-fm-player`, 2026-12-10)
+
+The client's `VidoraX-Feature-Checklist-1.1.0.xlsx` (985 rows; 56 marked "Not included" by the client) was compared
+with the code. `docs/feature-audit/VidoraX-feature-checklist-status-2026-12-10.xlsx` is that workbook with two new
+columns (status today, where it is / why not): **666 done, 56 not included (client), 263 not done**. Each of the 263
+carries its blocker (ROADMAP "Not planned"): All-files access / MANAGE_EXTERNAL_STORAGE (126 file-manager rows),
+accounts or a cloud server (28), large separate player/browser features (34), music-player features (22), password /
+VPN / proxy (16), extensions (8), restricted permissions (10), online services (14), hardware (6), Android already
+does it (5), low value (3). They need the owner's/client's decision before any is built.
+
+Built (the three unblocked rows that were missing): **#752 Recent files** (Files home row, last 30 days newest first,
+`files/ui/recent-files.ts`, `/files/type/recent`), **#776 Font size** (File manager settings → Font size, scales the
+list rows, `FONT_SCALE`), **#950 Reset** (File manager settings → Reset Files settings, asks first,
+`resetFilesViewSettings`). Gates: tsc 0, lint 0, JS 2,985/2,985. Emulator: Recent files · 433 opens newest first;
+Large font shows larger rows; Reset puts Font size back to Medium.
+
 ## 5. How to resume
 
 1. **Read `docs/ARCHITECTURE.md` in full** if you haven't. It is the spec. Then `docs/ROADMAP.md` for what comes next.

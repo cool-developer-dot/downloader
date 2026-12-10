@@ -1,7 +1,7 @@
 /**
  * Files F2 · File manager settings (design 27): how the Files lists look and behave, app-wide, kept in MMKV
  * (`vidorax.files.viewSettings.v1`). #761 List / #762 Grid, #763 Thumbnail size, #765 Sort, #766 Ascending /
- * descending, #767 Folders first, #770 Show extensions, #800 Confirm before delete. "Show hidden files" is stored now
+ * descending, #767 Folders first, #770 Show extensions, #776 Font size, #800 Confirm before delete. "Show hidden files" is stored now
  * and used once F7's Hide lands.
  *
  * A stored value that is missing, of the wrong type or from an older shape is normalized to a valid one; unknown
@@ -17,6 +17,12 @@ export type FilesViewMode = (typeof FILES_VIEW_MODES)[number];
 
 export const FILES_THUMBNAIL_SIZES = ['small', 'medium', 'large'] as const;
 export type FilesThumbnailSize = (typeof FILES_THUMBNAIL_SIZES)[number];
+
+export const FILES_FONT_SIZES = ['small', 'medium', 'large'] as const;
+export type FilesFontSize = (typeof FILES_FONT_SIZES)[number];
+
+/** #776: how much a list row's name and "size · date" are scaled. */
+export const FONT_SCALE: Readonly<Record<FilesFontSize, number>> = { small: 0.9, medium: 1, large: 1.2 };
 
 export const FILES_SORT_KEYS = ['name', 'date', 'size', 'type'] as const;
 export type FilesSortKey = (typeof FILES_SORT_KEYS)[number];
@@ -34,6 +40,8 @@ export type FilesViewSettings = {
   foldersFirst: boolean;
   showExtensions: boolean;
   confirmDelete: boolean;
+  /** #776 Font size of the Files lists. */
+  fontSize: FilesFontSize;
 };
 
 /** The plan's defaults: list, thumbnails on, Medium, hidden files off, Name ascending, folders first, no extensions, confirm. */
@@ -47,6 +55,7 @@ export const DEFAULT_FILES_VIEW_SETTINGS: Readonly<FilesViewSettings> = {
   foldersFirst: true,
   showExtensions: false,
   confirmDelete: true,
+  fontSize: 'medium',
 };
 
 /** A list row's thumbnail width (dp) for each size. */
@@ -106,6 +115,7 @@ export function normalizeFilesViewSettings(value: unknown): FilesViewSettings {
     foldersFirst: bool(saved.foldersFirst, defaults.foldersFirst),
     showExtensions: bool(saved.showExtensions, defaults.showExtensions),
     confirmDelete: bool(saved.confirmDelete, defaults.confirmDelete),
+    fontSize: oneOf(FILES_FONT_SIZES, saved.fontSize) ?? defaults.fontSize,
   };
 }
 
@@ -149,4 +159,9 @@ export function reloadFilesViewSettings(): FilesViewSettings {
   const next = read();
   useFilesViewSettingsStore.setState(next, true);
   return next;
+}
+
+/** #950 Reset: every Files list setting back to the defaults. */
+export function resetFilesViewSettings(): FilesViewSettings {
+  return setFilesViewSettings({ ...DEFAULT_FILES_VIEW_SETTINGS });
 }

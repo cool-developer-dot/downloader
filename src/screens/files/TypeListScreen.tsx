@@ -20,8 +20,9 @@ import { useFilesSettingsAction } from './hooks/use-files-settings-action';
 import { useOpenFile } from './hooks/use-open-file';
 import { useSelectionMoreActions } from './hooks/use-selection-more';
 import { FileActionsSheet } from './FileActionsSheet';
-import { fileCountText, folderListEntries, formatFileBytes } from './utils/file-rows';
+import { fileCountText, fileEntryOf, folderListEntries, formatFileBytes } from './utils/file-rows';
 import { isTileType, tileLabelKey } from './utils/type-tiles';
+import { recentFiles } from '@/files/ui/recent-files';
 
 function paramOf(value: string | string[] | undefined): string {
   return (Array.isArray(value) ? value[0] : value) ?? '';
@@ -49,6 +50,10 @@ export const TypeListScreen = memo(function TypeListScreen() {
   const [menuFile, setMenuFile] = useState<FileEntry | null>(null);
 
   const entries = useMemo(() => {
+    if (type === 'recent') {
+      // #752: the last 30 days, newest first (its own order, whatever the list settings sort by).
+      return recentFiles(allFiles, Date.now()).map(fileEntryOf);
+    }
     if (!isTileType(type) && type !== 'other') {
       return [];
     }
@@ -89,7 +94,15 @@ export const TypeListScreen = memo(function TypeListScreen() {
               <SelectionHeader count={selection.count} onClose={selection.clear} onSelectAll={selection.selectAll} onInvert={selection.invert} />
             ) : (
               <DsHeader
-                title={isTileType(type) ? t(tileLabelKey(type)) : type === 'other' ? t('fileManager.otherTitle') : t('filesTab.title')}
+                title={
+                  isTileType(type)
+                    ? t(tileLabelKey(type))
+                    : type === 'other'
+                      ? t('fileManager.otherTitle')
+                      : type === 'recent'
+                        ? t('fileManager.recentTitle')
+                        : t('filesTab.title')
+                }
                 subtitle={status === 'ready' ? subtitle : undefined}
                 onBack={() => navigation.back()}
                 action={settingsAction}

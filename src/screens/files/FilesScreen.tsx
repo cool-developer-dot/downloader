@@ -117,6 +117,14 @@ export const FilesScreen = memo(function FilesScreen() {
         })}
       </DsTileGrid>
       <DsRowGroup>
+        {/* #752 Recent files: the last 30 days, newest first. */}
+        <DsRow
+          icon="clock"
+          title={t('fileManager.recentRow', { count: data.recentCount })}
+          subtitle={t('fileManager.recentRowHint')}
+          onPress={() => navigation.push(filesTypePath('recent'))}
+          testID="files-recent"
+        />
         {/* Formats guide: files no tile takes (fonts, 3D models, programs, …), once there are any. */}
         {(data.counts?.other?.count ?? 0) > 0 ? (
           <DsRow

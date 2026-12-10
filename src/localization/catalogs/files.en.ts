@@ -455,4 +455,16 @@ export const filesEn = {
   backupFailed: 'The backup didn’t work. Try again.',
   backupShareTitle: 'VidoraX backup',
   backupTooBigToShare: 'This backup is too big to share. Use Export data instead.',
+  // #776 Font size, #950 Reset
+  fontSize: 'Font size',
+  resetSettings: 'Reset Files settings',
+  resetSettingsHint: 'View, sort, font size and safety back to the defaults',
+  resetConfirmTitle: 'Reset Files settings?',
+  resetConfirmMessage: 'View, sort, font size and safety go back to how they were when you installed VidoraX. Your files are not touched.',
+  resetConfirm: 'Reset',
+  resetDone: 'Files settings reset.',
+  // #752 Recent files
+  recentRow: 'Recent files · {count}',
+  recentRowHint: 'Added in the last 30 days, newest first',
+  recentTitle: 'Recent files',
 } as const;

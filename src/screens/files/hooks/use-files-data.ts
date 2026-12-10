@@ -28,6 +28,7 @@ import { useFilesViewSettings } from '@/files/ui/files-view-settings';
 import { useItemHiddenStore } from '@/library/item-organize-store';
 import { useFoldersStore } from '@/store/organization/folders';
 import { setHiddenIdsProvider } from '@/files/api';
+import { recentFiles } from '@/files/ui/recent-files';
 
 // F7 #911: Faran's engine leaves hidden files out of listFolder unless `includeHidden`; this is where they live.
 setHiddenIdsProvider(() => new Set(useItemHiddenStore.getState().hiddenIds));
@@ -100,12 +101,14 @@ export type FilesHome = {
   listing: FolderContents | null;
   /** F7 #750: how many favourite files (the "Favorites · {n}" row). */
   favoritesCount: number;
+  /** #752: files added in the last 30 days. */
+  recentCount: number;
   statsById: Record<string, FolderStats>;
   counts: TypeCounts | null;
   space: StorageSpace | null;
 };
 
-const EMPTY_HOME: FilesHome = { listing: null, favoritesCount: 0, statsById: {}, counts: null, space: null };
+const EMPTY_HOME: FilesHome = { listing: null, favoritesCount: 0, recentCount: 0, statsById: {}, counts: null, space: null };
 
 /** F7 #911: hidden files leave every Files list until "Show hidden files" is on. */
 function useHiddenFilter(): { hiddenIds: ReadonlySet<string>; showHidden: boolean } {
@@ -145,6 +148,8 @@ export function useFilesHome() {
       counts,
       space,
       favoritesCount: visible.filter((file) => file.favorite).length,
+      // The same files the Recent list shows (the browser's downloads included).
+      recentCount: recentFiles(withoutHiddenItems(await listVisibleFiles(lockedNow, { includeHidden: showHidden }), hiddenIds, showHidden), Date.now()).length,
       statsById: await statsFor(listing.folders),
     };
   }, [hiddenIds, lockedNow, showHidden]);

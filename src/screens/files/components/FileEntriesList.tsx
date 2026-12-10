@@ -5,7 +5,7 @@ import { ds, type DsIconName } from '@/design';
 import { displayFileName } from '@/files/ui/display-name';
 import { fileLabel } from '@/files/ui/file-fields';
 import type { FileEntry, FolderEntry } from '@/files/ui/files-index';
-import { GRID_COLUMNS, LIST_THUMBNAIL_DP, useFilesViewSettings } from '@/files/ui/files-view-settings';
+import { FONT_SCALE, GRID_COLUMNS, LIST_THUMBNAIL_DP, useFilesViewSettings } from '@/files/ui/files-view-settings';
 import { useLockedNowIds } from '@/files/ui/locked-folders';
 import { useTheme } from '@/hooks/use-theme';
 import { intlLocaleForLanguage, useTranslation } from '@/localization';
@@ -155,6 +155,7 @@ export const FileEntriesList = memo(function FileEntriesList({
       }
       const row = (
         <FileRow
+          fontScale={FONT_SCALE[settings.fontSize]}
           file={item.file}
           name={nameOf(item.file)}
           meta={fileMetaLine(item.file, locale)}
