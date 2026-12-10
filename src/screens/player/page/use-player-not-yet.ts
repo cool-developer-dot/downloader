@@ -3,11 +3,11 @@ import { AccessibilityInfo, Platform, ToastAndroid } from 'react-native';
 
 import { useTranslation } from '@/localization';
 
-/** A chip, tile or row the design draws whose feature is not built yet: "Not available yet", shown and spoken. */
+/** A control whose native part is missing on this phone: "Not supported on this phone", shown and spoken. */
 export function usePlayerNotYet(): () => void {
   const { t } = useTranslation();
   return useCallback(() => {
-    const message = t('common.notAvailableYet');
+    const message = t('common.notSupportedHere');
     if (Platform.OS === 'android') {
       ToastAndroid.show(message, ToastAndroid.SHORT);
     }

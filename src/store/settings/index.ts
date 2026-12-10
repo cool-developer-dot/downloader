@@ -190,6 +190,8 @@ export const useSettingsStore = createStore<SettingsStore>()(
         pauseOnLowBattery: state.pauseOnLowBattery,
         onlyWhileCharging: state.onlyWhileCharging,
         liveRecording: state.liveRecording,
+        compressAfterDownload: state.compressAfterDownload,
+        askWhereToSave: state.askWhereToSave,
         liveRecordingApproved: state.liveRecordingApproved,
         bufferKb: state.bufferKb,
         writeCacheKb: state.writeCacheKb,
@@ -214,6 +216,7 @@ export const useSettingsStore = createStore<SettingsStore>()(
         preloadPages: state.preloadPages,
         cookiePolicy: state.cookiePolicy,
         doNotTrack: state.doNotTrack,
+        antiFingerprint: state.antiFingerprint,
         httpsOnly: state.httpsOnly,
         insecurePageWarning: state.insecurePageWarning,
         javaScript: state.javaScript,
@@ -341,6 +344,9 @@ export const useSettingsStore = createStore<SettingsStore>()(
           onlyWhileCharging:
             typeof raw.onlyWhileCharging === 'boolean' ? raw.onlyWhileCharging : current.onlyWhileCharging,
           liveRecording: typeof raw.liveRecording === 'boolean' ? raw.liveRecording : current.liveRecording,
+          compressAfterDownload:
+            typeof raw.compressAfterDownload === 'boolean' ? raw.compressAfterDownload : current.compressAfterDownload,
+          askWhereToSave: typeof raw.askWhereToSave === 'boolean' ? raw.askWhereToSave : current.askWhereToSave,
           liveRecordingMaxMinutes:
             raw.liveRecordingMaxMinutes === undefined
               ? current.liveRecordingMaxMinutes
@@ -401,6 +407,7 @@ export const useSettingsStore = createStore<SettingsStore>()(
           preloadPages: raw.preloadPages === undefined ? current.preloadPages : normalizePreloadPages(raw.preloadPages),
           cookiePolicy: raw.cookiePolicy === undefined ? current.cookiePolicy : normalizeCookiePolicy(raw.cookiePolicy),
           doNotTrack: typeof raw.doNotTrack === 'boolean' ? raw.doNotTrack : current.doNotTrack,
+          antiFingerprint: typeof raw.antiFingerprint === 'boolean' ? raw.antiFingerprint : current.antiFingerprint,
           httpsOnly: typeof raw.httpsOnly === 'boolean' ? raw.httpsOnly : current.httpsOnly,
           insecurePageWarning:
             typeof raw.insecurePageWarning === 'boolean' ? raw.insecurePageWarning : current.insecurePageWarning,

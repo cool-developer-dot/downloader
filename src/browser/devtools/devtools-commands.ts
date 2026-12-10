@@ -168,3 +168,47 @@ export function storageDeleteCommand(area: 'local' | 'session' | null, key: stri
 })();
 ${STORAGE_READ_COMMAND}`;
 }
+
+/**
+ * Performance profiler: the page's own timing (Navigation and Paint Timing), what it loaded (Resource Timing, by kind),
+ * its DOM size and, where the WebView reports it, the JavaScript heap. Read once, on the user's request.
+ */
+export const PERFORMANCE_COMMAND = `(function () {
+  try {
+    var p = window.performance;
+    var nav = (p && p.getEntriesByType && p.getEntriesByType('navigation')[0]) || null;
+    var t = (p && p.timing) || null;
+    var start = nav ? 0 : (t ? t.navigationStart : 0);
+    function at(name) {
+      if (nav && typeof nav[name] === 'number' && nav[name] > 0) return nav[name];
+      if (t && t[name] > 0) return t[name] - start;
+      return null;
+    }
+    var paints = {};
+    try { (p.getEntriesByType('paint') || []).forEach(function (e) { paints[e.name] = e.startTime; }); } catch (e) {}
+    var kinds = {};
+    var resources = [];
+    try { resources = p.getEntriesByType('resource') || []; } catch (e) {}
+    var bytes = 0;
+    resources.forEach(function (r) {
+      var k = r.initiatorType || 'other';
+      kinds[k] = (kinds[k] || 0) + 1;
+      bytes += r.transferSize || 0;
+    });
+    var mem = p && p.memory ? p.memory.usedJSHeapSize : null;
+    ${post(`{ kind: 'performance', metrics: {
+      ttfb: at('responseStart'),
+      domContentLoaded: at('domContentLoadedEventEnd'),
+      load: at('loadEventEnd'),
+      firstPaint: paints['first-paint'] == null ? null : paints['first-paint'],
+      firstContentfulPaint: paints['first-contentful-paint'] == null ? null : paints['first-contentful-paint'],
+      resources: resources.length,
+      transferBytes: bytes,
+      byKind: kinds,
+      domNodes: document.getElementsByTagName('*').length,
+      jsHeapBytes: mem
+    } }`)}
+  } catch (e) {}
+})();
+true;`;
+

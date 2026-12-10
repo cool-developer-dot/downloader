@@ -40,4 +40,8 @@ export const lightDetailsUr: CatalogStrings<typeof lightDetailsEn> = {
   unfinishedOnly: 'صرف اس وقت جب ڈاؤن لوڈ ابھی جاری ہو',
   noLinkYet: 'اس ڈاؤن لوڈ کا کوئی لنک نہیں ہے',
   loadFailed: 'یہ ڈاؤن لوڈ لوڈ کرتے ہوئے کچھ غلط ہو گیا۔',
+  noThumbnail: 'اس ڈاؤن لوڈ کا محفوظ کرنے کے لیے کوئی تھمب نیل نہیں۔',
+  privateEngineOnly: 'صرف وہ ویڈیوز پرائیویٹ فولڈر میں جا سکتی ہیں جو VidoraX نے خود محفوظ کیں۔',
+  editEngineOnly: 'صرف وہ ویڈیوز ایڈٹ ہو سکتی ہیں جو VidoraX نے خود محفوظ کیں۔',
+  noSourceLink: 'اس ڈاؤن لوڈ کا چیک کرنے کے لیے کوئی سورس لنک نہیں۔',
 };

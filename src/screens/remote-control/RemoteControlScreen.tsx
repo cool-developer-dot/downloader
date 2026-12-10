@@ -30,6 +30,7 @@ import {
   stopReasonKey,
 } from '@/remote/remote-presentation';
 import { SettingsRow, SettingsSection } from '@/screens/settings/components';
+import { FeatureEnableBanner } from '@/screens/settings/feature-enable/FeatureEnableBanner';
 
 function announce(message: string): void {
   if (Platform.OS === 'android') ToastAndroid.show(message, ToastAndroid.SHORT);
@@ -99,6 +100,7 @@ export const RemoteControlScreen = memo(function RemoteControlScreen() {
   return (
     <DsScreen testID="remote-control-screen" edges={['top', 'bottom']}>
       <DsHeader title={t('remoteControl.title')} onBack={() => navigation.back()} testID="remote-control-header" />
+      <FeatureEnableBanner only={['remoteControl']} on={status.running} onTurnOn={() => void toggle(true)} />
 
       <Text variant="bodySmall" color="textSecondary">
         {t('remoteControl.intro')}

@@ -47,8 +47,9 @@ export const AddDownloadScreen = memo(function AddDownloadScreen() {
   const [templateSheet, setTemplateSheet] = useState(false);
   const [headersOpen, setHeadersOpen] = useState(false);
 
+  // Owner decision (1.2.0 status sheet): no torrent engine in the Google Play build; the Torrent tab says so.
   const notYet = useCallback(() => {
-    ToastAndroid.show(t('common.notAvailableYet'), ToastAndroid.SHORT);
+    ToastAndroid.show(t('lightTorrent.notInPlayBuild'), ToastAndroid.LONG);
   }, [t]);
 
   const goBack = useCallback(() => navigation.back(), []);
@@ -113,12 +114,10 @@ export const AddDownloadScreen = memo(function AddDownloadScreen() {
 
   const chooseFolder = useCallback(async () => {
     const result = await pickSaveLocation();
-    if (result === 'unavailable') {
-      notYet();
-    } else if (result === 'failed') {
+    if (result === 'unavailable' || result === 'failed') {
       announce(t('lightAddDownload.saveLocationFailed'));
     }
-  }, [notYet, t]);
+  }, [t]);
 
   const setSubtitles = useCallback((value: boolean) => {
     useSubtitleSettingsStore.getState().setEnabled(value);

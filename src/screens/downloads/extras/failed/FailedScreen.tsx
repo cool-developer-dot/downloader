@@ -151,7 +151,13 @@ export const FailedScreen = memo(function FailedScreen() {
 
       <DsRowGroup testID="failed-rows">
         <DsRow icon="repeat" title={t('networkOptions.retryLimit')} subtitle={String(limit)} onPress={() => setLimitOpen(true)} testID="failed-retry-limit" />
-        <DsRow icon="cast" title={t('lightFailed.serverLimitDetection')} toggle={{ value: false, onValueChange: notYet }} testID="failed-server-limit" />
+        <DsRow
+          icon="cast"
+          title={t('lightFailed.serverLimitDetection')}
+          // Required, so always on: the engine waits and retries when a server answers 429 / 503 (DownloadEngine).
+          toggle={{ value: true, onValueChange: () => toast(t('lightFailed.serverLimitAlwaysOn')), accessibilityHint: t('lightFailed.serverLimitAlwaysOn') }}
+          testID="failed-server-limit"
+        />
         <DsRow icon="layers" title={t('lightFailed.repairPartialFile')} onPress={() => void repair()} testID="failed-repair-row" />
         <DsRow icon="file-text" title={t('downloadHistory.errorLogTitle')} onPress={() => navigation.push(routePaths.downloadHistory)} testID="failed-error-log" />
         <DsRow icon="repeat" title={t('lightFailed.autoResume')} toggle={{ value: autoResume, onValueChange: setAutoResume }} testID="failed-auto-resume" />

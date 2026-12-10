@@ -19,6 +19,7 @@ export const BROWSER_SETTING_KEYS = [
   'preloadPages',
   'cookiePolicy',
   'doNotTrack',
+  'antiFingerprint',
   'httpsOnly',
   'insecurePageWarning',
   'javaScript',

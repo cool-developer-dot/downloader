@@ -38,4 +38,8 @@ export const lightDetailsEn = {
   unfinishedOnly: 'Only while the download is still running',
   noLinkYet: 'This download has no link to act on',
   loadFailed: 'Something went wrong while loading this download.',
+  noThumbnail: 'This download has no thumbnail to save.',
+  privateEngineOnly: 'Only videos VidoraX saved itself can go to the Private folder.',
+  editEngineOnly: 'Only videos VidoraX saved itself can be edited.',
+  noSourceLink: 'This download has no source link to check.',
 } as const;

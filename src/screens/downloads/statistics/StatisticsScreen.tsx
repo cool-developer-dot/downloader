@@ -10,7 +10,7 @@ import { useTranslation } from '@/localization';
 import { navigation, routePaths } from '@/navigation';
 import { isRemoteControlAvailable } from '@/remote/remote-control';
 import { useQueueBackup } from '@/screens/download-history/useQueueBackup';
-import { REMOTE_CONTROL_ROUTE } from '@/screens/settings/download-settings/RemoteControlSettingsSection';
+import { openRemoteControl } from '@/screens/settings/feature-enable/open-remote-control';
 import { formatDownloadFileSize } from '@/screens/downloads/utils/download-format';
 import { useNotAvailableYet } from '@/screens/settings/download-settings/light/useNotAvailableYet';
 import { useDownloadsStore } from '@/store/downloads';
@@ -154,7 +154,7 @@ export const StatisticsScreen = memo(function StatisticsScreen() {
         <DsRow
           icon="cpu"
           title={t('lightStatistics.apiCliBridge')}
-          onPress={() => (isRemoteControlAvailable() ? navigation.push(REMOTE_CONTROL_ROUTE) : notYet())}
+          onPress={() => (isRemoteControlAvailable() ? openRemoteControl() : notYet())}
           testID="downloads-statistics-api"
         />
         <DsRow icon="upload" title={t('lightStatistics.exportImportQueue')} onPress={() => setQueueSheet(true)} testID="downloads-statistics-queue-backup" />

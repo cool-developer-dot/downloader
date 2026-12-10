@@ -15,4 +15,8 @@ export const lightLiveConvertUr: CatalogStrings<typeof lightLiveConvertEn> = {
   metadataTagging: 'میٹا ڈیٹا ٹیگنگ',
   trimDownload: 'ڈاؤن لوڈ تراشیں',
   postDownloadAction: 'ڈاؤن لوڈ کے بعد کا عمل',
+  needsDownload: 'پہلے کوئی ویڈیو ڈاؤن لوڈ کریں، پھر اسے یہاں کنورٹ یا ٹرم کریں۔',
+  liveRecordingOffTap: 'لائیو ریکارڈنگ بند ہے۔ آن کرنے کے لیے ٹیپ کریں۔',
+  compressHint: 'ہر مکمل ویڈیو کی چھوٹی کاپی بناتا ہے',
+  metadataAlwaysOn: 'ہمیشہ آن: ہر ڈاؤن لوڈ VidoraX میں اپنا عنوان، سورس لنک، کوالٹی اور تاریخ رکھتا ہے۔',
 };

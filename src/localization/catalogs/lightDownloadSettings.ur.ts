@@ -43,4 +43,5 @@ export const lightDownloadSettingsUr: CatalogStrings<typeof lightDownloadSetting
   mode: 'موڈ',
   simpleHint: 'کم آپشنز: روزمرہ کی سیٹنگز',
   advancedHint: 'تمام آپشنز، بشمول نیٹ ورک اور انجن کی ٹیوننگ',
+  askWhereToSaveHint: 'ہر بار ڈاؤن لوڈ شیٹ میں فولڈر منتخب کریں',
 };

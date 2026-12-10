@@ -41,4 +41,5 @@ export const lightDownloadSettingsEn = {
   mode: 'Mode',
   simpleHint: 'Fewer options: the everyday settings',
   advancedHint: 'Every option, including network and engine tuning',
+  askWhereToSaveHint: 'Choose a folder in the download sheet every time',
 } as const;

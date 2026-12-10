@@ -8,7 +8,7 @@ export function notify(message: string): void {
   AccessibilityInfo.announceForAccessibility(message);
 }
 
-/** The design's rows whose feature does not exist yet: shown as drawn, and say so when tapped. */
+/** A control whose native part is missing on this phone: says so instead of doing nothing. */
 export function notifyNotAvailableYet(): void {
-  notify(translate('common.notAvailableYet'));
+  notify(translate('common.notSupportedHere'));
 }

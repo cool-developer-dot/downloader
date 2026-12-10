@@ -302,7 +302,22 @@ export type DevtoolsMessage =
   | { kind: 'inspect'; info: InspectInfo | null }
   | { kind: 'source'; part: number; of: number; text: string; truncated: boolean }
   | { kind: 'storage'; items: StorageItem[] }
+  | { kind: 'performance'; metrics: PerformanceMetrics }
   | { kind: 'userscript'; id: string; state: 'ran' | 'failed' };
+
+/** Performance profiler: a page's timing in milliseconds from navigation start (null when the page did not say). */
+export type PerformanceMetrics = {
+  ttfb: number | null;
+  domContentLoaded: number | null;
+  load: number | null;
+  firstPaint: number | null;
+  firstContentfulPaint: number | null;
+  resources: number;
+  transferBytes: number;
+  byKind: { kind: string; count: number }[];
+  domNodes: number;
+  jsHeapBytes: number | null;
+};
 
 /** Bounded: anything bigger than this from a page is ignored (source comes in parts of at most 200,000). */
 export const MAX_DEVTOOLS_MESSAGE = 300_000;
@@ -389,6 +404,34 @@ export function parseDevtoolsMessage(raw: string): DevtoolsMessage | undefined {
           key: str(e?.key, 500),
           value: str(e?.value, 2000),
         })),
+      };
+    }
+    case 'performance': {
+      const m = data.metrics && typeof data.metrics === 'object' ? (data.metrics as Record<string, unknown>) : {};
+      const ms = (v: unknown) => {
+        const value = num(v);
+        return value == null || value < 0 ? null : Math.round(value);
+      };
+      const count = (v: unknown) => Math.max(0, Math.round(num(v) ?? 0));
+      const kinds = m.byKind && typeof m.byKind === 'object' ? Object.entries(m.byKind as Record<string, unknown>) : [];
+      return {
+        kind: 'performance',
+        metrics: {
+          ttfb: ms(m.ttfb),
+          domContentLoaded: ms(m.domContentLoaded),
+          load: ms(m.load),
+          firstPaint: ms(m.firstPaint),
+          firstContentfulPaint: ms(m.firstContentfulPaint),
+          resources: count(m.resources),
+          transferBytes: count(m.transferBytes),
+          byKind: kinds
+            .slice(0, 20)
+            .map(([kind, n]) => ({ kind: str(kind, 30), count: count(n) }))
+            .filter((k) => k.kind && k.count > 0)
+            .sort((a, b) => b.count - a.count),
+          domNodes: count(m.domNodes),
+          jsHeapBytes: m.jsHeapBytes == null ? null : count(m.jsHeapBytes),
+        },
       };
     }
     case 'userscript':

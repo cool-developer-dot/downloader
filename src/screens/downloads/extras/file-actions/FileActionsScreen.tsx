@@ -12,7 +12,7 @@ import { showItemInFolder } from '@/downloads/v2/show-in-folder';
 import { useTranslation, type TranslationKey } from '@/localization';
 import { navigation, openPlayer } from '@/navigation';
 import { canMoveToPrivate } from '@/private-vault/move-to-private.runtime';
-import { isRemoteControlAvailable, sendToComputer } from '@/remote/remote-control';
+import { isRemoteControlAvailable, sendToComputer, useRemoteStore } from '@/remote/remote-control';
 import { DownloadCloudSaveAction } from '@/screens/downloads/components/DownloadCloudSaveAction';
 import { DownloadDeleteDialog } from '@/screens/downloads/components/DownloadDeleteDialog';
 import { requestDelete as requestFilesDelete } from '@/files/trash/useDeleteWithUndo';
@@ -28,6 +28,7 @@ import { useNotYet } from '../shared/use-not-yet';
 import { useSettingsHeaderAction } from '../shared/use-settings-header-action';
 
 import { RenameModal } from './RenameModal';
+import { openRemoteControl } from '@/screens/settings/feature-enable/open-remote-control';
 
 function resolveIdParam(raw: string | string[] | undefined): string {
   const value = Array.isArray(raw) ? raw[0] : raw;
@@ -111,7 +112,7 @@ export const FileActionsScreen = memo(function FileActionsScreen() {
       return;
     }
     if (!canMoveToPrivate(id)) {
-      notYet();
+      toast(t('lightDetails.privateEngineOnly'));
       return;
     }
     void privateMove.request(id);
@@ -178,7 +179,10 @@ export const FileActionsScreen = memo(function FileActionsScreen() {
       notYet();
       return;
     }
-    void sendToComputer({ url: item?.sourceUrl ?? null, title: item?.title || item?.fileName || id, downloadId: id });
+    void sendToComputer({ url: item?.sourceUrl ?? null, title: item?.title || item?.fileName || id, downloadId: id }).then((sent) => {
+      // Queued, but Remote control is off: open the screen where it is turned on (feature-enable).
+      if (sent && !useRemoteStore.getState().status.running) openRemoteControl();
+    });
   }, [id, item?.fileName, item?.sourceUrl, item?.title, notYet, requireCompleted]);
 
   // #512: Android's save screen, where the user's cloud apps appear.

@@ -8,4 +8,7 @@ export const lightNotificationsEn = {
   addWidgetFromLauncher: 'Add the widget from your launcher',
   floatingWidget: 'Floating widget',
   sound: 'Sound',
+  floatingWidgetTitle: 'Floating widget',
+  floatingWidgetMessage: 'A floating widget needs Android’s “Display over other apps” permission, which VidoraX doesn’t use. Download progress is always in the notification, and the home-screen widget shows it too.',
+  floatingWidgetAction: 'Add home widget',
 } as const;

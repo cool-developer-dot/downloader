@@ -22,4 +22,5 @@ export const lightVideoSheetEn = {
   rowHint: 'Downloads this quality',
   playRowHint: 'Long press to play it online instead',
   qualitiesA11y: 'Qualities',
+  noAudioOnly: 'This video has no separate audio to download. Download the video, then use Convert → Audio.',
 } as const;

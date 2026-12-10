@@ -14,6 +14,7 @@ import {
   type ConsoleEntry,
   type InspectInfo,
   type NetworkEntry,
+  type PerformanceMetrics,
   type StorageItem,
   type TabDevtools,
   type UserScript,
@@ -31,10 +32,11 @@ export type TabDevtoolsData = {
   inspect: InspectInfo | null;
   source: { parts: string[]; of: number; truncated: boolean } | null;
   storage: StorageItem[] | null;
+  performance: PerformanceMetrics | null;
   ran: { id: string; state: 'ran' | 'failed' }[];
 };
 
-const EMPTY: TabDevtoolsData = { console: [], network: null, inspect: null, source: null, storage: null, ran: [] };
+const EMPTY: TabDevtoolsData = { console: [], network: null, inspect: null, source: null, storage: null, performance: null, ran: [] };
 
 const data = new Map<string, TabDevtoolsData>();
 const tabSettings = new Map<string, TabDevtools>();
@@ -116,6 +118,9 @@ export function handleDevtoolsMessage(tabId: string | undefined, raw: string): b
       break;
     case 'storage':
       update(tabId, (d) => ({ ...d, storage: message.items }));
+      break;
+    case 'performance':
+      update(tabId, (d) => ({ ...d, performance: message.metrics }));
       break;
     case 'userscript':
       // Only ids of the user's own scripts are shown.

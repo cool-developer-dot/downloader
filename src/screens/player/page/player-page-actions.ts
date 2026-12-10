@@ -65,7 +65,7 @@ export const PAGE_TILES: readonly PageTile[] = [
 ];
 
 /**
- * Drawn by the design but built by a later package, so it says "Not available yet" for now. None left: Faran's P17
+ * Drawn by the design but built by a later package (it would say "Not supported on this phone"). None left.
  * built Audio. (Subs opens P3's Subtitles sheet; A–B repeat is P5's: set A, then B, then its sheet; Up next opens P6's
  * queue sheet.)
  */

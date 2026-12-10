@@ -22,6 +22,8 @@ import { SourceCheckBadge } from '@/downloads/safety/SourceCheckBadge';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
 import { navigation, routePaths } from '@/navigation';
+import { useSubtitleSettingsStore } from '@/downloads/v2/subtitle-store';
+import { enableTarget } from '@/screens/settings/feature-enable/feature-enable';
 import { isPlayableOffer, playsChosenQuality } from '@/player/remote-stream';
 import { useTourBlocker } from '@/tour/tour-store';
 
@@ -122,9 +124,15 @@ export const QualitySelectionSheet = memo(function QualitySelectionSheet({
     [playOption],
   );
 
-  const notYet = useCallback(() => {
-    ToastAndroid.show(t('common.notAvailableYet'), ToastAndroid.SHORT);
-  }, [t]);
+  // Subtitles: off → the switch, with "Subtitles is off — turn it on here" (feature-enable); on → says what it does.
+  const subtitlesOn = useSubtitleSettingsStore((s) => s.enabled);
+  const openSubtitles = useCallback(() => {
+    if (subtitlesOn) {
+      ToastAndroid.show(t('featureEnable.subtitlesOn'), ToastAndroid.LONG);
+      return;
+    }
+    navigation.push(enableTarget('subtitles'));
+  }, [subtitlesOn, t]);
 
   const openSettings = useCallback(() => {
     close();
@@ -169,11 +177,11 @@ export const QualitySelectionSheet = memo(function QualitySelectionSheet({
 
   const chooseAudio = useCallback(() => {
     if (audioOptions.length === 0) {
-      notYet();
+      ToastAndroid.show(t('lightVideoSheet.noAudioOnly'), ToastAndroid.LONG);
       return;
     }
     setTrack('audio');
-  }, [audioOptions.length, notYet]);
+  }, [audioOptions.length, t]);
 
   const showInput = phase === 'idle' || phase === 'failed' || phase === 'cancelled';
   const showAnalyzing = isAnalyzeBusy(phase);
@@ -430,7 +438,7 @@ export const QualitySelectionSheet = memo(function QualitySelectionSheet({
                   <DsChipRow testID="quality-selection-tracks">
                     <DsChip label={t('lightVideoSheet.chipVideo')} selected={effectiveTrack === 'video'} onPress={() => setTrack('video')} testID="quality-chip-video" />
                     <DsChip label={t('lightVideoSheet.chipAudio')} selected={effectiveTrack === 'audio'} onPress={chooseAudio} testID="quality-chip-audio" />
-                    <DsChip label={t('lightVideoSheet.chipSubtitles')} onPress={notYet} testID="quality-chip-subtitles" />
+                    <DsChip label={t('lightVideoSheet.chipSubtitles')} selected={subtitlesOn} onPress={openSubtitles} testID="quality-chip-subtitles" />
                   </DsChipRow>
                   {shownOptions.length > 0 ? (
                     <DsRowGroup testID="quality-selection-options">

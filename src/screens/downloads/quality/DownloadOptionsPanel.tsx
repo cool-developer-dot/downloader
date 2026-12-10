@@ -52,7 +52,8 @@ function previewTitle(
  * Quality sheet → the design's second card (design 33): Rename (#296), Save to (#155) and the Trim · Subtitle ·
  * Metadata toggle, which opens the rest of the options (H8: per-download Save to Gallery and Wi-Fi only, #480).
  * The controls are live for a browser offer (the v2 handoff applies the draft); for a pasted link, which has no
- * draft today, the rows show the values and say "Not available yet". Left alone, nothing changes.
+ * draft today, the rows show the values and say how to rename or file it after it downloads. Left alone, nothing
+ * changes.
  */
 export const DownloadOptionsPanel = memo(function DownloadOptionsPanel({
   selection,
@@ -64,7 +65,9 @@ export const DownloadOptionsPanel = memo(function DownloadOptionsPanel({
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const [editingName, setEditingName] = useState(false);
-  const [choosingFolder, setChoosingFolder] = useState(false);
+  // Download settings → Ask where to save: the folder choice is open from the start.
+  const askWhereToSave = useSettingsStore((state) => state.askWhereToSave === true);
+  const [choosingFolder, setChoosingFolder] = useState(askWhereToSave);
   const template = useSettingsStore(selectFilenameTemplate);
   const draft = useDownloadOptionsDraft((state) => state.draft);
   const folderIds = useFoldersStore((state) => state.orderedIds);
@@ -97,8 +100,9 @@ export const DownloadOptionsPanel = memo(function DownloadOptionsPanel({
     }
   }, [identity]);
 
+  // A pasted link has no options draft (only a browser offer's handoff applies one): say what does work instead.
   const notYet = useCallback(() => {
-    ToastAndroid.show(t('common.notAvailableYet'), ToastAndroid.SHORT);
+    ToastAndroid.show(t('downloadOptions.pastedLinkHint'), ToastAndroid.LONG);
   }, [t]);
 
   const current = draft && identity && draft.identity === identity ? draft : null;

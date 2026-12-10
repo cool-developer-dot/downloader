@@ -14,7 +14,7 @@ import {
 
 import { fraction, joinDots } from '../shared/format';
 import { toast } from '../shared/toast';
-import { useNotYet } from '../shared/use-not-yet';
+import { explainFloatingWidget } from '../shared/floating-widget';
 import { useSettingsHeaderAction } from '../shared/use-settings-header-action';
 
 /** The download the progress notification shows: the first one downloading now. */
@@ -28,7 +28,6 @@ function activeDownloadId(state: Pick<DownloadsStore, 'orderedIds' | 'itemsById'
  */
 export const NotificationsScreen = memo(function NotificationsScreen() {
   const { t, rtl } = useTranslation();
-  const notYet = useNotYet();
   const settingsAction = useSettingsHeaderAction();
   const activeId = useDownloadsStore(activeDownloadId);
   const active = useDownloadsStore((s) => (activeId ? (s.itemsById[activeId] ?? null) : null));
@@ -79,7 +78,12 @@ export const NotificationsScreen = memo(function NotificationsScreen() {
       </DsTileGrid>
 
       <DsRowGroup testID="notifications-rows">
-        <DsRow icon="monitor" title={t('lightNotifications.floatingWidget')} toggle={{ value: false, onValueChange: notYet }} testID="notifications-floating" />
+        <DsRow
+          icon="monitor"
+          title={t('lightNotifications.floatingWidget')}
+          toggle={{ value: false, onValueChange: () => explainFloatingWidget(addWidget) }}
+          testID="notifications-floating"
+        />
         <DsRow
           icon="volume-2"
           title={t('lightNotifications.sound')}

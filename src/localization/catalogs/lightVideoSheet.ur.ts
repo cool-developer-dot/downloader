@@ -24,4 +24,5 @@ export const lightVideoSheetUr: CatalogStrings<typeof lightVideoSheetEn> = {
   rowHint: 'یہ کوالٹی ڈاؤن لوڈ کرتا ہے',
   playRowHint: 'آن لائن چلانے کے لیے دیر تک دبائیں',
   qualitiesA11y: 'کوالٹیاں',
+  noAudioOnly: 'اس ویڈیو کی الگ آڈیو ڈاؤن لوڈ کے لیے نہیں ہے۔ ویڈیو ڈاؤن لوڈ کریں، پھر کنورٹ → آڈیو استعمال کریں۔',
 };

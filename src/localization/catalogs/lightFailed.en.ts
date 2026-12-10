@@ -10,4 +10,5 @@ export const lightFailedEn = {
   autoResume: 'Auto-resume',
   noFailed: 'No failed downloads',
   progressA11y: 'Download progress',
+  serverLimitAlwaysOn: 'Always on: when a site limits downloads, VidoraX waits and tries again by itself.',
 } as const;

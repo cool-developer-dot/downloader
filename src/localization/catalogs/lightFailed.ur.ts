@@ -12,4 +12,5 @@ export const lightFailedUr: CatalogStrings<typeof lightFailedEn> = {
   autoResume: 'خودکار بحالی',
   noFailed: 'کوئی ناکام ڈاؤن لوڈ نہیں',
   progressA11y: 'ڈاؤن لوڈ کی پیش رفت',
+  serverLimitAlwaysOn: 'ہمیشہ آن: جب کوئی سائٹ ڈاؤن لوڈ محدود کرے تو VidoraX خود انتظار کر کے دوبارہ کوشش کرتا ہے۔',
 };

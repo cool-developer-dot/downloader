@@ -32,7 +32,7 @@ export type PlayerOptionUi = {
   saveToLibrary: () => void;
   /** An exact seek through the session (the position and the finished state update at once). */
   seekTo: (seconds: number) => void;
-  /** "Not available yet", shown and spoken. */
+  /** A control whose native part is missing on this phone: "Not supported on this phone", shown and spoken. */
   notAvailableYet: () => void;
   /** P2 #564–#566: the Aspect ratio sheet (fit, crop, stretch, forced ratios). */
   openAspectRatio: () => void;

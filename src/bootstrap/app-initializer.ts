@@ -223,6 +223,9 @@ export async function runAppInitializer(): Promise<RoutePath> {
       const { ensureAfterDownloadAction } = await import('@/downloads/v2/ensure-after-download');
       // Download Settings → After a download finishes (default: do nothing).
       ensureAfterDownloadAction();
+      const { ensureAutoCompress } = await import('@/media-edit/auto-compress');
+      // Live & Convert → Compress: a smaller copy of each finished video download (default off).
+      ensureAutoCompress();
       const { ensureIncomingLinkHandling } = await import('@/browser/services/incoming-link.service');
       // A link shared to VidoraX, or opened through it as the device's browser, lands in the browser tab.
       ensureIncomingLinkHandling();

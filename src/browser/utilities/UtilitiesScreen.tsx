@@ -69,9 +69,6 @@ export const UtilitiesScreen = memo(function UtilitiesScreen() {
   const zuhr = digits(shortPrayerTime(times.dhuhr, place.tz));
   const asrTime = digits(shortPrayerTime(times.asr, place.tz));
 
-  const notYet = useCallback(() => {
-    ToastAndroid.show(t('common.notAvailableYet'), ToastAndroid.SHORT);
-  }, [t]);
   const needsPage = useCallback(() => notify(t('lightUtilities.needsPage')), [t]);
   // #282: say a site or a search; it opens like typed words (Android's voice input screen, #31).
   const voiceSearch = useVoiceSearch();
@@ -179,7 +176,7 @@ export const UtilitiesScreen = memo(function UtilitiesScreen() {
           toggle={{ value: showCalendar, onValueChange: (next) => update('showHijriCalendar', next) }}
           testID="browser-utilities-calendar-toggle"
         />
-        <DsRow icon="image" title={t('lightUtilities.copyTextFromImage')} onPress={notYet} testID="browser-utilities-ocr" />
+        <DsRow icon="image" title={t('lightUtilities.copyTextFromImage')} onPress={() => notify(t('lightUtilities.ocrReason'))} testID="browser-utilities-ocr" />
         <DsRow
           icon="mic"
           title={t('lightUtilities.voiceCommands')}

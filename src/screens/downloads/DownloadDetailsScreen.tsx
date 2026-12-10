@@ -34,7 +34,7 @@ import { useExternalCopiesStore } from '@/downloads/v2/save-location-store';
 import { renameMediaFileOnDevice } from '@/downloads/engine';
 import { useTheme } from '@/hooks/use-theme';
 import { UNFILED_FOLDER_SELECTION_ID } from '@/library/constants';
-import { useTranslation } from '@/localization';
+import { useTranslation, type TranslationKey } from '@/localization';
 import { formatDuration } from '@/media-detection/utils';
 import { navigation, openPlayer, routePaths } from '@/navigation';
 import { ChoiceSheet } from '@/screens/settings/browser-settings/ChoiceSheet';
@@ -329,13 +329,14 @@ const DetailsBody = memo(function DetailsBody({
     [bandwidth.available, live, notYet, t],
   );
   const requireCompleted = useCallback(
-    (next: Exclude<Panel, null>, available = true) => {
+    (next: Exclude<Panel, null>, available = true, reason?: TranslationKey) => {
       if (!completed) {
         ToastAndroid.show(t('lightDetails.finishedOnly'), ToastAndroid.SHORT);
         return;
       }
       if (!available) {
-        notYet();
+        if (reason) ToastAndroid.show(t(reason), ToastAndroid.SHORT);
+        else notYet();
         return;
       }
       togglePanel(next);
@@ -345,7 +346,7 @@ const DetailsBody = memo(function DetailsBody({
 
   const onSaveThumbnail = useCallback(() => {
     if (!canSaveThumbnail) {
-      ToastAndroid.show(completed ? t('common.notAvailableYet') : t('lightDetails.finishedOnly'), ToastAndroid.SHORT);
+      ToastAndroid.show(completed ? t('lightDetails.noThumbnail') : t('lightDetails.finishedOnly'), ToastAndroid.SHORT);
       return;
     }
     setSavingThumbnail(true);
@@ -566,7 +567,7 @@ const DetailsBody = memo(function DetailsBody({
         <DsRow icon="image" title={t('lightDetails.saveThumbnail')} onPress={onSaveThumbnail} disabled={savingThumbnail} testID="download-details-save-thumbnail" />
         <DsRow icon="languages" title={t('lightDetails.subtitles')} onPress={() => requireCompleted('subtitles')} testID="download-details-subtitles-row" />
         <DsRow icon="link" title={t('lightDetails.linkActions')} onPress={openLinks} testID="download-details-links-row" />
-        <DsRow icon="scissors" title={t('lightDetails.edit')} onPress={() => requireCompleted('edit', editAvailable)} testID="download-details-edit-row" />
+        <DsRow icon="scissors" title={t('lightDetails.edit')} onPress={() => requireCompleted('edit', editAvailable, getEditPort() ? 'lightDetails.editEngineOnly' : undefined)} testID="download-details-edit-row" />
         <DsRow
           icon="pencil"
           title={t('lightDetails.rename')}
@@ -581,8 +582,8 @@ const DetailsBody = memo(function DetailsBody({
           testID="download-details-favorite"
         />
         <DsRow icon="cloud" title={t('lightDetails.saveToCloud')} onPress={() => requireCompleted('cloud')} testID="download-details-cloud-row" />
-        <DsRow icon="refresh-cw" title={t('lightDetails.checkForUpdates')} onPress={() => requireCompleted('watch', Boolean(item.sourceUrl))} testID="download-details-watch-row" />
-        <DsRow icon="notebook" title={t('lightDetails.comments')} onPress={() => requireCompleted('comments', Boolean(item.sourceUrl))} testID="download-details-comments-row" />
+        <DsRow icon="refresh-cw" title={t('lightDetails.checkForUpdates')} onPress={() => requireCompleted('watch', Boolean(item.sourceUrl), 'lightDetails.noSourceLink')} testID="download-details-watch-row" />
+        <DsRow icon="notebook" title={t('lightDetails.comments')} onPress={() => requireCompleted('comments', Boolean(item.sourceUrl), 'lightDetails.noSourceLink')} testID="download-details-comments-row" />
         <DsRow icon="info" title={t('lightDetails.info')} onPress={() => togglePanel('info')} testID="download-details-info-row" />
       </DsRowGroup>
 

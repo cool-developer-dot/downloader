@@ -11,4 +11,7 @@ export const lightOrganizeUr: CatalogStrings<typeof lightOrganizeEn> = {
   duplicateAction: 'ڈپلیکیٹ پر عمل',
   sizeFilter: 'سائز فلٹر',
   customExtensionUrdu: 'حسب ضرورت ایکسٹینشن · اردو فائل نام',
+  tagsHint: 'ٹیگ کسی فائل کے ⋮ → ٹیگز سے لگائیں۔ تلاش فائلیں ان کے ٹیگز سے ڈھونڈتی ہے۔',
+  urduAlwaysOn: 'ناموں میں اردو اور ہر دوسری زبان ہمیشہ برقرار رہتی ہے',
+  extensionTitle: 'ویڈیو فائل ایکسٹینشن',
 };

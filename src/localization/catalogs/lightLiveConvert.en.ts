@@ -14,4 +14,8 @@ export const lightLiveConvertEn = {
   metadataTagging: 'Metadata tagging',
   trimDownload: 'Trim download',
   postDownloadAction: 'Post-download action',
+  needsDownload: 'Download a video first, then convert or trim it here.',
+  liveRecordingOffTap: 'Live recording is off. Tap to turn it on.',
+  compressHint: 'Makes a smaller copy of each finished video',
+  metadataAlwaysOn: 'Always on: every download keeps its title, source link, quality and date in VidoraX.',
 } as const;

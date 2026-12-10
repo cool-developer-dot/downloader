@@ -4,12 +4,12 @@ import { ToastAndroid } from 'react-native';
 import { useTranslation } from '@/localization';
 
 /**
- * The design shows rows whose feature VidoraX does not have yet (mirror sources, floating widget, cloud sync…).
- * They stay on the screen exactly as drawn and say so when tapped.
+ * The fallback for a control whose native part this phone's build lacks (never on the Android app, where every
+ * port exists): says so instead of doing nothing. A feature that is only off opens its switch (feature-enable).
  */
 export function useNotAvailableYet(): () => void {
   const { t } = useTranslation();
   return useCallback(() => {
-    ToastAndroid.show(t('common.notAvailableYet'), ToastAndroid.SHORT);
+    ToastAndroid.show(t('common.notSupportedHere'), ToastAndroid.SHORT);
   }, [t]);
 }

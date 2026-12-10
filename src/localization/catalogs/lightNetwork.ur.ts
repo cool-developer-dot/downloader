@@ -15,4 +15,5 @@ export const lightNetworkUr: CatalogStrings<typeof lightNetworkEn> = {
   sslAlwaysOn: 'ہمیشہ آن: VidoraX ہر سائٹ کا سرٹیفکیٹ چیک کرتا ہے',
   ipv6AlwaysOn: 'ہمیشہ آن: جب آپ کے نیٹ ورک پر IPv6 ہو تو استعمال ہوتا ہے',
   extensionBridgeSub: 'Chrome، Edge یا Firefox سے لنک بھیجیں',
+  proxyReason: 'VidoraX میں الگ پراکسی ترتیب نہیں: یہ آپ کے فون کا کنکشن استعمال کرتا ہے، اس لیے آپ کی آن کی گئی VPN ایپ اسے بھی شامل کرتی ہے۔',
 };

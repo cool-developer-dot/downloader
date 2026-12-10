@@ -25,4 +25,5 @@ export const lightUtilitiesUr: CatalogStrings<typeof lightUtilitiesEn> = {
   prayerCardA11y: '{place} کے لیے نماز کے اوقات: فجر {fajr}، ظہر {zuhr}، عصر {asr}',
   copyTextFromImage: 'تصویر سے متن کاپی کریں',
   voiceCommands: 'آواز کے احکامات',
+  ocrReason: 'تصویروں سے متن پڑھنا VidoraX کا حصہ نہیں۔',
 };

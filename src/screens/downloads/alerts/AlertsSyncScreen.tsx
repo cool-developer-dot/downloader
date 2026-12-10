@@ -12,7 +12,8 @@ import { useQueueBackup } from '@/screens/download-history/useQueueBackup';
 import { CloudSettingsSection } from '@/screens/settings/download-settings/CloudSettingsSection';
 import { LightSheet } from '@/screens/settings/download-settings/light/LightSheet';
 import { useNotAvailableYet } from '@/screens/settings/download-settings/light/useNotAvailableYet';
-import { REMOTE_CONTROL_ROUTE } from '@/screens/settings/download-settings/RemoteControlSettingsSection';
+import { openRemoteControl } from '@/screens/settings/feature-enable/open-remote-control';
+import { explainFloatingWidget } from '@/screens/downloads/extras/shared/floating-widget';
 import { useDownloadSettingsScreen } from '@/screens/settings/download-settings/useDownloadSettingsScreen';
 import {
   selectNotificationSilent,
@@ -43,7 +44,6 @@ export const AlertsSyncScreen = memo(function AlertsSyncScreen() {
   const goBack = useCallback(() => navigation.back(), []);
   const openSettings = useCallback(() => navigation.push(routePaths.downloadSettings), []);
   const openWidgets = useCallback(() => navigation.push(routePaths.downloadsNotifications), []);
-  const noop = useCallback(() => notYet(), [notYet]);
 
   const showPermissionRequired =
     settings.notificationsEnabled && notificationEffective != null && !notificationEffective.permissionGranted;
@@ -68,7 +68,7 @@ export const AlertsSyncScreen = memo(function AlertsSyncScreen() {
     });
   }, [notYet]);
 
-  const openSendToDevice = useCallback(() => (isRemoteControlAvailable() ? navigation.push(REMOTE_CONTROL_ROUTE) : notYet()), [notYet]);
+  const openSendToDevice = useCallback(() => (isRemoteControlAvailable() ? openRemoteControl() : notYet()), [notYet]);
 
   const syncActions = useMemo<ActionSheetItem[]>(() => {
     const items: ActionSheetItem[] = [];
@@ -125,7 +125,12 @@ export const AlertsSyncScreen = memo(function AlertsSyncScreen() {
           toggle={{ value: (sound || vibrate) && !silent, onValueChange: setSoundVibrate }}
           testID="downloads-alerts-sound"
         />
-        <DsRow icon="monitor" title={t('lightAlerts.floatingWidget')} toggle={{ value: false, onValueChange: noop }} testID="downloads-alerts-floating" />
+        <DsRow
+          icon="monitor"
+          title={t('lightAlerts.floatingWidget')}
+          toggle={{ value: false, onValueChange: () => explainFloatingWidget(openWidgets) }}
+          testID="downloads-alerts-floating"
+        />
         <DsRow icon="folder" title={t('lightAlerts.homeWidget')} onPress={openWidgets} testID="downloads-alerts-home-widget" />
         <DsRow
           icon="battery-medium"

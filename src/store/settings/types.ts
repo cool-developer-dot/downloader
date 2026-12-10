@@ -54,6 +54,10 @@ export interface SettingsState {
   onlyWhileCharging: boolean;
   /** F6: "Live recording" — a live stream offers Record instead of Download (default on since 1.2.0). */
   liveRecording: boolean;
+  /** Live & Convert "Compress": after a video download completes, a smaller copy is made with Compress (default off). */
+  compressAfterDownload: boolean;
+  /** Download settings → Ask where to save: the quality sheet opens its folder choice every time (default off). */
+  askWhereToSave: boolean;
   /**
    * Internal: true once 1.2.0's "live recording on" default has been applied. An install from before 1.2.0 (where the
    * switch was a beta, off by default) is switched on once when this is missing; a later choice is kept.
@@ -105,6 +109,8 @@ export interface SettingsState {
   cookiePolicy: import('@/browser/privacy/privacy-settings').CookiePolicy;
   /** B12 #115: send Do Not Track and Global Privacy Control (default off). */
   doNotTrack: boolean;
+  /** Privacy "Anti-fingerprinting": pages see common, slightly varied device values (default off). */
+  antiFingerprint: boolean;
   /** B12 #124: open http:// pages over https:// (default off). */
   httpsOnly: boolean;
   /** B12 #126: warn on a page that isn't secure (default on). */

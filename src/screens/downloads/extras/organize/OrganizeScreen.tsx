@@ -2,16 +2,17 @@ import { memo, useCallback, useMemo, useState } from 'react';
 
 import { DsHeader, DsRow, DsRowGroup, DsScreen } from '@/design';
 import { DUPLICATE_ACTIONS, type DuplicateAction } from '@/downloads/v2/duplicate-action';
+import { FILE_EXTENSION_CHOICES, normalizeFileExtensionChoice, type FileExtensionChoice } from '@/downloads/v2/file-extension';
 import { useDuplicateActionStore } from '@/downloads/v2/duplicate-action-store';
 import { useSaveLocationStore } from '@/downloads/v2/save-location-store';
 import { DOWNLOAD_RULES_ROUTE } from '@/screens/download-rules/route';
-import { navigation } from '@/navigation';
+import { navigation, routePaths } from '@/navigation';
 import { useTranslation } from '@/localization';
 import type { TranslationKey } from '@/localization/types';
 import { ChoiceSheet } from '@/screens/settings/browser-settings/ChoiceSheet';
-import { selectFilenameTemplate, useSettingsStore } from '@/store/settings';
+import { selectFileExtension, selectFilenameTemplate, useSettingsStore } from '@/store/settings';
 
-import { useNotYet } from '../shared/use-not-yet';
+import { toast } from '../shared/toast';
 import { useSettingsHeaderAction } from '../shared/use-settings-header-action';
 
 import { FilenameTemplateModal } from './FilenameTemplateModal';
@@ -32,12 +33,11 @@ const DUPLICATE_HINTS: Record<DuplicateAction, TranslationKey> = {
 
 /**
  * Design 42 "Organize": the save-location copy's folder layout (Auto categorize / Per-type = #382 #383 `byType`,
- * Per-site = #384 `bySite`), the filename template (H10), the duplicate action (H12), and the rows whose feature
- * does not exist yet (Size filter, Tags, Custom extension · Urdu filenames).
+ * Per-site = #384 `bySite`), the filename template (H10), the duplicate action (H12), the size filter (download rules),
+ * Tags (Files' own tags: Search finds them) and Custom extension (#494) — Urdu names are always kept (required).
  */
 export const OrganizeScreen = memo(function OrganizeScreen() {
   const { t } = useTranslation();
-  const notYet = useNotYet();
   const settingsAction = useSettingsHeaderAction();
   const byType = useSaveLocationStore((s) => s.byType);
   const bySite = useSaveLocationStore((s) => s.bySite);
@@ -45,6 +45,21 @@ export const OrganizeScreen = memo(function OrganizeScreen() {
   const duplicateAction = useDuplicateActionStore((s) => s.action);
   const [templateOpen, setTemplateOpen] = useState(false);
   const [duplicateOpen, setDuplicateOpen] = useState(false);
+  const [extensionOpen, setExtensionOpen] = useState(false);
+  const extension = normalizeFileExtensionChoice(useSettingsStore(selectFileExtension));
+  const extensionOptions = useMemo(
+    () =>
+      FILE_EXTENSION_CHOICES.map((value) => ({
+        value,
+        label: value === 'auto' ? t('downloadNaming.extensionAuto') : `.${value}`,
+        description: value === 'auto' ? t('downloadNaming.extensionHint') : undefined,
+      })),
+    [t],
+  );
+  const openTags = useCallback(() => {
+    toast(t('lightOrganize.tagsHint'));
+    navigation.push(routePaths.filesSearch);
+  }, [t]);
 
   const setByType = useCallback((value: boolean) => {
     useSaveLocationStore.getState().dispatch({ type: 'set-by-type', value });
@@ -107,11 +122,12 @@ export const OrganizeScreen = memo(function OrganizeScreen() {
           onPress={() => navigation.push(DOWNLOAD_RULES_ROUTE)}
           testID="organize-size-filter"
         />
-        <DsRow icon="tag" title={t('organize.tags')} onPress={notYet} testID="organize-tags" />
+        <DsRow icon="tag" title={t('organize.tags')} onPress={openTags} testID="organize-tags" />
         <DsRow
           icon="type"
           title={t('lightOrganize.customExtensionUrdu')}
-          toggle={{ value: false, onValueChange: notYet }}
+          subtitle={`${extension === 'auto' ? t('downloadNaming.extensionAuto') : `.${extension}`} · ${t('lightOrganize.urduAlwaysOn')}`}
+          onPress={() => setExtensionOpen(true)}
           testID="organize-urdu-filenames"
         />
       </DsRowGroup>
@@ -125,6 +141,15 @@ export const OrganizeScreen = memo(function OrganizeScreen() {
         onSelect={(value) => useDuplicateActionStore.getState().setAction(value)}
         onClose={() => setDuplicateOpen(false)}
         testID="organize-duplicate-sheet"
+      />
+      <ChoiceSheet
+        visible={extensionOpen}
+        title={t('lightOrganize.extensionTitle')}
+        options={extensionOptions}
+        value={extension}
+        onSelect={(value: FileExtensionChoice) => useSettingsStore.getState().updateSetting('fileExtension', value)}
+        onClose={() => setExtensionOpen(false)}
+        testID="organize-extension-sheet"
       />
     </DsScreen>
   );

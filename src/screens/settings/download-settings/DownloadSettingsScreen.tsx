@@ -55,6 +55,7 @@ import { LightSheet } from './light/LightSheet';
 import { useNotAvailableYet } from './light/useNotAvailableYet';
 import { SaveLocationSettingsSection } from './SaveLocationSettingsSection';
 import { useDownloadSettingsScreen } from './useDownloadSettingsScreen';
+import { FeatureEnableBanner } from '@/screens/settings/feature-enable/FeatureEnableBanner';
 
 const DUPLICATE_KEYS: Record<DuplicateAction, TranslationKey> = {
   skip: 'duplicates.skip',
@@ -127,6 +128,7 @@ export const DownloadSettingsScreen = memo(function DownloadSettingsScreen() {
   } = useDownloadSettingsScreen();
 
   const saveToGallery = useSettingsStore(selectSaveToGallery);
+  const askWhereToSave = useSettingsStore((state) => state.askWhereToSave === true);
   const connectionsPerFile = normalizeConnectionsPerFile(useSettingsStore(selectConnectionsPerFile));
   const speedLimit = normalizeSpeedLimit(useSettingsStore(selectDownloadSpeedLimit));
   const confirmBeforeStart = useSettingsStore(selectConfirmBeforeStart);
@@ -180,7 +182,6 @@ export const DownloadSettingsScreen = memo(function DownloadSettingsScreen() {
     }
     setSheet('saveLocation');
   }, [notYet]);
-  const noop = useCallback(() => notYet(), [notYet]);
 
   const speedLimitText = useCallback(
     (value: number) => {
@@ -231,12 +232,20 @@ export const DownloadSettingsScreen = memo(function DownloadSettingsScreen() {
         onBack={goBack}
         action={{ icon: 'settings', accessibilityLabel: t('lightDownloadSettings.appSettingsA11y'), onPress: openAppSettings }}
       />
+      <FeatureEnableBanner only={['liveRecording']} />
+      <FeatureEnableBanner only={['subtitles']} on={subtitlesEnabled} onTurnOn={() => useSubtitleSettingsStore.getState().setEnabled(true)} />
 
       <DsSectionLabel first>{t('lightDownloadSettings.storage')}</DsSectionLabel>
       <DsRowGroup>
         <DsRow icon="folder" title={t('lightDownloadSettings.defaultFolder')} subtitle={folderLabel} onPress={openSaveLocation} testID="download-settings-default-folder" />
         <DsRow icon="database" title={t('lightDownloadSettings.sdCardPerTypePerSite')} onPress={openSaveLocation} testID="download-settings-save-location-row" />
-        <DsRow icon="alert-triangle" title={t('lightDownloadSettings.askWhereToSave')} toggle={{ value: false, onValueChange: noop }} testID="download-settings-ask-where" />
+        <DsRow
+          icon="alert-triangle"
+          title={t('lightDownloadSettings.askWhereToSave')}
+          subtitle={t('lightDownloadSettings.askWhereToSaveHint')}
+          toggle={{ value: askWhereToSave, onValueChange: (value) => useSettingsStore.getState().updateSetting('askWhereToSave', value) }}
+          testID="download-settings-ask-where"
+        />
         <DsRow
           icon="layers"
           title={t('lightDownloadSettings.duplicateAction')}

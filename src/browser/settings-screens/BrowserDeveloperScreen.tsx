@@ -14,9 +14,9 @@ import { navigation, routePaths } from '@/navigation';
 import { UserScriptsSheet } from '@/screens/settings/browser-settings/DeveloperSettingsSection';
 import { useSettingsStore } from '@/store/settings';
 
-import { notify, notifyNotAvailableYet } from './not-available';
+import { notify } from './not-available';
 
-type PanelSection = 'console' | 'network' | 'inspect' | 'source' | 'storage' | 'security' | 'scripts' | 'device';
+type PanelSection = 'console' | 'network' | 'inspect' | 'source' | 'storage' | 'performance' | 'security' | 'scripts' | 'device';
 
 /**
  * Design 8 "Developer tools": each row opens B19's panel on the page in front at that tool. Off = nothing is injected
@@ -81,7 +81,7 @@ export const BrowserDeveloperScreen = memo(function BrowserDeveloperScreen() {
           accessibilityHint={t('browserDevtools.remoteHint')}
           testID="browser-developer-remote"
         />
-        <DsRow icon="gauge" title={t('lightDeveloper.profiler')} onPress={notifyNotAvailableYet} testID="browser-developer-profiler" />
+        <DsRow icon="gauge" title={t('lightDeveloper.profiler')} onPress={() => openTool('performance')} testID="browser-developer-profiler" />
         <DsRow icon="database" title={t('lightDeveloper.storage')} onPress={() => openTool('storage')} testID="browser-developer-storage" />
         <DsRow
           icon="layers"

@@ -13,4 +13,5 @@ export const lightNetworkEn = {
   sslAlwaysOn: 'Always on: VidoraX always checks a site’s certificate',
   ipv6AlwaysOn: 'Always on: IPv6 is used whenever your network has it',
   extensionBridgeSub: 'Send links from Chrome, Edge or Firefox',
+  proxyReason: 'VidoraX has no separate proxy setting: it uses your phone’s connection, so a VPN app you turn on covers it.',
 } as const;

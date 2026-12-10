@@ -62,7 +62,7 @@ import {
   subscribeBrowserRouteVisible,
 } from '@/browser/webview/webview-activity';
 import { clearTabWebViewTag, setTabWebViewTag } from '@/browser/webview/webview-view-tags';
-import { DO_NOT_TRACK_PAGE_SCRIPT } from '@/browser/privacy/privacy-page-script';
+import { ANTI_FINGERPRINT_PAGE_SCRIPT, DO_NOT_TRACK_PAGE_SCRIPT } from '@/browser/privacy/privacy-page-script';
 import { SPELL_CHECK_OFF_PAGE_SCRIPT } from '@/browser/startup/spell-check';
 import { tabAudio } from '@/browser/tab-sound/tab-audio.service';
 import { tabAudioScript } from '@/browser/tab-sound/tab-audio-script';
@@ -166,6 +166,7 @@ export const BrowserWebView = memo(function BrowserWebView({
   // B12: the privacy settings that are WebView props (per profile, B20).
   const cookiePolicy = useSettingsStore((s) => normalizeCookiePolicy(s.cookiePolicy));
   const doNotTrack = useSettingsStore((s) => s.doNotTrack === true);
+  const antiFingerprint = useSettingsStore((s) => s.antiFingerprint === true);
   // B18 #184: Save-Data: on while the Data saver setting is on (with the DNT headers, in the source).
   const saveData = useSettingsStore((s) => s.dataSaver === true);
   // B21 #237: Spell check off — pages get a document-start script that turns it off in their fields.
@@ -641,7 +642,7 @@ export const BrowserWebView = memo(function BrowserWebView({
       // in the page (site-permission-script.ts).
       `${chromeBridge.injectedJavaScriptBeforeContentLoaded}\n${mediaBeforeContent}\n${SITE_PERMISSION_PAGE_SCRIPT}${
         doNotTrack ? `\n${DO_NOT_TRACK_PAGE_SCRIPT}` : ''
-      }${spellCheckOff ? `\n${SPELL_CHECK_OFF_PAGE_SCRIPT}` : ''}${tabAudioStart ? `\n${tabAudioStart}` : ''}${
+      }${antiFingerprint ? `\n${ANTI_FINGERPRINT_PAGE_SCRIPT}` : ''}${spellCheckOff ? `\n${SPELL_CHECK_OFF_PAGE_SCRIPT}` : ''}${tabAudioStart ? `\n${tabAudioStart}` : ''}${
         // B14 #187 / #218: Block all — nothing plays until the user taps (after B3's wrapper; either order works).
         autoplayBlockAll ? `
 ${AUTOPLAY_BLOCK_ALL_SCRIPT}` : ''
@@ -653,6 +654,7 @@ ${devtoolsStart}` : ''}${snippetsOn ? `
 ${FORM_FIELD_SCRIPT}` : ''}${pageAnimationsOff ? `
 ${LITE_PAGE_SCRIPT}` : ''}`,
     [
+      antiFingerprint,
       autoplayBlockAll,
       devtoolsStart,
       snippetsOn,

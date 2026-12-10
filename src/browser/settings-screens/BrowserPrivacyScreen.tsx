@@ -14,7 +14,7 @@ import { ChoiceSheet, type ChoiceOption } from '@/screens/settings/browser-setti
 import { PrivacySettingsSection, SiteDataSheet } from '@/screens/settings/browser-settings/PrivacySettingsSection';
 import { useSettingsStore } from '@/store/settings';
 
-import { notify, notifyNotAvailableYet } from './not-available';
+import { notify } from './not-available';
 import { SectionSheet } from './SectionSheet';
 
 type Sheet = 'blocking' | 'cookies' | 'privacy' | 'permissions' | 'siteData' | null;
@@ -72,6 +72,7 @@ export const BrowserPrivacyScreen = memo(function BrowserPrivacyScreen() {
   const update = useSettingsStore((s) => s.updateSetting);
   const adBlocker = useSettingsStore((s) => s.adBlocker === true);
   const trackerBlocker = useSettingsStore((s) => s.trackerBlocker === true);
+  const antiFingerprint = useSettingsStore((s) => s.antiFingerprint === true);
   const httpsOnly = useSettingsStore((s) => s.httpsOnly === true);
   const doNotTrack = useSettingsStore((s) => s.doNotTrack === true);
   const cookiePolicy = normalizeCookiePolicy(useSettingsStore((s) => s.cookiePolicy));
@@ -168,7 +169,8 @@ export const BrowserPrivacyScreen = memo(function BrowserPrivacyScreen() {
         <DsRow
           icon="user"
           title={t('lightPrivacy.fingerprint')}
-          toggle={{ value: false, onValueChange: notifyNotAvailableYet }}
+          subtitle={t('lightPrivacy.fingerprintHint')}
+          toggle={{ value: antiFingerprint, onValueChange: (value) => useSettingsStore.getState().updateSetting('antiFingerprint', value) }}
           testID="browser-privacy-fingerprint"
         />
         <DsRow icon="sliders-horizontal" title={t('lightPrivacy.proxy')} onPress={() => setSheet('privacy')} testID="browser-privacy-proxy" />

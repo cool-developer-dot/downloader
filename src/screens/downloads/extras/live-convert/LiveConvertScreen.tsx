@@ -1,6 +1,7 @@
 import { memo, useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
+import { Pressable } from '@/components/base/Pressable';
 import type { ActionSheetItem } from '@/components/bottom-sheets/ActionSheet';
 import { ActionSheetModal } from '@/components/bottom-sheets/ActionSheetModal';
 import { DsCard, DsHeader, DsIcon, DsProgressBar, DsRow, DsRowGroup, DsScreen, DsSectionLabel, DsText } from '@/design';
@@ -15,6 +16,7 @@ import { navigation } from '@/navigation';
 import { EDIT_TRIM_ROUTE } from '@/screens/downloads/components/DownloadEditActions';
 import { AVAILABILITY_KEYS, useRunEdit } from '@/screens/media-edit/useRunEdit';
 import { ChoiceSheet } from '@/screens/settings/browser-settings/ChoiceSheet';
+import { enableTarget } from '@/screens/settings/feature-enable/feature-enable';
 import { useDownloadsStore } from '@/store/downloads';
 import {
   selectAfterDownloadAction,
@@ -24,6 +26,7 @@ import {
 } from '@/store/settings';
 
 import { formatClock, joinDots } from '../shared/format';
+import { toast } from '../shared/toast';
 import { useNotYet } from '../shared/use-not-yet';
 import { useSettingsHeaderAction } from '../shared/use-settings-header-action';
 
@@ -45,8 +48,9 @@ const AFTER_HINTS: Record<AfterDownloadAction, TranslationKey> = {
 
 /**
  * Design 41 "Live & convert": the running live recording (F6) over the after-download rows — Convert (H23, the
- * newest finished video), Compress and Metadata tagging (no setting yet), Trim (the trim editor) and the
- * Post-download action (H11).
+ * newest finished video), Compress (a smaller copy after each video download, `compressAfterDownload`), Metadata
+ * tagging (required, so always on: the library keeps every download's title, source, quality and date), Trim (the
+ * trim editor) and the Post-download action (H11). Live recording off: the card opens its switch (feature-enable).
  */
 export const LiveConvertScreen = memo(function LiveConvertScreen() {
   const { t, rtl } = useTranslation();
@@ -55,6 +59,7 @@ export const LiveConvertScreen = memo(function LiveConvertScreen() {
   const liveRecording = useSettingsStore(selectLiveRecording);
   const maxMinutes = useSettingsStore(selectLiveRecordingMaxMinutes);
   const afterAction = useSettingsStore(selectAfterDownloadAction);
+  const compressOn = useSettingsStore((state) => state.compressAfterDownload === true);
   const recordingId = useDownloadsStore(findRecordingId);
   const transfer = useDownloadsStore((s) => (recordingId ? (s.transferById[recordingId] ?? null) : null));
   const lastCompletedId = useDownloadsStore(findLastCompletedEngineId);
@@ -67,25 +72,29 @@ export const LiveConvertScreen = memo(function LiveConvertScreen() {
     ? joinDots([formatClock(recordedMs), formatFileSize(transfer?.bytesWritten)])
     : liveRecording
       ? t('lightLiveConvert.noLiveRecording')
-      : t('lightLiveConvert.liveRecordingOff');
+      : t('lightLiveConvert.liveRecordingOffTap');
 
   const openConvert = useCallback(async () => {
     const engine = getV2Engine();
-    if (!lastCompletedId || !engine || !getEditPort()) {
+    if (!lastCompletedId) {
+      toast(t('lightLiveConvert.needsDownload'));
+      return;
+    }
+    if (!engine || !getEditPort()) {
       notYet();
       return;
     }
     try {
       const source = await engine.getLibraryItem(lastCompletedId);
       if (!source) {
-        notYet();
+        toast(t('mediaEdit.missing'));
         return;
       }
       setConvert({ id: lastCompletedId, source });
     } catch {
-      notYet();
+      toast(t('mediaEdit.missing'));
     }
-  }, [lastCompletedId, notYet]);
+  }, [lastCompletedId, notYet, t]);
 
   const convertActions = useMemo<ActionSheetItem[]>(() => {
     if (!convert) {
@@ -108,12 +117,16 @@ export const LiveConvertScreen = memo(function LiveConvertScreen() {
   }, [convert, runEdit, t]);
 
   const openTrim = useCallback(() => {
-    if (!lastCompletedId || !getEditPort()) {
+    if (!lastCompletedId) {
+      toast(t('lightLiveConvert.needsDownload'));
+      return;
+    }
+    if (!getEditPort()) {
       notYet();
       return;
     }
     navigation.push({ pathname: EDIT_TRIM_ROUTE, params: { id: lastCompletedId } });
-  }, [lastCompletedId, notYet]);
+  }, [lastCompletedId, notYet, t]);
 
   const afterOptions = useMemo(
     () =>
@@ -133,22 +146,29 @@ export const LiveConvertScreen = memo(function LiveConvertScreen() {
     <DsScreen testID="live-convert-screen">
       <DsHeader title={t('lightLiveConvert.title')} action={settingsAction} />
 
-      <DsCard testID="live-convert-recording">
-        <View style={{ flexDirection: rtl.rowDirection, alignItems: 'center', gap: 8 }}>
-          <DsIcon name="circle-dot" size={18} color="textPrimary" strokeWidth={1.8} />
-          <DsText variant="cardTitle" numberOfLines={1} style={{ flex: 1 }}>
-            {t('lightLiveConvert.recLiveStream')}
+      {/* Live recording off: the card opens the screen where it is turned on (feature-enable), never a dead end. */}
+      <Pressable
+        disabled={liveRecording}
+        onPress={() => navigation.push(enableTarget('liveRecording'))}
+        accessibilityRole={liveRecording ? undefined : 'button'}
+        testID="live-convert-recording-open">
+        <DsCard testID="live-convert-recording">
+          <View style={{ flexDirection: rtl.rowDirection, alignItems: 'center', gap: 8 }}>
+            <DsIcon name="circle-dot" size={18} color="textPrimary" strokeWidth={1.8} />
+            <DsText variant="cardTitle" numberOfLines={1} style={{ flex: 1 }}>
+              {t('lightLiveConvert.recLiveStream')}
+            </DsText>
+          </View>
+          <DsText variant="body" color="textPrimary" numberOfLines={1} style={{ marginTop: 4 }} testID="live-convert-status">
+            {statusLine}
           </DsText>
-        </View>
-        <DsText variant="body" color="textPrimary" numberOfLines={1} style={{ marginTop: 4 }} testID="live-convert-status">
-          {statusLine}
-        </DsText>
-        <DsProgressBar
-          progress={recordingId ? recordingProgress(recordedMs, maxMinutes) : 0}
-          accessibilityLabel={t('lightLiveConvert.recordingA11y')}
-          style={{ marginTop: 12 }}
-        />
-      </DsCard>
+          <DsProgressBar
+            progress={recordingId ? recordingProgress(recordedMs, maxMinutes) : 0}
+            accessibilityLabel={t('lightLiveConvert.recordingA11y')}
+            style={{ marginTop: 12 }}
+          />
+        </DsCard>
+      </Pressable>
 
       <DsSectionLabel>{t('lightLiveConvert.afterDownload')}</DsSectionLabel>
       <DsRowGroup testID="live-convert-rows">
@@ -162,13 +182,15 @@ export const LiveConvertScreen = memo(function LiveConvertScreen() {
         <DsRow
           icon="archive"
           title={t('lightLiveConvert.compress')}
-          toggle={{ value: false, onValueChange: notYet }}
+          subtitle={t('lightLiveConvert.compressHint')}
+          toggle={{ value: compressOn, onValueChange: (value) => useSettingsStore.getState().updateSetting('compressAfterDownload', value) }}
           testID="live-convert-compress"
         />
         <DsRow
           icon="tag"
           title={t('lightLiveConvert.metadataTagging')}
-          toggle={{ value: false, onValueChange: notYet }}
+          // Required, so always on.
+          toggle={{ value: true, onValueChange: () => toast(t('lightLiveConvert.metadataAlwaysOn')), accessibilityHint: t('lightLiveConvert.metadataAlwaysOn') }}
           testID="live-convert-metadata"
         />
         <DsRow

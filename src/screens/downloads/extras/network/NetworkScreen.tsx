@@ -5,7 +5,7 @@ import { multiNetworkForEngine } from '@/downloads/v2/sources';
 import { useTranslation } from '@/localization';
 import { navigation } from '@/navigation';
 import { isRemoteControlAvailable, refreshRemoteState, setAllowOtherApps, useRemoteStore } from '@/remote/remote-control';
-import { REMOTE_CONTROL_ROUTE } from '@/screens/settings/download-settings/RemoteControlSettingsSection';
+import { openRemoteControl } from '@/screens/settings/feature-enable/open-remote-control';
 import { selectMultiNetwork, selectWifiOnly, useSettingsStore } from '@/store/settings';
 
 import { useNotYet } from '../shared/use-not-yet';
@@ -37,7 +37,7 @@ export const NetworkScreen = memo(function NetworkScreen() {
     if (remoteAvailable) void refreshRemoteState().catch(() => undefined);
   }, [remoteAvailable]);
 
-  const openRemote = useCallback(() => (remoteAvailable ? navigation.push(REMOTE_CONTROL_ROUTE) : notYet()), [notYet, remoteAvailable]);
+  const openRemote = useCallback(() => (remoteAvailable ? openRemoteControl() : notYet()), [notYet, remoteAvailable]);
   const sslAlwaysOn = useCallback(() => showToast(t('lightNetwork.sslAlwaysOn')), [t]);
   const ipv6AlwaysOn = useCallback(() => showToast(t('lightNetwork.ipv6AlwaysOn')), [t]);
 
@@ -45,7 +45,7 @@ export const NetworkScreen = memo(function NetworkScreen() {
     <DsScreen testID="network-screen">
       <DsHeader title={t('lightNetwork.title')} subtitle={t('settings.advancedSection')} action={settingsAction} />
       <DsRowGroup testID="network-rows">
-        <DsRow icon="globe" title={t('lightNetwork.proxySocks')} onPress={notYet} testID="network-proxy" />
+        <DsRow icon="globe" title={t('lightNetwork.proxySocks')} onPress={() => showToast(t('lightNetwork.proxyReason'))} testID="network-proxy" />
         <DsRow icon="file-text" title={t('lightNetwork.customHeadersReferer')} onPress={() => setHeadersOpen(true)} testID="network-headers" />
         <DsRow icon="cpu" title={t('lightNetwork.customUserAgent')} onPress={() => setAgentOpen(true)} testID="network-user-agent" />
         <DsRow

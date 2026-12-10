@@ -28,6 +28,7 @@ import {
   evalCommand,
   inspectCommand,
   NETWORK_COMMAND,
+  PERFORMANCE_COMMAND,
   SOURCE_COMMAND,
   STORAGE_READ_COMMAND,
   storageDeleteCommand,
@@ -49,13 +50,14 @@ import {
   useUserScripts,
 } from '../devtools.service';
 
-type Section = 'console' | 'network' | 'inspect' | 'source' | 'storage' | 'security' | 'scripts' | 'device';
+type Section = 'console' | 'network' | 'inspect' | 'source' | 'storage' | 'performance' | 'security' | 'scripts' | 'device';
 const SECTIONS: { id: Section; label: TranslationKey }[] = [
   { id: 'console', label: 'browserDevtools.tabConsole' },
   { id: 'network', label: 'browserDevtools.tabNetwork' },
   { id: 'inspect', label: 'browserDevtools.tabInspect' },
   { id: 'source', label: 'browserDevtools.tabSource' },
   { id: 'storage', label: 'browserDevtools.tabStorage' },
+  { id: 'performance', label: 'browserDevtools.tabPerformance' },
   { id: 'security', label: 'browserDevtools.tabSecurity' },
   { id: 'scripts', label: 'browserDevtools.tabScripts' },
   { id: 'device', label: 'browserDevtools.tabDevice' },
@@ -123,6 +125,7 @@ export const DevtoolsPanel = memo(function DevtoolsPanel() {
             {section === 'inspect' ? <InspectSection tabId={tabId} /> : null}
             {section === 'source' ? <SourceSection tabId={tabId} /> : null}
             {section === 'storage' ? <StorageSection tabId={tabId} /> : null}
+            {section === 'performance' ? <PerformanceSection tabId={tabId} /> : null}
             {section === 'security' ? <SecuritySection tabId={tabId} /> : null}
             {section === 'scripts' ? <ScriptsSection tabId={tabId} /> : null}
             {section === 'device' ? <DeviceSection tabId={tabId} /> : null}
@@ -329,6 +332,57 @@ const SourceSection = memo(function SourceSection({ tabId }: { tabId: string }) 
         />
       </ScrollView>
     </View>
+  );
+});
+
+/** Performance profiler: the page's load timing, what it loaded and its size, read again with Measure. */
+const PerformanceSection = memo(function PerformanceSection({ tabId }: { tabId: string }) {
+  'use no memo'; // Reads external state each render (subscribed above): compiled, the React Compiler cached the first read.
+  const { t, rtl } = useTranslation();
+  useDevtoolsVersion();
+  const metrics = getTabData(tabId).performance;
+  const measure = () => {
+    runInPage(tabId, PERFORMANCE_COMMAND);
+  };
+  useEffect(measure, [tabId]);
+  const ms = (value: number | null) => (value == null ? t('browserDevtools.perfUnknown') : t('browserDevtools.perfMs', { value }));
+  const size = (bytes: number) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(0, Math.round(bytes / 1024))} KB`);
+  const rows: [TranslationKey, string][] = metrics
+    ? [
+        ['browserDevtools.perfTtfb', ms(metrics.ttfb)],
+        ['browserDevtools.perfFirstPaint', ms(metrics.firstContentfulPaint ?? metrics.firstPaint)],
+        ['browserDevtools.perfDomReady', ms(metrics.domContentLoaded)],
+        ['browserDevtools.perfLoad', ms(metrics.load)],
+        ['browserDevtools.perfResources', t('browserDevtools.perfResourcesValue', { count: metrics.resources, size: size(metrics.transferBytes) })],
+        ['browserDevtools.perfDomNodes', String(metrics.domNodes)],
+        ['browserDevtools.perfHeap', metrics.jsHeapBytes == null ? t('browserDevtools.perfUnknown') : size(metrics.jsHeapBytes)],
+      ]
+    : [];
+  return (
+    <ScrollView contentContainerStyle={{ gap: 6 }} testID="browser-devtools-performance">
+      <Button title={t('browserDevtools.perfMeasure')} onPress={measure} testID="browser-devtools-performance-measure" />
+      {metrics ? (
+        <>
+          {rows.map(([label, value]) => (
+            <View key={label} style={{ flexDirection: rtl.rowDirection, justifyContent: 'space-between', minHeight: 32, alignItems: 'center' }}>
+              <Text variant="bodySmall" color="textSecondary">
+                {t(label)}
+              </Text>
+              <Text variant="bodySmall">{value}</Text>
+            </View>
+          ))}
+          {metrics.byKind.length > 0 ? (
+            <Text variant="caption" color="textSecondary">
+              {metrics.byKind.map((k) => `${k.kind} ${k.count}`).join(' · ')}
+            </Text>
+          ) : null}
+        </>
+      ) : (
+        <Text variant="bodySmall" color="textSecondary">
+          {t('browserDevtools.perfWaiting')}
+        </Text>
+      )}
+    </ScrollView>
   );
 });
 

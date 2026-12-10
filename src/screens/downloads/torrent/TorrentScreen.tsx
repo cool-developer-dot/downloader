@@ -1,10 +1,9 @@
 import { memo, useCallback } from 'react';
-import { View } from 'react-native';
+import { ToastAndroid, View } from 'react-native';
 
 import { DsCard, DsChip, DsChipRow, DsHeader, DsIcon, DsProgressBar, DsRow, DsRowGroup, DsScreen, DsText } from '@/design';
 import { useTranslation } from '@/localization';
 import { navigation, routePaths } from '@/navigation';
-import { useNotAvailableYet } from '@/screens/settings/download-settings/light/useNotAvailableYet';
 
 /**
  * Design 14 "Torrent". VidoraX has no torrent engine (left out of the Google Play build, see the 1.2.0 status sheet):
@@ -13,7 +12,8 @@ import { useNotAvailableYet } from '@/screens/settings/download-settings/light/u
  */
 export const TorrentScreen = memo(function TorrentScreen() {
   const { t, rtl } = useTranslation();
-  const notYet = useNotAvailableYet();
+  // Owner decision (1.2.0 status sheet): no torrent engine in the Google Play build. Every control says so.
+  const notYet = useCallback(() => ToastAndroid.show(t('lightTorrent.notInPlayBuild'), ToastAndroid.LONG), [t]);
   const goBack = useCallback(() => navigation.back(), []);
   const openSettings = useCallback(() => navigation.push(routePaths.downloadSettings), []);
   const noop = useCallback(() => notYet(), [notYet]);
