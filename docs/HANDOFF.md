@@ -2814,6 +2814,35 @@ list rows, `FONT_SCALE`), **#950 Reset** (File manager settings → Reset Files 
 `resetFilesViewSettings`). Gates: tsc 0, lint 0, JS 2,985/2,985. Emulator: Recent files · 433 opens newest first;
 Large font shows larger rows; Reset puts Font size back to Medium.
 
+### 4.50 Release 1.3.0 (versionCode 6) for the Play update (branch `release/1.3`, tag `v1.3.0-prod6`, 2026-12-10)
+
+Production on Play is 1.0.3 (vc4); 1.2.0 (vc5) was only an APK for the client, so this is **1.3.0 / versionCode 6**,
+cut from `main` 44eca865. Commits: 0a4b098a (version bump), 2e83afad (privacy policy says what Google's Cast library
+sends; `updatedDate` 2026-12-10). Package: `~/Downloads/VidoraX-1.3.0-Play-Release/` (AAB 79,633,741 bytes, SHA-256
+`ec322bdf…`; APK `aa33f21c…`; `SHA256SUMS.txt`, `release-notes.txt` en-US/ur, `PLAY-CONSOLE-STEPS.txt`, checklist xlsx).
+Both carry the 2e83afad bundle and are signed with the upload key (cert `36:B9:C6:22…`).
+
+Gates: check-release ✔, tsc 0 (app + tests), eslint 0, JS 2,985/2,985, native 1,446/0 fail. Emulator (Pixel_8):
+install over the vc5-era build kept 27 downloads and 433 Recent files; R2 MP4, R3 HLS (5 qualities), R5 YouTube
+refused, R6 pause/resume/force-stop (168 MB WebM, byte-exact), R7 player (seek, pause, PiP), R8 App Lock, R9 Urdu RTL,
+Quick Access (no logins), About "1.3.0 (Build 6)", no crash/ANR. **R12 Wi-Fi only: PASS** — a download started on a
+metered network is queued "Waiting for Wi-Fi" and finishes by itself when Wi-Fi returns. (The first try looked like a
+silent drop because the tap landed while the bar still said "Detecting video".) Test trick: with Wi-Fi on,
+`adb shell cmd netpolicy set metered-network AndroidWifi true` makes the engine see "mobile data" (the emulator's
+cellular radio was out of service after a cold boot); set it back to `false` after.
+
+**Update test from the Play build:** clean AVD `VidoraX_Upgrade` (4 GB; 2 GB was too slow and 1.0.3 hit ANRs on the
+Wikimedia page) → 1.0.3 vc4 (`playstore-bundle-rejection-64b627-20261110-app-release.apk`) → download + favorite +
+history + Dark theme → `adb install -r` 1.3.0: Success, first-install time kept; no intro again, Dark kept, tab
+restored with "Already downloaded", the download and its favorite listed, it plays in the Player; no crash/ANR.
+
+Play Console work for the client (in `PLAY-CONSOLE-STEPS.txt`): new foreground-service declarations B2
+(`mediaPlayback`) and B3 (`mediaProcessing`) with videos; **Data safety changes** from "No data collected" to App
+activity → App interactions (collected by Google's Cast library, anonymous, encrypted, not shared, analytics,
+required) — see PLAY_SUBMISSION.md "1.3.0"; the hosted privacy page needs the same Cast sentence. Open: VP9 WebM shows
+a black picture on the emulator only (`c2.goldfish.vp9.decoder`; Google Photos uses `c2.android`) — check one VP9
+video on a real phone; Cast on a real Chromecast is still untested.
+
 ## 5. How to resume
 
 1. **Read `docs/ARCHITECTURE.md` in full** if you haven't. It is the spec. Then `docs/ROADMAP.md` for what comes next.

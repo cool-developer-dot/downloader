@@ -110,6 +110,8 @@ Please only download content you own or have permission to save. VidoraX does no
 
 ### Data safety — final answer: **No data collected, no data shared**
 
+> Holds up to 1.2.0. **From 1.3.0 (Cast to TV) the answer changes** — see "1.3.0 (versionCode 6) changes" below.
+
 In the form: *Does your app collect or share any of the required user data types?* → **No**. Everything else in the
 form then drops away. **Device or other IDs: not collected.** If an earlier draft of the form says "Device or other IDs → Collected (App functionality)",
 change it to No; nothing in the final build supports that entry.
@@ -271,6 +273,29 @@ New in VidoraX 1.2.0
 • Live stream recording is on by default
 </en-US>
 ```
+
+### 1.3.0 (versionCode 6) changes (HANDOFF §4.50) — Data safety answer CHANGES
+
+The player's Cast to TV (P13) uses Google's Cast library (`play-services-cast-framework`). While the player is open it
+looks for Cast devices on the Wi-Fi, and the library sends Google anonymous logs of those Cast interactions (discovery
+and session events, device and app info), encrypted, with no opt-out
+([Google's disclosure](https://developers.google.com/cast/docs/android_sender/data_disclosure)). So the
+"No data collected" answer above no longer holds. New answers:
+
+- *Does your app collect or share any of the required user data types?* → **Yes**.
+- *Is all of the user data collected by your app encrypted in transit?* → **Yes**.
+- *Do you provide a way for users to request that their data is deleted?* → **No** (the logs are anonymous; Google
+  offers no deletion).
+- Data type **App activity → App interactions**: **Collected**, not shared; not processed ephemerally; **required**
+  (users can't turn it off); purpose **Analytics**.
+- Everything else stays **not collected** (no Device or other IDs: Google says the logs carry no identifiers).
+
+Privacy policy: `legal.privacy.thirdParties.p3` (en/ur) says this; `updatedDate` 2026-12-10. The hosted page at the
+privacy policy URL needs the same sentence before the update is submitted.
+
+Permissions new since 1.0.3 (the production build): `FOREGROUND_SERVICE_MEDIA_PLAYBACK` → declare **B2**,
+`FOREGROUND_SERVICE_MEDIA_PROCESSING` → declare **B3** (each with its video), `CHANGE_NETWORK_STATE` (normal, no
+form). None removed.
 
 ### C. Other declarations: none required
 
