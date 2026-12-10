@@ -222,6 +222,9 @@ export const filesUr: CatalogStrings<typeof filesEn> = {
   clearFilters: 'فلٹر صاف کریں',
   // ── F7 · Organize (the ⋮ of design 45) ──
   favoritesRow: 'پسندیدہ · {count}',
+  otherRow: 'دیگر فائلیں · {count}',
+  otherRowHint: 'فونٹس، پروگرام، تھری ڈی ماڈلز اور مزید',
+  otherTitle: 'دیگر فائلیں',
   favoritesTitle: 'پسندیدہ',
   favoritesEmpty: 'ابھی کوئی پسندیدہ نہیں',
   favoritesEmptyHint: 'پلیئر ٹیب یا ڈاؤن لوڈز میں کسی فائل کو پسندیدہ بنائیں۔',

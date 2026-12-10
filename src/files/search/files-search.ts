@@ -19,6 +19,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export type SearchItem = {
   id: string;
   name: string;
+  /** The file's full name with its extension (`name` is what the row shows, often without it). */
+  fileName?: string | null;
   type: FileType;
   sizeBytes: number;
   /** When it was downloaded (ISO). */
@@ -206,7 +208,9 @@ function matchScore(item: SearchItem, needle: string, extensionNeedle: string): 
     const before = name[at - 1] ?? '';
     return { score: /[\s_\-.(]/.test(before) ? 80 : 60, nameMatch };
   }
-  if (extensionNeedle && extensionOf(item.name) === extensionNeedle) return { score: 50, nameMatch: null };
+  if (extensionNeedle && extensionOf(item.fileName || item.name) === extensionNeedle) return { score: 50, nameMatch: null };
+  // "clip.wmv", "report.pdf": the full name, extension included.
+  if (item.fileName && foldText(item.fileName).includes(needle)) return { score: 45, nameMatch: null };
   if (item.folderName && foldText(item.folderName).includes(needle)) return { score: 40, nameMatch: null };
   if (item.tags?.some((tag) => foldText(tag).includes(needle))) return { score: 30, nameMatch: null };
   if (item.note && foldText(item.note).includes(needle)) return { score: 20, nameMatch: null };

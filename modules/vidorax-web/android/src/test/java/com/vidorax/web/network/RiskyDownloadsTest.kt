@@ -20,11 +20,22 @@ class RiskyDownloadsTest {
         "apk", "apks", "xapk", "exe", "msi", "bat", "cmd", "scr", "jar", "vbs", "sh", "dex",
         // P8 #461
         "com", "pif", "ps1", "hta", "wsf", "cpl", "lnk",
+        // Formats guide 5.3 / 7.2
+        "msix", "msixbundle", "appx", "appxbundle", "dll", "sys", "ocx", "reg", "inf",
+        "aab", "ipa", "pkg", "mpkg", "deb", "rpm", "appimage", "flatpakref", "snap",
+        "bash", "run", "crx", "xpi", "vsix", "py", "pl", "rb", "war", "class", "wasm",
+        "fw", "rom", "hex", "uf2",
+        "docm", "dotm", "xlsm", "xltm", "xlsb", "xlam", "pptm", "potm", "ppsm", "ppam", "sldm", "accdb", "mdb",
       ),
       RiskyDownloads.EXTENSIONS,
     )
     for (ext in RiskyDownloads.EXTENSIONS) {
-      assertEquals(ext, WebDownloadRoute.Warn, route("https://files.example.com/dl/tool.$ext", "application/octet-stream"))
+      // The classifier reads at most five letters as an extension (`.msixbundle`) and takes `.pl` for a server script:
+      // both are unnamed binaries, sent to JavaScript as `unknown`, whose list (dangerous-download.ts, kept equal)
+      // warns about them as well.
+      val unnamed = ext.length > 5 || ext == "pl"
+      val expected = if (unnamed) WebDownloadRoute.Detect(NetworkMediaHint.UNKNOWN) else WebDownloadRoute.Warn
+      assertEquals(ext, expected, route("https://files.example.com/dl/tool.$ext", "application/octet-stream"))
     }
   }
 
@@ -113,5 +124,26 @@ class RiskyDownloadsTest {
   @Test fun aVideoMimeTypeIsStillNeverDisguised() {
     assertFalse(RiskyDownloads.isDisguised("https://cdn.example.com/seg.mp4.exe", "video/mp4", null))
     assertFalse(RiskyDownloads.isDisguised("https://cdn.example.com/p.m3u8", "application/vnd.apple.mpegurl", null))
+  }
+
+  @Test fun alwaysProtectedFilesAreNeverDownloaded() {
+    for (ext in listOf("m4p", "aax", "aa", "acsm", "azw", "azw3", "kfx")) {
+      assertEquals(ext, WebDownloadRoute.Protected, route("https://store.example.com/dl/book.$ext", "application/octet-stream"))
+    }
+    assertEquals(WebDownloadRoute.Protected, route("https://example.com/get?id=1", "application/vnd.adobe.adept+xml"))
+    assertEquals(
+      WebDownloadRoute.Protected,
+      route("https://example.com/get?id=1", "application/octet-stream", "attachment; filename=\"Book.AZW3\""),
+    )
+    // Ordinary books and songs still download.
+    assertEquals(WebDownloadRoute.System, route("https://example.com/book.epub", "application/epub+zip"))
+    assertEquals(WebDownloadRoute.System, route("https://example.com/song.m4a", "audio/mp4"))
+  }
+
+  @Test fun macroDocumentsAndScriptsWarn() {
+    for (file in listOf("budget.xlsm", "letter.docm", "deck.pptm", "tool.py", "setup.deb", "addon.xpi", "fw.uf2")) {
+      assertEquals(file, WebDownloadRoute.Warn, route("https://example.com/$file", "application/octet-stream"))
+    }
+    assertEquals(WebDownloadRoute.System, route("https://example.com/letter.docx", "application/octet-stream"))
   }
 }

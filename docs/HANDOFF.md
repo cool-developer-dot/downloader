@@ -2722,6 +2722,53 @@ Every pushed branch is now in `integration/files`; only `hamza/b8-wip` (unfinish
 are not. After the merge: tsc 0, lint 0, JS 2,958/2,958; emulator: Player tab shows Videos (7) / Audio (2) folders,
 the browser's WAV is in Audio and plays in the simpler player.
 
+### 4.47 Every format in the formats guide re-checked on the emulator (branch `faran/design-check-fm-player`, 2026-12-10)
+
+The client's `Downloadable_File_Formats_Guide.docx` again (240 rows, ~470 extensions; rows 78–83 are only in its
+contents). One sample per extension (scratchpad `fx/gen.py`: ffmpeg/sips/hdiutil for real media, right first bytes for
+the rest) was served with realistic `Content-Type`s on `fx.127.0.0.1.nip.io` (adb reverse) and downloaded through the
+browser of a release build with cleartext allowed for the test only (the manifest was restored; the shipped build
+still refuses `http://`). Found and fixed:
+
+- **Files saved as `.bin`** (native `network/DownloadFileNames.kt`). react-native-webview names a download with
+  `URLUtil.guessFileName`, which swaps the extension for one picked from the server's type: with
+  `application/octet-stream` (most download buttons) 307 of 466 samples became `.bin` (`song.mp3`, `report.pdf`,
+  `app.apk`); with exact types 53 were renamed (`beat.mid` → `.rtx`, `backup.tar.gz` → `.tar`). Every
+  DownloadManager download now goes through `startSystemDownload` (the hook claims the `System` route too) and keeps
+  the site's name (Content-Disposition, else the URL; a type's extension only when the name has none or is a server
+  script like `download.php`), cleaned (no folders/`..`, no reserved names, ≤120 chars). The request's MIME type is
+  Android's own for the extension (or `application/octet-stream` when Android does not know it): with the server's,
+  Android's media store appended its own extension (`notes.log.txt`, `beat.mid.rtx`).
+- **Files tiles** (`src/files/file-extensions.ts`, one table for both `fileTypeOf`s): every guide extension is filed
+  (video, audio, image incl. camera RAW, doc incl. eBooks/subtitles/data/code/mail, archive incl. split parts and disk
+  images, apk incl. `.aab`); fonts, 3D/CAD, programs, keys, … are `other`, now listed under a new **Other files · n**
+  row on the Files home (`/files/type/other`), whose rows name the format (`TTF · 140 B · date`). Search also matches
+  the full file name and its extension (rows show names without it).
+- **Opening**: formats VidoraX's player can't read on any phone (WMV/ASF/WMA, RealMedia, MXF, DV, APE, WavPack, TTA,
+  DSD, Musepack, Speex, CAF, AU, AIFF, MIDI, trackers, raw H.264/H.265, IVF, Y4M, M2V, SWF, playlists) open with
+  another app (`playsInApp`); a phone file whose only tracks Android's media library dropped (ProRes, HuffYUV in
+  MOV/AVI) is "Unsupported format" + Open with (`hasNothingToPlay`), and a 12 s preparation timeout on a phone file
+  (DNxHD, AC3 without a decoder) now offers Open with too. "Open with"/Share of a browser download with a generic type
+  use the extension's type (`SystemDownloads.typeFor`).
+- **Video links that did nothing**: a video file sent as an attachment that the engine can't keep (DV, IVF, raw
+  H.264/H.265, Y4M, M2V, M2TS, Ogg video, MNG) got no bar and no file. The engine's probe now decides first
+  (`engineRefusesWebDownload`): refused as unsupported/not media → saved to the phone's Downloads like any file. A
+  download the engine refuses after the transfer (ProRes/FFV1 read as sound only) gets **Download file** on its card
+  (`save-as-file*.ts`). Such downloads are named after the file, not the page left open ("Home").
+- **Warnings and DRM** (guide 5.3, 6, 7.2): the warning list (native `RiskyDownloads`, `ContentSniff`, JS
+  `dangerous-download.ts`, kept equal) now covers every program, installer, script, extension, firmware and macro
+  document (msix/appx, dll/sys/ocx, deb/rpm/pkg/ipa/aab, appimage/snap, py/pl/rb, crx/xpi/vsix, war/class/wasm,
+  fw/rom/hex/uf2, docm/xlsm/pptm/…, accdb/mdb, reg/inf). Always-protected files (`.m4p`, `.aax`, `.aa`, `.acsm`,
+  `.azw`, `.azw3`, `.kfx`) are never downloaded: "This file is protected" (`hint: 'protected'`).
+
+Emulator results (Pixel 8): 364/364 plain files saved under their exact name; 58/58 programs/scripts/macro documents
+warn first and "Download anyway" saves them; 5/5 protected files refused with the message, nothing saved; video route:
+mp4/webm/mkv/mov/avi/divx/wmv/asf/flv/3gp/3g2/mpg/mod/ts/mts/vob, AV1/HEVC/VP8/Xvid, HLS and DASH download in the
+engine, the 12 it can't keep are saved as files; player: every format above either plays or ends in Open with.
+Gates: tsc 0, lint 0, JS 2,977/2,977, `:vidorax-web:testReleaseUnitTest` network 47/47 (new `DownloadFileNamesTest`).
+Not possible by nature: playing WMV/RealMedia/APE/… inside VidoraX needs an FFmpeg/VLC engine (≈+15 MB per ABI);
+they open in any installed player. Protected PDFs/EPUBs are only detectable after download (not checked).
+
 ## 5. How to resume
 
 1. **Read `docs/ARCHITECTURE.md` in full** if you haven't. It is the spec. Then `docs/ROADMAP.md` for what comes next.

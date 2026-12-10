@@ -8,6 +8,8 @@ import { translate } from '@/localization/translate';
 import {
   createSystemDownloadGate,
   displayFileName,
+  fileNameFromContentDisposition,
+  fileNameFromUrl,
   type DownloadDangerInput,
   type DownloadDangerReason,
 } from './dangerous-download';
@@ -63,4 +65,22 @@ const gate = createSystemDownloadGate(confirmDangerousFile);
 
 export function confirmSystemDownload(input: DownloadDangerInput): Promise<boolean> {
   return gate(input);
+}
+
+/**
+ * Formats guide part 6: a protected (DRM) file the native side refused (`hint: 'protected'`). It is never downloaded;
+ * this only says why.
+ */
+export function showProtectedDownloadNotice(input: Pick<DownloadDangerInput, 'url' | 'contentDisposition'>): Promise<void> {
+  const fileName = fileNameFromContentDisposition(input.contentDisposition) ?? fileNameFromUrl(input.url) ?? '';
+  const name = displayFileName(fileName) || translate('dangerousFile.unnamed');
+  const title = translate('dangerousFile.protectedTitle');
+  const message = translate('dangerousFile.protectedMessage', { fileName: name });
+  if (hasAppDialogHost()) {
+    return showAppDialog({ title, message, confirmLabel: translate('common.ok'), cancelLabel: null, variant: 'warning' }).then(
+      () => undefined,
+    );
+  }
+  ReactNative.Alert.alert(title, message);
+  return Promise.resolve();
 }

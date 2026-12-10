@@ -4,7 +4,7 @@
  */
 
 import type { DsIconName } from '@/design/DsIcon';
-import type { FileType } from '@/files/ui/file-types';
+import { fileExtension, type FileType } from '@/files/ui/file-types';
 import { fileBytes, fileLabel } from '@/files/ui/file-fields';
 import type { FileEntry, FolderEntry, FolderStats } from '@/files/ui/files-index';
 import type { FilesSortDirection, FilesSortKey } from '@/files/ui/files-view-settings';
@@ -59,11 +59,19 @@ export function formatFileDate(iso: string | null | undefined, locale: string): 
   }
 }
 
-/** A file row's second line, "size · date", with whatever of the two is known. */
-export function fileMetaLine(file: Pick<FileEntry, 'fileSize' | 'downloadedAt'>, locale: string): string {
+/**
+ * A file row's second line, "size · date", with whatever of the two is known. A file no tile takes (a font, a 3D
+ * model, a program: formats guide, "Other files") also names its format, "TTF · 140 B · Dec 10, 2026", since neither
+ * its tile nor its icon says what it is.
+ */
+export function fileMetaLine(
+  file: Pick<FileEntry, 'fileSize' | 'downloadedAt'> & Partial<Pick<FileEntry, 'fileType' | 'fileName'>>,
+  locale: string,
+): string {
   const bytes = fileBytes(file);
   const size = bytes > 0 ? formatFileBytes(bytes) : null;
-  return [size, formatFileDate(file.downloadedAt, locale)].filter((part): part is string => Boolean(part)).join(' · ');
+  const format = file.fileType === 'other' ? fileExtension(file.fileName).toUpperCase() || null : null;
+  return [format, size, formatFileDate(file.downloadedAt, locale)].filter((part): part is string => Boolean(part)).join(' · ');
 }
 
 type Translate = (key: TranslationKey, params?: InterpolationParams) => string;

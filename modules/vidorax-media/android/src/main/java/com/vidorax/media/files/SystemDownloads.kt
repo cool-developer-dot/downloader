@@ -7,10 +7,12 @@ import android.content.Context
 import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
+import android.webkit.MimeTypeMap
 import com.vidorax.media.NotFoundException
 import com.vidorax.media.incoming.IncomingMedia
 import com.vidorax.media.incoming.IncomingMediaIntents
 import java.io.File
+import java.util.Locale
 
 /**
  * Files: the files VidoraX's browser handed to Android's DownloadManager — pictures, documents, archives, apps, audio
@@ -41,6 +43,11 @@ class SystemDownloads(private val context: Context) {
       "uri" to uri,
     )
   }
+
+  private val GENERIC_TYPES = setOf(
+    "application/octet-stream", "binary/octet-stream", "application/unknown", "application/download",
+    "application/force-download", "application/x-download", "application/binary",
+  )
 
   /** The finished downloads VidoraX started whose file can still be read, newest first. */
   fun list(): List<Entry> {
@@ -75,14 +82,14 @@ class SystemDownloads(private val context: Context) {
 
   /** Android's chooser to open the file in another app (VidoraX opens its own videos, audio and PDFs itself). */
   fun openWith(activity: Activity?, id: Long, mimeType: String?, title: String?) {
-    FileActions(context).openIncomingWith(activity, uriOf(id), mimeType ?: "*/*", title)
+    FileActions(context).openIncomingWith(activity, uriOf(id), typeFor(mimeType, title), title)
   }
 
   /** The share sheet with the file attached. */
   fun share(activity: Activity?, id: Long, mimeType: String?, title: String?) {
     val uri = uriOf(id)
     val send = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uri)
-    send.type = mimeType ?: "*/*"
+    send.type = typeFor(mimeType, title)
     send.clipData = ClipData.newRawUri(title, uri)
     send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     val chooser = Intent.createChooser(send, null)
@@ -112,6 +119,18 @@ class SystemDownloads(private val context: Context) {
       sizeBytes = sizeBytes?.takeIf { it > 0 },
       kind = IncomingMedia.Kind.ARCHIVE,
     )
+  }
+
+  /**
+   * The type other apps are offered the file as: the download's own, unless the server sent a generic one
+   * (`application/octet-stream`), when the name's extension says what it is — so "Open with" lists the apps that can
+   * open it, not only file managers.
+   */
+  private fun typeFor(mimeType: String?, title: String?): String {
+    val type = mimeType?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT)
+    if (!type.isNullOrEmpty() && type !in GENERIC_TYPES) return type
+    val extension = title?.substringAfterLast('.', "")?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() && it.length <= 10 }
+    return extension?.let { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) } ?: "*/*"
   }
 
   private fun uriOf(id: Long): Uri =

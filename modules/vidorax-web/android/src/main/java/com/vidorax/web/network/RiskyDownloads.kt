@@ -14,6 +14,28 @@ internal object RiskyDownloads {
   val EXTENSIONS: Set<String> = setOf(
     "apk", "apks", "xapk", "exe", "msi", "bat", "cmd", "scr", "jar", "vbs", "sh", "dex",
     "com", "pif", "ps1", "hta", "wsf", "cpl", "lnk",
+    // Formats guide 5.3 / 7.2: every program, installer, script, extension, firmware and macro document.
+    "msix", "msixbundle", "appx", "appxbundle", "dll", "sys", "ocx", "reg", "inf",
+    "aab", "ipa", "pkg", "mpkg", "deb", "rpm", "appimage", "flatpakref", "snap",
+    "bash", "run", "crx", "xpi", "vsix", "py", "pl", "rb", "war", "class", "wasm",
+    "fw", "rom", "hex", "uf2",
+    "docm", "dotm", "xlsm", "xltm", "xlsb", "xlam", "pptm", "potm", "ppsm", "ppam", "sldm", "accdb", "mdb",
+  )
+
+  /**
+   * Formats guide part 6: files that are always DRM-protected (FairPlay songs, Audible books, Adobe DRM tickets,
+   * Kindle store books). They are never downloaded; the browser says so instead.
+   */
+  val PROTECTED_EXTENSIONS: Set<String> = setOf("m4p", "aax", "aa", "acsm", "azw", "azw3", "kfx")
+
+  val PROTECTED_MIME_TYPES: Set<String> = setOf(
+    "application/vnd.adobe.adept+xml",
+    "audio/vnd.audible.aax",
+    "audio/x-pn-audibleaudio",
+    "audio/audible",
+    "audio/x-m4p",
+    "application/vnd.amazon.ebook",
+    "application/vnd.amazon.mobi8-ebook",
   )
 
   /** P8 #461: names a person reads as a video, picture, document or subtitle (`HARMLESS_EXTENSIONS` in JavaScript). */
@@ -46,6 +68,33 @@ internal object RiskyDownloads {
     "application/x-vbscript",
     "text/vbscript",
     "application/x-dex",
+    // Formats guide 5.3 / 7.2.
+    "application/x-debian-package",
+    "application/vnd.debian.binary-package",
+    "application/x-rpm",
+    "application/x-redhat-package-manager",
+    "application/x-chrome-extension",
+    "application/x-xpinstall",
+    "application/wasm",
+    "application/java-vm",
+    "application/x-python",
+    "text/x-python",
+    "application/x-perl",
+    "text/x-perl",
+    "application/x-ruby",
+    "text/x-ruby",
+    "application/x-ms-shortcut",
+    "application/vnd.ms-word.document.macroenabled.12",
+    "application/vnd.ms-word.template.macroenabled.12",
+    "application/vnd.ms-excel.sheet.macroenabled.12",
+    "application/vnd.ms-excel.template.macroenabled.12",
+    "application/vnd.ms-excel.sheet.binary.macroenabled.12",
+    "application/vnd.ms-excel.addin.macroenabled.12",
+    "application/vnd.ms-powerpoint.presentation.macroenabled.12",
+    "application/vnd.ms-powerpoint.template.macroenabled.12",
+    "application/vnd.ms-powerpoint.slideshow.macroenabled.12",
+    "application/vnd.ms-powerpoint.addin.macroenabled.12",
+    "application/x-msaccess",
   )
 
   private val STREAMING_MANIFEST_TYPES = setOf(
@@ -65,6 +114,14 @@ internal object RiskyDownloads {
     val names = listOf(fileNameFromContentDisposition(contentDisposition), fileNameFromUrl(url))
     if (names.any { extensionOf(it) in EXTENSIONS }) return true
     return type in MIME_TYPES
+  }
+
+  /** Formats guide part 6: an always-protected file by its name or MIME type (see [PROTECTED_EXTENSIONS]). */
+  fun isProtected(url: String, mimeType: String?, contentDisposition: String?): Boolean {
+    val type = mimeType?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT).orEmpty()
+    if (type in PROTECTED_MIME_TYPES) return true
+    val names = listOf(fileNameFromContentDisposition(contentDisposition), fileNameFromUrl(url))
+    return names.any { extensionOf(it) in PROTECTED_EXTENSIONS }
   }
 
   /**
@@ -126,14 +183,21 @@ internal sealed interface WebDownloadRoute {
   /** H17: an app or program file: to JavaScript for the warning, then to DownloadManager only if confirmed. */
   data object Warn : WebDownloadRoute
 
-  /** Everything else: Android's DownloadManager directly, exactly as before. */
+  /** Everything else: Android's DownloadManager directly (named by [DownloadFileNames]). */
   data object System : WebDownloadRoute
+
+  /** Formats guide part 6: an always-protected file. Never downloaded; JavaScript says why. */
+  data object Protected : WebDownloadRoute
 
   companion object {
     /** The hint a [Warn] download is sent to JavaScript with (`WebDownloadEvent.hint`). */
     const val RISKY_HINT = "risky"
 
+    /** The hint a [Protected] download is sent to JavaScript with, for the message only. */
+    const val PROTECTED_HINT = "protected"
+
     fun of(url: String, mimeType: String?, contentDisposition: String?): WebDownloadRoute {
+      if (RiskyDownloads.isProtected(url, mimeType, contentDisposition)) return Protected
       // P8 #461: a disguised program is warned about before detection could take its name for a video.
       if (RiskyDownloads.isDisguised(url, mimeType, contentDisposition)) return Warn
       NetworkMediaClassifier.classifyDownload(url, mimeType, contentDisposition)?.let { return Detect(it) }

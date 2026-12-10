@@ -26,7 +26,20 @@ export const DANGEROUS_EXTENSIONS: readonly string[] = [
   'wsf',
   'cpl',
   'lnk',
+  // Formats guide 5.3 / 7.2: every program, installer, script, extension, firmware and macro document.
+  'msix', 'msixbundle', 'appx', 'appxbundle', 'dll', 'sys', 'ocx', 'reg', 'inf',
+  'aab', 'ipa', 'pkg', 'mpkg', 'deb', 'rpm', 'appimage', 'flatpakref', 'snap',
+  'bash', 'run', 'crx', 'xpi', 'vsix', 'py', 'pl', 'rb', 'war', 'class', 'wasm',
+  'fw', 'rom', 'hex', 'uf2',
+  'docm', 'dotm', 'xlsm', 'xltm', 'xlsb', 'xlam', 'pptm', 'potm', 'ppsm', 'ppam', 'sldm', 'accdb', 'mdb',
 ];
+
+/**
+ * Formats guide part 6: files that are always DRM-protected (FairPlay songs, Audible books, Adobe DRM tickets, Kindle
+ * store books). The native side never downloads them and sends them here only for the message
+ * (`RiskyDownloads.PROTECTED_EXTENSIONS`).
+ */
+export const PROTECTED_EXTENSIONS: readonly string[] = ['m4p', 'aax', 'aa', 'acsm', 'azw', 'azw3', 'kfx'];
 
 /**
  * P8 #461: names a person reads as a video, picture, document or subtitle. Such a name in front of a program's
@@ -63,6 +76,33 @@ export const DANGEROUS_MIME_TYPES: readonly string[] = [
   'application/x-vbscript',
   'text/vbscript',
   'application/x-dex',
+  // Formats guide 5.3 / 7.2.
+  'application/x-debian-package',
+  'application/vnd.debian.binary-package',
+  'application/x-rpm',
+  'application/x-redhat-package-manager',
+  'application/x-chrome-extension',
+  'application/x-xpinstall',
+  'application/wasm',
+  'application/java-vm',
+  'application/x-python',
+  'text/x-python',
+  'application/x-perl',
+  'text/x-perl',
+  'application/x-ruby',
+  'text/x-ruby',
+  'application/x-ms-shortcut',
+  'application/vnd.ms-word.document.macroenabled.12',
+  'application/vnd.ms-word.template.macroenabled.12',
+  'application/vnd.ms-excel.sheet.macroenabled.12',
+  'application/vnd.ms-excel.template.macroenabled.12',
+  'application/vnd.ms-excel.sheet.binary.macroenabled.12',
+  'application/vnd.ms-excel.addin.macroenabled.12',
+  'application/vnd.ms-powerpoint.presentation.macroenabled.12',
+  'application/vnd.ms-powerpoint.template.macroenabled.12',
+  'application/vnd.ms-powerpoint.slideshow.macroenabled.12',
+  'application/vnd.ms-powerpoint.addin.macroenabled.12',
+  'application/x-msaccess',
 ];
 
 const STREAMING_MANIFEST_TYPES = new Set([

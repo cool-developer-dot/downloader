@@ -2,11 +2,26 @@
  * F12 (#835 MIME type): what kind of file a library item is, from its MIME type and, when that is empty or generic,
  * its extension. Pure: the Files tab's type tiles, icons, filters and the Storage page all read it.
  */
+
+import { kindOfExtension } from '@/files/file-extensions';
+
 export type FileType = 'video' | 'audio' | 'image' | 'doc' | 'archive' | 'apk' | 'other';
 
 export const FILE_TYPES: readonly FileType[] = ['video', 'audio', 'image', 'doc', 'archive', 'apk', 'other'];
 
 const APK_MIME = 'application/vnd.android.package-archive';
+
+/** Video files whose MIME type is not `video/…`: streaming manifests, RealMedia, MXF, Flash. */
+const VIDEO_MIMES = new Set([
+  'application/x-mpegurl',
+  'application/vnd.apple.mpegurl',
+  'application/dash+xml',
+  'application/mp2t',
+  'application/vnd.rn-realmedia',
+  'application/vnd.rn-realmedia-vbr',
+  'application/mxf',
+  'application/x-shockwave-flash',
+]);
 
 /** MIME types that say nothing about the content: decide by extension instead. */
 const GENERIC_MIMES = new Set(['', 'application/octet-stream', 'binary/octet-stream', 'application/unknown', 'application/download', 'application/force-download']);
@@ -38,21 +53,6 @@ const ARCHIVE_MIMES = new Set([
   'application/x-xz',
 ]);
 
-const EXTENSIONS: Record<string, FileType> = {
-  mp4: 'video', m4v: 'video', mkv: 'video', webm: 'video', mov: 'video', avi: 'video', flv: 'video', ts: 'video',
-  m2ts: 'video', mts: 'video', '3gp': 'video', wmv: 'video', mpg: 'video', mpeg: 'video', ogv: 'video', m3u8: 'video',
-  mp3: 'audio', m4a: 'audio', aac: 'audio', wav: 'audio', flac: 'audio', ogg: 'audio', oga: 'audio', opus: 'audio',
-  wma: 'audio', amr: 'audio', mka: 'audio',
-  jpg: 'image', jpeg: 'image', png: 'image', gif: 'image', webp: 'image', heic: 'image', heif: 'image', bmp: 'image',
-  avif: 'image', svg: 'image',
-  pdf: 'doc', epub: 'doc', txt: 'doc', md: 'doc', rtf: 'doc', doc: 'doc', docx: 'doc', xls: 'doc', xlsx: 'doc',
-  csv: 'doc', ppt: 'doc', pptx: 'doc', odt: 'doc', ods: 'doc', odp: 'doc', json: 'doc', xml: 'doc', html: 'doc',
-  htm: 'doc', srt: 'doc', vtt: 'doc',
-  zip: 'archive', rar: 'archive', '7z': 'archive', tar: 'archive', gz: 'archive', tgz: 'archive', bz2: 'archive',
-  xz: 'archive',
-  apk: 'apk', apks: 'apk', xapk: 'apk',
-};
-
 /** The lower-case extension without the dot ("" when there is none; a name that is only ".mp4" has none). */
 export function extensionOf(fileName: string): string {
   const name = fileName.trim();
@@ -70,7 +70,7 @@ function fromMime(mime: string): FileType | null {
   if (mime === APK_MIME) {
     return 'apk';
   }
-  if (mime.startsWith('video/') || mime === 'application/x-mpegurl' || mime === 'application/vnd.apple.mpegurl' || mime === 'application/dash+xml') {
+  if (mime.startsWith('video/') || VIDEO_MIMES.has(mime)) {
     return 'video';
   }
   if (mime.startsWith('audio/')) {
@@ -90,5 +90,5 @@ function fromMime(mime: string): FileType | null {
 
 export function fileTypeOf(mime: string | null | undefined, fileName: string): FileType {
   const cleanMime = (mime ?? '').split(';')[0]!.trim().toLowerCase();
-  return fromMime(cleanMime) ?? EXTENSIONS[extensionOf(fileName)] ?? 'other';
+  return fromMime(cleanMime) ?? kindOfExtension(extensionOf(fileName)) ?? 'other';
 }

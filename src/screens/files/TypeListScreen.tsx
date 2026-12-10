@@ -21,7 +21,7 @@ import { useOpenFile } from './hooks/use-open-file';
 import { useSelectionMoreActions } from './hooks/use-selection-more';
 import { FileActionsSheet } from './FileActionsSheet';
 import { fileCountText, folderListEntries, formatFileBytes } from './utils/file-rows';
-import { isTileType, tileFiles, tileLabelKey } from './utils/type-tiles';
+import { isTileType, tileLabelKey } from './utils/type-tiles';
 
 function paramOf(value: string | string[] | undefined): string {
   return (Array.isArray(value) ? value[0] : value) ?? '';
@@ -49,10 +49,10 @@ export const TypeListScreen = memo(function TypeListScreen() {
   const [menuFile, setMenuFile] = useState<FileEntry | null>(null);
 
   const entries = useMemo(() => {
-    if (!isTileType(type)) {
+    if (!isTileType(type) && type !== 'other') {
       return [];
     }
-    const ofType = tileFiles(allFiles, type);
+    const ofType = allFiles.filter((file) => file.fileType === type);
     return folderListEntries([], ofType, bySize ? { ...settings, sortKey: 'size', sortDirection: 'desc' } : settings);
   }, [allFiles, bySize, settings, type]);
   const files = useMemo(() => entries.flatMap((entry) => (entry.kind === 'file' ? [entry.file] : [])), [entries]);
@@ -89,7 +89,7 @@ export const TypeListScreen = memo(function TypeListScreen() {
               <SelectionHeader count={selection.count} onClose={selection.clear} onSelectAll={selection.selectAll} onInvert={selection.invert} />
             ) : (
               <DsHeader
-                title={isTileType(type) ? t(tileLabelKey(type)) : t('filesTab.title')}
+                title={isTileType(type) ? t(tileLabelKey(type)) : type === 'other' ? t('fileManager.otherTitle') : t('filesTab.title')}
                 subtitle={status === 'ready' ? subtitle : undefined}
                 onBack={() => navigation.back()}
                 action={settingsAction}

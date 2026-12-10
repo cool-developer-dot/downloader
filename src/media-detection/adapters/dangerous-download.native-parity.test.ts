@@ -8,6 +8,7 @@ import {
   DANGEROUS_EXTENSIONS,
   DANGEROUS_MIME_TYPES,
   HARMLESS_EXTENSIONS,
+  PROTECTED_EXTENSIONS,
   routeRiskyDownload,
 } from './dangerous-download';
 
@@ -30,6 +31,10 @@ describe('H17 native routing: the Kotlin and JavaScript lists agree', () => {
 
   test('the risky extensions', () => {
     assert.deepEqual(kotlinSet(source, 'EXTENSIONS').sort(), [...DANGEROUS_EXTENSIONS].sort());
+  });
+
+  test('the protected extensions', () => {
+    assert.deepEqual(kotlinSet(source, 'PROTECTED_EXTENSIONS').sort(), [...PROTECTED_EXTENSIONS].sort());
   });
 
   test('the risky MIME types', () => {

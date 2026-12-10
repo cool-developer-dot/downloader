@@ -49,6 +49,12 @@ object ContentSniff {
   val PROGRAM_EXTENSIONS: Set<String> = setOf(
     "apk", "apks", "xapk", "exe", "msi", "bat", "cmd", "scr", "jar", "vbs", "sh", "dex",
     "com", "pif", "ps1", "hta", "wsf", "cpl", "lnk",
+    // Formats guide 5.3 / 7.2: every program, installer, script, extension, firmware and macro document.
+    "msix", "msixbundle", "appx", "appxbundle", "dll", "sys", "ocx", "reg", "inf",
+    "aab", "ipa", "pkg", "mpkg", "deb", "rpm", "appimage", "flatpakref", "snap",
+    "bash", "run", "crx", "xpi", "vsix", "py", "pl", "rb", "war", "class", "wasm",
+    "fw", "rom", "hex", "uf2",
+    "docm", "dotm", "xlsm", "xltm", "xlsb", "xlam", "pptm", "potm", "ppsm", "ppam", "sldm", "accdb", "mdb",
   )
 
   /** Names a person reads as "just a video / picture / document / subtitle". */

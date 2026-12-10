@@ -129,15 +129,28 @@ export function lookupLiveBrowserSource(input: {
  * engine receives, and a link that died between the offer and the tap is refused with a useful message instead
  * of being handed over to fail.
  */
+/** The detected video at this link came from a download the user started in the WebView (`userRequested`). */
+function isUserRequestedMedia(sourceUrl: string): boolean {
+  const key = mediaIdentityKey(sourceUrl);
+  if (!key) {
+    return false;
+  }
+  return useMediaDetectionStore
+    .getState()
+    .detectedMedia.some((media) => media.userRequested === true && mediaIdentityKey(media.finalUrl || media.url) === key);
+}
+
 /**
  * The name a browser download gets. Detection may have built the offer before the page's title arrived, so the tab
  * showing the page names it; a video file opened directly is named by its file (its tab may still carry the previous
- * page's title).
+ * page's title). So is a video link the user downloaded (sent as an attachment): the tab never leaves the page it was
+ * on, whose title ("Home" on the start page) is not this video's.
  */
 function titleForBrowserDownload(resolvedTitle: string, sourceUrl: string, pageUrl: string | null): string {
   const liveTitle = lookupLiveMediaTitle({ pageUrl, sourceUrl });
   return (
     directMediaFileTitle(pageUrl) ??
+    (isUserRequestedMedia(sourceUrl) ? directMediaFileTitle(sourceUrl) : null) ??
     pickDownloadTitle({
       resolved: liveTitle ? resolveDownloadTitle({ title: liveTitle, pageTitle: resolvedTitle }) : resolvedTitle,
       pageUrl,

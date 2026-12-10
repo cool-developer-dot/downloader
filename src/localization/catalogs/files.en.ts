@@ -224,6 +224,10 @@ export const filesEn = {
   clearFilters: 'Clear filters',
   // ── F7 · Organize (the ⋮ of design 45) ──
   favoritesRow: 'Favorites · {count}',
+  // Formats guide: files with no tile (fonts, 3D models, programs, keys, …).
+  otherRow: 'Other files · {count}',
+  otherRowHint: 'Fonts, programs, 3D models and more',
+  otherTitle: 'Other files',
   favoritesTitle: 'Favorites',
   favoritesEmpty: 'No favorites yet',
   favoritesEmptyHint: 'Mark a file as a favorite in the Player tab or Downloads.',

@@ -74,6 +74,17 @@ describe('Files F6: search', () => {
     assert.deepEqual(extensionsPresent(items), ['mp4', 'mkv', 'txt']);
   });
 
+  test('formats guide: a row shown without its extension is found by its full name and by its extension', () => {
+    const items = [
+      item('1', 'sample', { fileName: 'sample.wmv' }),
+      item('2', 'Roboto', { fileName: 'Roboto.ttf', type: 'other' }),
+      item('3', 'notes', { fileName: 'notes.txt', type: 'doc' }),
+    ];
+    assert.deepEqual(run(items, { query: 'sample.wmv' }), ['1']);
+    assert.deepEqual(run(items, { query: 'ttf' }), ['2']);
+    assert.deepEqual(run(items, { query: '.txt' }), ['3']);
+  });
+
   test('every size boundary: 100 MB is in 10–100 MB, 10 MB is too, 1 GB is in 100 MB–1 GB', () => {
     assert.equal(inSizeBucket(10 * MB - 1, 'under-10mb'), true);
     assert.equal(inSizeBucket(10 * MB, 'under-10mb'), false);

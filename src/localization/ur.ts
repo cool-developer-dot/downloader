@@ -1943,6 +1943,8 @@ export const ur: CatalogStrings<typeof en> = {
       '“{fileName}” کوئی ایپ انسٹال یا پروگرام چلا سکتی ہے۔ اسے صرف تب ڈاؤن لوڈ کریں جب آپ کو اس سائٹ پر بھروسہ ہو۔',
     unnamed: 'یہ فائل',
     downloadAnyway: 'پھر بھی ڈاؤن لوڈ کریں',
+    protectedTitle: 'یہ فائل محفوظ ہے',
+    protectedMessage: '“{fileName}” محفوظ (DRM) ہے اور ڈاؤن لوڈ نہیں ہو سکتی۔',
   },
   history: {
     title: 'ہسٹری',

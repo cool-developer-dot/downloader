@@ -54,6 +54,7 @@ import {
   applySurfaceReveal,
   canAcceptFirstFrameEvent,
   createRequestAnimationFrameScheduler,
+  hasNothingToPlay,
   hasOnlyUndecodableVideo,
   revealsWithoutFirstFrame,
   scheduleCompositionSyncedReveal,
@@ -719,6 +720,18 @@ export function usePlayerSession(
       watchdogRef.current?.clear();
       if (hasOnlyUndecodableVideo(player.availableVideoTracks)) {
         playerLog('player.undecodable_video', { mediaId: sourceRef.current?.mediaId });
+        applyTerminalError('UNSUPPORTED_MEDIA');
+        return;
+      }
+      if (
+        hasNothingToPlay({
+          remote: sourceRef.current?.remote === true,
+          mimeType: sourceRef.current?.mimeType,
+          videoTracks: player.availableVideoTracks,
+          audioTracks: player.availableAudioTracks,
+        })
+      ) {
+        playerLog('player.no_playable_track', { mediaId: sourceRef.current?.mediaId });
         applyTerminalError('UNSUPPORTED_MEDIA');
         return;
       }

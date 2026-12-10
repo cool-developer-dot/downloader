@@ -1,7 +1,8 @@
 /**
  * Files F1: what tapping a file does. Pure.
  *
- * - video or audio: the Player;
+ * - video or audio: the Player, unless it is a format the Player cannot read on any phone (`playsInApp`: RealMedia,
+ *   WMV, APE, MIDI, playlists, …), which opens with another app;
  * - a PDF: the in-app viewer (`/pdf-viewer`);
  * - a ZIP: the archive import (design 57). A ZIP the browser downloaded gets an incoming-file token for it
  *   (`systemDownloadArchiveToken`); one in VidoraX's own library has none, so `openFileEntry` opens it with Android's
@@ -11,7 +12,8 @@
  * - images and every other file: Android's Open with.
  */
 
-import { isPdfFile, isZipFile } from '@/files/ui/file-types';
+import { playsInApp } from '@/files/file-extensions';
+import { fileExtension, isPdfFile, isZipFile } from '@/files/ui/file-types';
 import type { FileEntry } from '@/files/ui/files-index';
 import { libraryFilesOnly } from '@/files/ui/library-files';
 
@@ -22,7 +24,7 @@ export function openTargetOf(file: Pick<FileEntry, 'fileType' | 'mimeType' | 'fi
   switch (file.fileType) {
     case 'video':
     case 'audio':
-      return 'player';
+      return playsInApp(fileExtension(file.fileName)) ? 'player' : 'open-with';
     case 'apk':
       return 'apk-details';
     case 'doc':

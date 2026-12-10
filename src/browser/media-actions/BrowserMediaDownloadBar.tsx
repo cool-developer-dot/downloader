@@ -4,7 +4,6 @@ import {
   ActivityIndicator,
   Pressable,
   StyleSheet,
-  ToastAndroid,
 } from 'react-native';
 import Animated, {
   Easing,
@@ -26,7 +25,6 @@ import { Icon } from '@/components/base/Icon';
 import { Text } from '@/components/base/Text';
 import { BROWSER_TOUCH_TARGET } from '@/browser/constants';
 import { useBrowserStore } from '@/browser/stores';
-import { getVidoraWeb, isVidoraWebAvailable } from '@modules/vidorax-web';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation, type TranslationKey } from '@/localization';
 
@@ -34,6 +32,7 @@ import type { BrowserMediaStatusNotice } from './browser-download-presentation';
 import { toastForUserTriggeredDownloadOutcome } from './media-resolution-outcome';
 import { useBrowserMediaAction } from './useBrowserMediaAction';
 import { pageFileName } from './page-file';
+import { saveUrlAsFile } from './save-as-file';
 
 const HORIZONTAL_INSET = 0;
 
@@ -418,7 +417,7 @@ export const BrowserMediaDownloadBar = memo(function BrowserMediaDownloadBar({
             testID="browser-media-download-file"
             accessibilityRole="button"
             accessibilityLabel={t('downloads.downloadFileAction')}
-            onPress={() => void downloadPageFile(currentUrl, t)}
+            onPress={() => void saveUrlAsFile(currentUrl, t)}
             style={{
               minHeight: BROWSER_TOUCH_TARGET,
               width: '100%',
@@ -483,13 +482,3 @@ export const BrowserMediaDownloadBar = memo(function BrowserMediaDownloadBar({
     </Box>
   );
 });
-
-async function downloadPageFile(url: string, t: (key: TranslationKey) => string): Promise<void> {
-  let started = false;
-  try {
-    started = isVidoraWebAvailable() ? await getVidoraWeb().startSystemDownload(url, null, null, null) : false;
-  } catch {
-    started = false;
-  }
-  ToastAndroid.show(t(started ? 'downloads.downloadFileStarted' : 'downloads.downloadFileFailed'), ToastAndroid.SHORT);
-}

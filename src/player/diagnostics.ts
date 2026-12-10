@@ -26,6 +26,7 @@ export type PlayerDiagnosticEvent =
   | 'player.resolve_started'
   | 'player.ready'
   | 'player.undecodable_video'
+  | 'player.no_playable_track'
   | 'player.first_frame'
   | 'player.surface_revealed'
   | 'player.play'

@@ -56,7 +56,7 @@ export interface WebDownloadEvent {
   contentDisposition: string | null;
   mimeType: string | null;
   contentLength: number | null;
-  hint: Extract<NetworkMediaHint, 'manifest-hls' | 'manifest-dash' | 'progressive' | 'unknown'> | 'risky' | 'pdf';
+  hint: Extract<NetworkMediaHint, 'manifest-hls' | 'manifest-dash' | 'progressive' | 'unknown'> | 'risky' | 'pdf' | 'protected';
   /** B11: set for a download from an incognito tab — its session's profile (the engine uses that jar). */
   webProfile?: string;
 }

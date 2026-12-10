@@ -11,7 +11,7 @@ import { logGeneralNetworkTrace } from '../general-media/general-media-diagnosti
 import { recordPipelineOutcome } from '../pipeline/pipeline-outcome';
 import { buildMediaRequestContextSync } from '../services/request-context.service';
 import { routeRiskyDownload } from './dangerous-download';
-import { confirmSystemDownload } from './dangerous-download-dialog';
+import { confirmSystemDownload, showProtectedDownloadNotice } from './dangerous-download-dialog';
 import { resolveNativeObservationScope } from './native-observation-scope';
 import {
   nativeCandidateEventFromObservation,
@@ -163,6 +163,42 @@ async function identifyUnnamedDownload(event: WebDownloadEvent): Promise<string 
 }
 
 /**
+ * Formats guide: why the engine may refuse a video file the user asked to download, for which the file is saved as it
+ * is instead (a protected file never; a network or HTTP problem goes on to the usual offer, which reports it).
+ */
+const SAVE_AS_FILE_REASONS: ReadonlySet<string> = new Set(['UNSUPPORTED_FORMAT', 'NOT_MEDIA', 'VIDEO_TRACK_MISSING']);
+
+/**
+ * Formats guide: a video file the user asked to download (a link sent as an attachment) that VidoraX's download
+ * engine cannot keep — DV, IVF, raw H.264/H.265, Y4M, M2V, Ogg video, sound with no picture — was dropped without a
+ * word (no offer, no file). The engine's own probe decides; such a file is saved to the phone's Downloads as it is,
+ * like any other file (Files lists it). False when the engine or the tab is unknown, or the probe could not run.
+ */
+async function engineRefusesWebDownload(event: WebDownloadEvent): Promise<boolean> {
+  const engine = getV2Engine();
+  const scope = resolveNativeObservationScope({
+    webViewId: event.viewTag,
+    parentViewId: event.viewTag,
+    observedAt: Date.now(),
+  });
+  if (!engine || !scope) {
+    return false;
+  }
+  try {
+    const context = buildMediaRequestContextSync({
+      mediaUrl: event.url,
+      pageUrl: scope.pageUrl,
+      userAgent: event.userAgent,
+    });
+    const result = await engine.probe({ url: event.url, request: toV2RequestContext(context, scope.pageUrl) });
+    // A program named like a video (P8 #461) keeps its own warning path.
+    return !result.ok && SAVE_AS_FILE_REASONS.has(result.reason) && !result.disguisedAs;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * B17 #280: a file the user asked to download (a long-pressed image) through the same system-download handoff as
  * the WebView's own downloads (B11: an incognito tab's session cookies). No download rule changes.
  */
@@ -223,9 +259,26 @@ export async function handleWebDownload(event: WebDownloadEvent): Promise<void> 
     await routePdfDownload(event, () => handOffToSystemDownloader(event, 'download_pdf'));
     return;
   }
+  if (event.hint === 'protected') {
+    // Formats guide part 6: an always-protected (DRM) file; the native side never downloads it.
+    logGeneralNetworkTrace('RESOURCE_REJECTED', {
+      rejectionReason: 'download_protected',
+      acceptedIntoIngest: false,
+      observationSource: 'webview-download',
+    });
+    await showProtectedDownloadNotice(event);
+    return;
+  }
   if (event.hint === 'risky') {
     // H17: an app or program file, routed here natively only for the warning; never a video candidate.
     await routeRiskyDownload(event, confirmSystemDownload, () => handOffToSystemDownloader(event, 'download_risky'));
+    return;
+  }
+  if (event.hint === 'progressive' && (await engineRefusesWebDownload(event))) {
+    if (!(await confirmSystemDownload(event))) {
+      return;
+    }
+    await handOffToSystemDownloader(event, 'download_not_keepable');
     return;
   }
   const observedAt = Date.now();

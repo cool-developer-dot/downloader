@@ -57,6 +57,29 @@ export function hasOnlyUndecodableVideo(tracks: readonly { isSupported?: boolean
 }
 
 /**
+ * Formats guide: a phone file the player is ready for but cannot show or hear. Android's media library drops a track
+ * whose codec it does not know (ProRes, DNxHD, FFV1, HuffYUV), so such a video arrives with no video track at all and
+ * the cover waited for a first frame forever (with only its sound playing, if any). A video file with no video track,
+ * or any file with no track at all, is an unsupported format (with "Open with", to an app that can play it). Only for
+ * files on the phone: a stream may still be listing its tracks.
+ */
+export function hasNothingToPlay(input: {
+  remote: boolean;
+  mimeType: string | null | undefined;
+  videoTracks: readonly unknown[] | null | undefined;
+  audioTracks: readonly unknown[] | null | undefined;
+}): boolean {
+  if (input.remote || !Array.isArray(input.videoTracks) || !Array.isArray(input.audioTracks)) {
+    return false;
+  }
+  if (input.videoTracks.length > 0) {
+    return false;
+  }
+  const type = (input.mimeType ?? '').trim().toLowerCase();
+  return type.startsWith('video/') || input.audioTracks.length === 0;
+}
+
+/**
  * Mid-playback buffering must not re-cover an already painted / revealed frame.
  */
 export function shouldShowStartupCoverWhileBuffering(input: {

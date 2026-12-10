@@ -9,7 +9,6 @@ import android.security.NetworkSecurityPolicy
 import android.view.ActionMode
 import android.os.Environment
 import android.webkit.CookieManager
-import android.webkit.URLUtil
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -33,7 +32,9 @@ import com.vidorax.web.memory.AppMemory
 import com.vidorax.web.navigation.NavigationMode
 import com.vidorax.web.navigation.WebHistoryWindow
 import com.vidorax.web.network.DnsPrefetcher
+import com.vidorax.web.network.DownloadFileNames
 import com.vidorax.web.network.NetworkMediaObserver
+import com.vidorax.web.network.RiskyDownloads
 import com.vidorax.web.network.ServiceWorkerRequests
 import com.vidorax.web.network.WebDownloadRoute
 import com.vidorax.web.privacy.SitePrivacy
@@ -200,16 +201,31 @@ class VidoraWebModule : Module() {
       if (incognito != null && isHttpUrl(url)) {
         return startIncognitoDownload(webView, incognito, url, userAgent, contentDisposition, mimeType, contentLength)
       }
-      if (!hasWebDownloadListeners || !isHttpUrl(url)) {
+      if (!isHttpUrl(url)) {
         return false
       }
-      // Videos go to the detection pipeline, and app or program files (H17) to JavaScript for the warning before
-      // DownloadManager; every other download goes to DownloadManager as before.
-      val hint = when (val route = WebDownloadRoute.of(url, mimeType, contentDisposition)) {
+      val route = WebDownloadRoute.of(url, mimeType, contentDisposition)
+      // Formats guide part 6: an always-protected file is never downloaded, with or without anyone listening.
+      if (route == WebDownloadRoute.Protected && !hasWebDownloadListeners) {
+        return true
+      }
+      val pdfChoice = route == WebDownloadRoute.System && pdfChoiceEnabled && PdfFiles.isPdf(url, mimeType, contentDisposition)
+      // Every other file goes to DownloadManager here, under the name the site gives (DownloadFileNames), not the
+      // one react-native-webview's URLUtil.guessFileName would make (`song.mp3` → `song.bin`).
+      if (route == WebDownloadRoute.System && !(pdfChoice && hasWebDownloadListeners)) {
+        return startSystemDownload(url, userAgent ?: webView.settings.userAgentString, contentDisposition, mimeType)
+      }
+      if (!hasWebDownloadListeners) {
+        return false
+      }
+      // Videos go to the detection pipeline, app or program files (H17) to JavaScript for the warning before
+      // DownloadManager, and protected files to JavaScript for the message only.
+      val hint = when (route) {
         is WebDownloadRoute.Detect -> route.hint.value
         WebDownloadRoute.Warn -> WebDownloadRoute.RISKY_HINT
-        // B17 #265: a PDF goes to JS for the open choice (Download hands it back to DownloadManager as before).
-        WebDownloadRoute.System -> if (pdfChoiceEnabled && PdfFiles.isPdf(url, mimeType, contentDisposition)) PDF_HINT else return false
+        WebDownloadRoute.Protected -> WebDownloadRoute.PROTECTED_HINT
+        // B17 #265: a PDF goes to JS for the open choice (Download hands it back to DownloadManager).
+        WebDownloadRoute.System -> PDF_HINT
       }
       sendEvent(
         ON_WEB_DOWNLOAD,
@@ -937,7 +953,11 @@ class VidoraWebModule : Module() {
     } catch (_: IllegalArgumentException) {
       return false
     }
-    val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType).replace(INVALID_FILE_NAME_CHARS, "_")
+    // Formats guide 7.2: an always-protected file is never downloaded, whoever asks.
+    if (RiskyDownloads.isProtected(url, mimeType, contentDisposition)) return false
+    val fileName = DownloadFileNames.fileName(url, contentDisposition, mimeType).replace(INVALID_FILE_NAME_CHARS, "_")
+    // A generic server type (`application/octet-stream`) is replaced by the name's, so the file opens in the right apps.
+    DownloadFileNames.mimeType(fileName, mimeType)?.let { request.setMimeType(it) }
     cookies.getCookie(url)?.let { request.addRequestHeader("Cookie", it) }
     request.addRequestHeader("User-Agent", userAgent ?: WebSettings.getDefaultUserAgent(context))
     request.setTitle(fileName)
@@ -970,8 +990,14 @@ class VidoraWebModule : Module() {
     val route = WebDownloadRoute.of(url, mimeType, contentDisposition)
     // B17 #265: an incognito PDF gets the same choice (with this session's profile, so its cookies are used).
     val pdf = route == WebDownloadRoute.System && pdfChoiceEnabled && PdfFiles.isPdf(url, mimeType, contentDisposition)
+    if (route == WebDownloadRoute.Protected && !hasWebDownloadListeners) return true
     if (hasWebDownloadListeners && (route != WebDownloadRoute.System || pdf)) {
-      val hint = if (pdf) PDF_HINT else if (route is WebDownloadRoute.Detect) route.hint.value else WebDownloadRoute.RISKY_HINT
+      val hint = when {
+        pdf -> PDF_HINT
+        route is WebDownloadRoute.Detect -> route.hint.value
+        route == WebDownloadRoute.Protected -> WebDownloadRoute.PROTECTED_HINT
+        else -> WebDownloadRoute.RISKY_HINT
+      }
       sendEvent(
         ON_WEB_DOWNLOAD,
         mapOf(

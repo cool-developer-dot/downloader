@@ -117,6 +117,16 @@ export const FilesScreen = memo(function FilesScreen() {
         })}
       </DsTileGrid>
       <DsRowGroup>
+        {/* Formats guide: files no tile takes (fonts, 3D models, programs, …), once there are any. */}
+        {(data.counts?.other?.count ?? 0) > 0 ? (
+          <DsRow
+            icon="file-down"
+            title={t('fileManager.otherRow', { count: data.counts?.other?.count ?? 0 })}
+            subtitle={t('fileManager.otherRowHint')}
+            onPress={() => navigation.push(filesTypePath('other'))}
+            testID="files-other"
+          />
+        ) : null}
         {/* F7 #750: the favourite files, above Private folder. */}
         <DsRow
           icon="heart"

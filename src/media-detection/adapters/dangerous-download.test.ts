@@ -19,6 +19,12 @@ describe('assessDownloadDanger', () => {
       'apk', 'apks', 'bat', 'cmd', 'dex', 'exe', 'jar', 'msi', 'scr', 'sh', 'vbs', 'xapk',
       // P8 #461: Windows program and shortcut types.
       'com', 'cpl', 'hta', 'lnk', 'pif', 'ps1', 'wsf',
+      // Formats guide 5.3 / 7.2: programs, installers, scripts, extensions, firmware and macro documents.
+      'msix', 'msixbundle', 'appx', 'appxbundle', 'dll', 'sys', 'ocx', 'reg', 'inf',
+      'aab', 'ipa', 'pkg', 'mpkg', 'deb', 'rpm', 'appimage', 'flatpakref', 'snap',
+      'bash', 'run', 'crx', 'xpi', 'vsix', 'py', 'pl', 'rb', 'war', 'class', 'wasm',
+      'fw', 'rom', 'hex', 'uf2',
+      'docm', 'dotm', 'xlsm', 'xltm', 'xlsb', 'xlam', 'pptm', 'potm', 'ppsm', 'ppam', 'sldm', 'accdb', 'mdb',
     ].sort());
     for (const ext of DANGEROUS_EXTENSIONS) {
       const verdict = assessDownloadDanger({ ...BASE, url: `https://files.example.com/dl/tool.${ext}` });

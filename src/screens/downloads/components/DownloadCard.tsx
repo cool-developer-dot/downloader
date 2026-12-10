@@ -1,6 +1,8 @@
 import { memo, useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
+import { saveUrlAsFile } from '@/browser/media-actions/save-as-file';
+import { canSaveFailedAsFile } from '@/browser/media-actions/save-as-file-rule';
 import { Pressable } from '@/components/base/Pressable';
 import type { ActionSheetItem } from '@/components/bottom-sheets/ActionSheet';
 import { ActionSheetModal } from '@/components/bottom-sheets/ActionSheetModal';
@@ -196,6 +198,8 @@ export const DownloadCard = memo(function DownloadCard({
   const metaLine = buildMetaLine(item, { hideSize: recording != null });
   const completed = item.status === 'COMPLETED';
   const canRetry = item.status === 'FAILED' && actions.includes('retry');
+  // Formats guide: a file the engine can't keep as a video (ProRes, FFV1, sound only) is still saved, as a file.
+  const canSaveAsFile = !canRetry && canSaveFailedAsFile(item);
   const progressValue = Math.max(transfer?.progress ?? 0, item.progress ?? 0);
   const hasKnownTotal =
     (transfer?.totalBytes != null && transfer.totalBytes > 0) || Number(item.fileSize) > 0;
@@ -286,6 +290,14 @@ export const DownloadCard = memo(function DownloadCard({
                   disabled={mutating}
                   tone="accent"
                   testID={testID ? `${testID}-retry` : undefined}
+                />
+              ) : canSaveAsFile && item.sourceUrl ? (
+                <InlineAction
+                  label={t('downloads.downloadFileAction')}
+                  accessibilityLabel={t('downloads.downloadFileAction')}
+                  onPress={() => void saveUrlAsFile(item.sourceUrl!, t)}
+                  tone="accent"
+                  testID={testID ? `${testID}-save-file` : undefined}
                 />
               ) : trailingLine ? (
                 <DsText variant="rowSub" numberOfLines={1} importantForAccessibility="no" accessibilityElementsHidden>

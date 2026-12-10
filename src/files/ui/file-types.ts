@@ -6,6 +6,8 @@
  * back to the name's extension, and anything still unknown is `other` (the plain file icon).
  */
 
+import { kindOfExtension } from '@/files/file-extensions';
+
 export const FILE_TYPES = ['video', 'audio', 'image', 'doc', 'archive', 'apk', 'other'] as const;
 
 export type FileType = (typeof FILE_TYPES)[number];
@@ -14,20 +16,16 @@ export function isFileType(value: unknown): value is FileType {
   return typeof value === 'string' && (FILE_TYPES as readonly string[]).includes(value);
 }
 
-const VIDEO_EXTENSIONS = new Set([
-  'mp4', 'm4v', 'mkv', 'webm', 'mov', 'avi', 'wmv', 'flv', 'f4v', 'ts', 'm2ts', 'mts', '3gp', '3g2', 'mpg', 'mpeg',
-  'vob', 'ogv', 'divx',
+const VIDEO_MIME_TYPES = new Set([
+  'application/mp2t',
+  'application/x-mpegurl',
+  'application/vnd.apple.mpegurl',
+  'application/dash+xml',
+  'application/vnd.rn-realmedia',
+  'application/vnd.rn-realmedia-vbr',
+  'application/mxf',
+  'application/x-shockwave-flash',
 ]);
-const AUDIO_EXTENSIONS = new Set(['mp3', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'wav', 'flac', 'wma', 'amr', 'mka']);
-const IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'heic', 'heif', 'bmp', 'avif', 'svg', 'tif', 'tiff']);
-const DOC_EXTENSIONS = new Set([
-  'pdf', 'txt', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp', 'rtf', 'csv', 'epub', 'md',
-  'srt', 'vtt', 'ass', 'ssa',
-]);
-const ARCHIVE_EXTENSIONS = new Set(['zip', 'rar', '7z', 'tar', 'gz', 'tgz', 'bz2', 'xz']);
-const APK_EXTENSIONS = new Set(['apk', 'apks', 'xapk']);
-
-const VIDEO_MIME_TYPES = new Set(['application/mp2t', 'application/x-mpegurl', 'application/vnd.apple.mpegurl']);
 const DOC_MIME_TYPES = new Set([
   'application/pdf',
   'application/msword',
@@ -94,14 +92,9 @@ function typeFromMime(mime: string): FileType | null {
   return null;
 }
 
+/** The guide's tile for the extension (`src/files/file-extensions.ts`); `other` when it has none. */
 function typeFromExtension(extension: string): FileType {
-  if (VIDEO_EXTENSIONS.has(extension)) return 'video';
-  if (AUDIO_EXTENSIONS.has(extension)) return 'audio';
-  if (IMAGE_EXTENSIONS.has(extension)) return 'image';
-  if (DOC_EXTENSIONS.has(extension)) return 'doc';
-  if (ARCHIVE_EXTENSIONS.has(extension)) return 'archive';
-  if (APK_EXTENSIONS.has(extension)) return 'apk';
-  return 'other';
+  return kindOfExtension(extension) ?? 'other';
 }
 
 /** The file's type from its MIME type, else its name's extension; `other` when neither says. */

@@ -2124,6 +2124,8 @@ const PlayerSessionView = memo(function PlayerSessionView({
           {!isStreamMediaId(activeMediaId) &&
           (session.error === 'UNSUPPORTED_MEDIA' ||
             session.error === 'PLAYBACK_FAILED' ||
+            // A phone file that never got ready is one this device cannot read: another app may.
+            session.error === 'PREPARATION_TIMEOUT' ||
             // A file from another app that this device cannot read may still open in that kind of app.
             (incomingToken != null && session.error === 'CORRUPT_MEDIA')) ? (
             <Button

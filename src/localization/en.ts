@@ -1938,6 +1938,8 @@ export const en = {
       '“{fileName}” can install an app or run a program. Download it only if you trust the site it came from.',
     unnamed: 'This file',
     downloadAnyway: 'Download anyway',
+    protectedTitle: 'This file is protected',
+    protectedMessage: '“{fileName}” is protected (DRM) and cannot be downloaded.',
   },
   history: {
     title: 'History',

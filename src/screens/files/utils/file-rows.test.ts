@@ -39,6 +39,9 @@ describe('Files F1 #779: file rows', () => {
     const date = '2026-11-25T12:00:00.000Z';
     assert.equal(fileMetaLine(file('a.mp4', { fileSize: String(1.5 * 1024 * 1024), downloadedAt: date }), 'en-US'), '1.5 MB · Nov 25, 2026');
     assert.equal(fileMetaLine(file('a.mp4', { fileSize: String(2 * 1024 ** 3), downloadedAt: date }), 'en-US'), '2.00 GB · Nov 25, 2026');
+    // Formats guide: a file with no tile names its format.
+    assert.equal(fileMetaLine({ fileSize: '140', downloadedAt: date, fileType: 'other', fileName: 'Roboto.ttf' }, 'en-US'), 'TTF · 140 B · Nov 25, 2026');
+    assert.equal(fileMetaLine({ fileSize: '140', downloadedAt: date, fileType: 'other', fileName: 'blob' }, 'en-US'), '140 B · Nov 25, 2026');
     assert.equal(fileMetaLine(file('a.mp4', { fileSize: '512' }), 'en-US'), '512 B');
     assert.equal(fileMetaLine(file('a.mp4', { downloadedAt: date }), 'en-US'), 'Nov 25, 2026');
     assert.equal(fileMetaLine(file('a.mp4', { downloadedAt: 'not a date' }), 'en-US'), '');

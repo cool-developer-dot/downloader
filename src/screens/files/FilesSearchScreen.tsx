@@ -139,6 +139,7 @@ export const FilesSearchScreen = memo(function FilesSearchScreen() {
     return withoutHiddenItems(data.files, new Set(hiddenIds), showHidden).map((file) => ({
       id: file.id,
       name: fileLabel(file),
+      fileName: file.fileName,
       type: file.fileType,
       sizeBytes: fileBytes(file),
       date: file.downloadedAt,
