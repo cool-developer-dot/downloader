@@ -1,11 +1,18 @@
 import { useLocalSearchParams } from 'expo-router';
-import { memo, useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, View } from 'react-native';
 
 import { ds, DsHeader, DsRow, DsScreen, DsText } from '@/design';
 import type { DsIconName } from '@/design/DsIcon';
 import type { FileType } from '@/files/engine/file-types';
-import { importFolder, listPicked, openPickedWith, playableIdOf, type PickedDocument } from '@/files/folder-access/folder-access-api';
+import {
+  importFolder,
+  listPicked,
+  openPickedWith,
+  playableIdOf,
+  resolveTreeParam,
+  type PickedDocument,
+} from '@/files/folder-access/folder-access-api';
 import { translatePlural, useTranslation } from '@/localization';
 import { navigation, openPlayer } from '@/navigation';
 import { routePaths } from '@/navigation/constants/route-paths';
@@ -30,7 +37,10 @@ const ICON: Record<FileType, DsIconName> = {
  */
 export const AddedFolderScreen = memo(function AddedFolderScreen() {
   const { t } = useTranslation();
-  const { tree, doc, name } = useLocalSearchParams<{ tree: string; doc?: string; name?: string }>();
+  const params = useLocalSearchParams<{ tree: string; doc?: string; name?: string }>();
+  const { doc, name } = params;
+  // The router can hand the tree URI back decoded; use the exact one VidoraX holds the grant for.
+  const tree = useMemo(() => resolveTreeParam(params.tree ?? ''), [params.tree]);
   const [items, setItems] = useState<PickedDocument[] | null>(null);
   const [error, setError] = useState(false);
 
@@ -60,7 +70,7 @@ export const AddedFolderScreen = memo(function AddedFolderScreen() {
       }
       if (item.fileType === 'apk') {
         // VidoraX never installs apps (that needs REQUEST_INSTALL_PACKAGES), so an APK is not handed to the installer.
-        announce(t('fileManager.apkNotOpened'));
+        announce(t('fileManager.apkNotInstalled'));
         return;
       }
       void openPickedWith(item).then((result) => {

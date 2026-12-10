@@ -18,6 +18,7 @@ import { createPersistStorage } from '@/store/shared/persist-storage';
 import { fileTypeOf, type FileType } from '../engine/file-types';
 import {
   labelOfTree,
+  matchTreeUri,
   normalizeAddedFolders,
   pickedFileId,
   viewAddedFolders,
@@ -99,6 +100,17 @@ export async function removeFolder(treeUri: string): Promise<void> {
   if (saveTree !== treeUri.replace(/\/+$/, '')) {
     await getTreeExportPort()?.releaseFolderAccess(treeUri).catch(() => undefined);
   }
+}
+
+/** The exact tree URI a route's `tree` parameter stands for (`matchTreeUri` against added and granted folders). */
+export function resolveTreeParam(param: string): string {
+  let granted: string[] = [];
+  try {
+    granted = port()?.listGrantedFolders() ?? [];
+  } catch {
+    granted = [];
+  }
+  return matchTreeUri(param, [...useAddedFoldersStore.getState().folders.map((folder) => folder.treeUri), ...granted]);
 }
 
 /** One folder's children (`parentDocumentId` null = the added folder itself): folders first, then files by name. */

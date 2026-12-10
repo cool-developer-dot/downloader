@@ -32,7 +32,8 @@ export const filesEn = {
   details: 'Details',
   loadFailed: 'Your files couldn’t be loaded.',
   noApp: 'No app on this phone can open this file.',
-  apkNotOpened: 'VidoraX doesn’t install apps. Long-press the file and choose Share to send it to another app.',
+  apkNotOpened: 'VidoraX doesn’t install apps. Long-press it to share it.',
+  apkNotInstalled: 'VidoraX doesn’t install apps.',
   deleted: 'Deleted',
   deleteFailed: 'It couldn’t be deleted.',
   // ── F2 · File manager settings (design 27) ──

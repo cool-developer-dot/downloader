@@ -19,6 +19,37 @@ export function treeDocumentIdOf(treeUri: string): string | null {
   }
 }
 
+function fullyDecoded(value: string): string {
+  let out = value;
+  for (let i = 0; i < 3; i += 1) {
+    let next: string;
+    try {
+      next = decodeURIComponent(out);
+    } catch {
+      return out;
+    }
+    if (next === out) {
+      return out;
+    }
+    out = next;
+  }
+  return out;
+}
+
+/**
+ * The exact tree URI a route parameter stands for. The router may hand `tree` back decoded ("%2F" as "/"), which turns
+ * ".../tree/primary%3ADocuments%2FMyDocuments" into a URI for the parent folder ("primary:Documents") that VidoraX holds
+ * no grant for. The parameter is matched against the URIs VidoraX knows (added folders, granted trees); unknown ones
+ * come back as given.
+ */
+export function matchTreeUri(param: string, known: readonly string[]): string {
+  if (known.includes(param)) {
+    return param;
+  }
+  const key = fullyDecoded(param);
+  return known.find((uri) => fullyDecoded(uri) === key) ?? param;
+}
+
 /** "primary" for the phone's own storage, the card's id ("1A2B-3C4D") for an SD card or USB drive, else null. */
 export function volumeIdOf(treeUri: string): string | null {
   if (!treeUri.startsWith(`content://${EXTERNAL_STORAGE}/`)) {

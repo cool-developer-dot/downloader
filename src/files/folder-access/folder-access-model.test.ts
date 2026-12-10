@@ -4,6 +4,7 @@ import { describe, test } from 'node:test';
 import {
   isRemovableTree,
   labelOfTree,
+  matchTreeUri,
   normalizeAddedFolders,
   pickedFileId,
   treeDocumentIdOf,
@@ -75,5 +76,26 @@ describe('pickedFileId', () => {
     assert.equal(a, pickedFileId(`${PHONE}/document/primary%3AMovies%2Fa.mp4`));
     assert.notEqual(a, pickedFileId(`${PHONE}/document/primary%3AMovies%2Fb.mp4`));
     assert.match(a, /^saf-[0-9a-f]+$/);
+  });
+});
+
+describe('matchTreeUri', () => {
+  const nested = 'content://com.android.externalstorage.documents/tree/primary%3ADocuments%2FMyDocuments';
+  const top = 'content://com.android.externalstorage.documents/tree/primary%3AMyDocuments';
+  const known = [top, nested];
+
+  test('a nested folder decoded by the router maps back to its exact URI', () => {
+    assert.equal(matchTreeUri('content://com.android.externalstorage.documents/tree/primary:Documents/MyDocuments', known), nested);
+    assert.equal(matchTreeUri('content://com.android.externalstorage.documents/tree/primary%3ADocuments/MyDocuments', known), nested);
+  });
+
+  test('an exact or top-level URI is kept', () => {
+    assert.equal(matchTreeUri(nested, known), nested);
+    assert.equal(matchTreeUri('content://com.android.externalstorage.documents/tree/primary:MyDocuments', known), top);
+  });
+
+  test('an unknown URI comes back as given', () => {
+    assert.equal(matchTreeUri('content://other/tree/x', known), 'content://other/tree/x');
+    assert.equal(matchTreeUri('content://bad/%E0%A4%A', known), 'content://bad/%E0%A4%A');
   });
 });
