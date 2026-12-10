@@ -5,11 +5,13 @@ import { ActivityIndicator, Alert, FlatList, View } from 'react-native';
 import { ds, DsHeader, DsRow, DsScreen, DsText } from '@/design';
 import type { DsIconName } from '@/design/DsIcon';
 import type { FileType } from '@/files/engine/file-types';
-import { importFolder, listPicked, playableIdOf, type PickedDocument } from '@/files/folder-access/folder-access-api';
+import { importFolder, listPicked, openPickedWith, playableIdOf, type PickedDocument } from '@/files/folder-access/folder-access-api';
 import { translatePlural, useTranslation } from '@/localization';
 import { navigation, openPlayer } from '@/navigation';
 import { routePaths } from '@/navigation/constants/route-paths';
 import { formatBytesLabel } from '@/storage-manager';
+
+import { announce } from '../announce';
 
 const ICON: Record<FileType, DsIconName> = {
   video: 'film',
@@ -22,8 +24,9 @@ const ICON: Record<FileType, DsIconName> = {
 };
 
 /**
- * F15: inside a folder the user picked (and its subfolders). Read-only: videos and audio play in place, subfolders
- * open, and the header's button copies the folder's videos into VidoraX. Nothing here is renamed or deleted.
+ * F15: inside a folder the user picked (and its subfolders). Read-only: videos and audio play in place, other files
+ * (PDF, Word, Excel…) open in another app, subfolders open, and the header's button copies the folder's videos into
+ * VidoraX. Nothing here is renamed or deleted.
  */
 export const AddedFolderScreen = memo(function AddedFolderScreen() {
   const { t } = useTranslation();
@@ -53,9 +56,18 @@ export const AddedFolderScreen = memo(function AddedFolderScreen() {
       if (mediaId) {
         const queue = (items ?? []).map(playableIdOf).filter((id): id is string => Boolean(id));
         openPlayer(mediaId, queue);
+        return;
       }
+      if (item.fileType === 'apk') {
+        // VidoraX never installs apps (that needs REQUEST_INSTALL_PACKAGES), so an APK is not handed to the installer.
+        announce(t('fileManager.apkNotOpened'));
+        return;
+      }
+      void openPickedWith(item).then((result) => {
+        if (result !== 'ok') announce(t(result === 'no-app' ? 'fileManager.noApp' : 'files.openFailed'));
+      });
     },
-    [items, tree],
+    [items, t, tree],
   );
 
   const runImport = useCallback(async () => {
@@ -88,15 +100,13 @@ export const AddedFolderScreen = memo(function AddedFolderScreen() {
           data={items}
           keyExtractor={(item) => item.documentId}
           renderItem={({ item }) => {
-            const playable = !item.isDirectory && (item.fileType === 'video' || item.fileType === 'audio');
             const size = item.sizeBytes != null ? formatBytesLabel(item.sizeBytes) : null;
             return (
               <DsRow
                 icon={item.isDirectory ? 'folder' : ICON[item.fileType ?? 'other']}
                 title={item.name}
                 subtitle={item.isDirectory ? t('filesCore.folder') : (size ?? undefined)}
-                onPress={item.isDirectory || playable ? () => openItem(item) : undefined}
-                disabled={!item.isDirectory && !playable}
+                onPress={() => openItem(item)}
                 testID={`added-folder-item-${item.name}`}
               />
             );

@@ -42,6 +42,14 @@ class FolderAccess(private val resolver: ContentResolver) {
   companion object {
     const val MAX_CHILDREN = 5000
 
+    /**
+     * Whether [documentUri] is a file inside one of [grantedTrees] (a document URI built from that tree), so "Open
+     * with" only ever hands out files from folders the user picked.
+     */
+    fun coversDocument(documentUri: String, grantedTrees: List<String>): Boolean =
+      documentUri.startsWith("${ContentResolver.SCHEME_CONTENT}://") &&
+        grantedTrees.any { tree -> documentUri.startsWith(tree.trimEnd('/') + "/document/") }
+
     val PROJECTION = arrayOf(
       DocumentsContract.Document.COLUMN_DOCUMENT_ID,
       DocumentsContract.Document.COLUMN_DISPLAY_NAME,

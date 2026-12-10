@@ -62,4 +62,16 @@ class FolderAccessTest {
     assertEquals(6.0, map["modifiedAt"])
     assertEquals(false, map["isDirectory"])
   }
+
+  @Test
+  fun `open with covers only files inside a picked folder`() {
+    val tree = "content://com.android.externalstorage.documents/tree/primary%3AMyDocuments"
+    val granted = listOf(tree)
+    assertTrue(FolderAccess.coversDocument("$tree/document/primary%3AMyDocuments%2FVISA.pdf", granted))
+    assertTrue(FolderAccess.coversDocument("$tree/document/primary%3AMyDocuments%2Fsub%2Fa.docx", listOf("$tree/")))
+    assertFalse(FolderAccess.coversDocument("$tree/document/x.pdf", emptyList()))
+    assertFalse(FolderAccess.coversDocument("content://com.android.externalstorage.documents/tree/primary%3AOther/document/x.pdf", granted))
+    assertFalse(FolderAccess.coversDocument("${tree}Extra/document/x.pdf", granted))
+    assertFalse(FolderAccess.coversDocument("file:///sdcard/x.pdf", granted))
+  }
 }

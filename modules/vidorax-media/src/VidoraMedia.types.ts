@@ -1220,6 +1220,12 @@ export interface VidoraMediaModuleApi {
    */
   listFolderDocuments?(treeUri: string, parentDocumentId: string | null): Promise<FolderDocument[]>;
   /**
+   * Files: opens a file from a picked folder (its `FolderDocument.uri`) in another app through Android's chooser.
+   * ERR_INVALID_REQUEST when the URI is not inside a picked folder, ERR_NO_APP when no installed app opens it. Missing
+   * on older builds.
+   */
+  openFolderDocumentWith?(documentUri: string, mimeType: string | null, title: string | null): Promise<void>;
+  /**
    * Files: the finished downloads VidoraX's browser handed to Android's DownloadManager (pictures, documents, archives,
    * apps, audio the engine does not keep) whose file is still there, newest first. Missing on older builds.
    */

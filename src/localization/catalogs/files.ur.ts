@@ -30,6 +30,7 @@ export const filesUr: CatalogStrings<typeof filesEn> = {
   details: 'تفصیلات',
   loadFailed: 'آپ کی فائلیں لوڈ نہیں ہو سکیں۔',
   noApp: 'اس فون پر کوئی ایپ یہ فائل نہیں کھول سکتی۔',
+  apkNotOpened: 'VidoraX ایپس انسٹال نہیں کرتی۔ فائل کو دبا کر رکھیں اور شیئر چن کر اسے کسی دوسری ایپ کو بھیجیں۔',
   deleted: 'حذف ہو گیا',
   deleteFailed: 'یہ حذف نہیں ہو سکا۔',
   // ── F2 · File manager settings (design 27) ──

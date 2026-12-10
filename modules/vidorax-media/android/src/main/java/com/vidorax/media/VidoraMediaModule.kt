@@ -769,6 +769,18 @@ class VidoraMediaModule : Module() {
       com.vidorax.media.files.FolderAccess(context.contentResolver).listDocuments(treeUri, parentDocumentId).map { it.toMap() }
     }
 
+    // Files: a non-video file in a picked folder (PDF, Word, Excel…) opens in another app; read access travels with
+    // the intent. ERR_INVALID_REQUEST outside the picked folders, ERR_NO_APP when no installed app opens it.
+    AsyncFunction("openFolderDocumentWith") Coroutine { documentUri: String, mimeType: String?, title: String? ->
+      val granted = com.vidorax.media.files.FolderAccess(context.contentResolver).grantedTrees()
+      if (!com.vidorax.media.files.FolderAccess.coversDocument(documentUri, granted)) {
+        throw InvalidRequestException("Not in a picked folder")
+      }
+      withContext(Dispatchers.Main) {
+        services.fileActions.openIncomingWith(appContext.currentActivity, android.net.Uri.parse(documentUri), mimeType ?: "*/*", title)
+      }
+    }
+
     AsyncFunction("getFolderName") Coroutine { treeUri: String ->
       TreeExport(context, services.library).folderName(treeUri)
     }

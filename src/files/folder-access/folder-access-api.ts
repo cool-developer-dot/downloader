@@ -1,6 +1,6 @@
 /**
  * F15: "SD card" and "Folders I added" (designs 26 and 27). Folders come only from Android's folder picker (no
- * permission; Play allows it). Read-only: browse, play, share, import into VidoraX. Nothing is renamed or deleted in
+ * permission; Play allows it). Read-only: browse, play, open other files in another app, import into VidoraX. Nothing is renamed or deleted in
  * them — changing other apps' files is the device-wide file manager VidoraX does not build.
  */
 import { persist } from 'zustand/middleware';
@@ -32,6 +32,7 @@ type FolderAccessPort = {
   listGrantedFolders(): string[];
   listFolderDocuments(treeUri: string, parentDocumentId: string | null): Promise<FolderDocument[]>;
   importFromFolder(treeUri: string): Promise<{ found: number; imported: number; duplicates: number; failed: number }>;
+  openFolderDocumentWith?(documentUri: string, mimeType: string | null, title: string | null): Promise<void>;
 };
 
 function port(): FolderAccessPort | null {
@@ -131,6 +132,23 @@ export function playableIdOf(doc: PickedDocument): string | null {
   };
   rememberDeviceVideos([video]);
   return deviceMediaId(video);
+}
+
+/**
+ * Opens a picked file that is not a video or audio (PDF, Word, Excel, pictures…) in another app through Android's
+ * chooser. Resolves 'ok', 'no-app' (nothing installed opens this type) or 'failed'.
+ */
+export async function openPickedWith(doc: PickedDocument): Promise<'ok' | 'no-app' | 'failed'> {
+  const open = port()?.openFolderDocumentWith;
+  if (doc.isDirectory || typeof open !== 'function') {
+    return 'failed';
+  }
+  try {
+    await open(doc.uri, doc.mimeType ?? null, doc.name);
+    return 'ok';
+  } catch (error) {
+    return (error as { code?: unknown } | null)?.code === 'ERR_NO_APP' ? 'no-app' : 'failed';
+  }
 }
 
 /** Copies the folder's videos into VidoraX (the existing folder import; already saved ones are skipped). */

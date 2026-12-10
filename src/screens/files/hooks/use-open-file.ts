@@ -15,6 +15,8 @@ export function useOpenFile(shownFiles: readonly FileEntry[]) {
       void openFileEntry(file, playableQueue(shownFiles)).then((result) => {
         if (result === 'no-app') {
           announce(t('fileManager.noApp'));
+        } else if (result === 'apk') {
+          announce(t('fileManager.apkNotOpened'));
         } else if (result === 'failed') {
           announce(t('files.openFailed'));
         }

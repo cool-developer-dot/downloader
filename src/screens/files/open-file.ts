@@ -22,7 +22,7 @@ import { archiveImportPath } from '@/screens/archive-import/archive-import';
 
 import { openTargetOf } from './utils/open-target';
 
-export type OpenFileResult = 'opened' | 'cancelled' | 'no-app' | 'failed';
+export type OpenFileResult = 'opened' | 'cancelled' | 'no-app' | 'apk' | 'failed';
 
 /** The B17 viewer reads PDFs only from this cache folder (`PdfFiles.DIR`), and deletes them when it closes. */
 const PDF_CACHE_DIR = 'pdf';
@@ -60,8 +60,9 @@ async function openWithAndroid(file: FileEntry): Promise<OpenFileResult> {
 async function openSystemDownload(file: FileEntry): Promise<OpenFileResult> {
   const target = openTargetOf(file);
   // VidoraX never installs apps (that needs REQUEST_INSTALL_PACKAGES): an APK is kept, shared or deleted, not opened.
+  // The tap says so ('apk') instead of doing nothing.
   if (target === 'apk-details') {
-    return 'cancelled';
+    return 'apk';
   }
   if (target === 'player') {
     const mediaId = systemDownloadMediaId(file);
