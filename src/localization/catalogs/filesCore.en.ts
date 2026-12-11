@@ -39,7 +39,6 @@ export const filesCoreEn = {
   itemCount: '{count} items',
   itemCountOne: '1 item',
   emptyFolder: 'This folder is empty.',
-  cantRead: 'VidoraX can’t read this folder any more. Pick it again from Folders VidoraX can open.',
   importA11y: 'Copy this folder’s videos into VidoraX',
   importTitle: 'Import to VidoraX',
   importDone: '{imported} copied. {duplicates} were already saved.',
@@ -53,4 +52,16 @@ export const filesCoreEn = {
   countFolders: '{count} folders',
   countFilesOne: '1 file',
   countFiles: '{count} files',
+  // Big folders (a phone's DCIM/Camera): the first read of thousands of files takes a few seconds.
+  readingFolder: 'Reading this folder…',
+  readingFolderSlow: 'Folders with thousands of files take a few seconds the first time. Opening it again is instant.',
+  readFailed: 'VidoraX couldn’t read this folder. Try again, or pick it again from Folders VidoraX can open.',
+  // What a file is, shown under its name until its size is read.
+  kindVideo: 'Video',
+  kindAudio: 'Audio',
+  kindImage: 'Picture',
+  kindDoc: 'Document',
+  kindArchive: 'Archive',
+  kindApk: 'App (APK)',
+  kindOther: 'File',
 } as const;

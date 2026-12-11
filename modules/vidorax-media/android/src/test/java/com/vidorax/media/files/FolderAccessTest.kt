@@ -56,6 +56,53 @@ class FolderAccessTest {
   }
 
   @Test
+  fun `a names-only read (big folders) has the types but no sizes or dates`() {
+    val names = MatrixCursor(FolderAccess.NAMES_PROJECTION).apply {
+      addRow(arrayOf("primary:DCIM/Camera/IMG_2.jpg", "IMG_2.jpg", "image/jpeg"))
+      addRow(arrayOf("primary:DCIM/Camera/Sub", "Sub", DocumentsContract.Document.MIME_TYPE_DIR))
+      addRow(arrayOf("primary:DCIM/Camera/IMG_1.jpg", "IMG_1.jpg", "image/jpeg"))
+    }
+    val docs = FolderAccess.readDocuments(names, limit = 100) { it }
+    assertEquals(listOf("Sub", "IMG_1.jpg", "IMG_2.jpg"), docs.map { it.name })
+    assertEquals("image/jpeg", docs[1].mimeType)
+    assertNull(docs[1].sizeBytes)
+    assertNull(docs[1].modifiedAt)
+    assertTrue(docs[0].isDirectory)
+  }
+
+  @Test
+  fun `the names-only projection asks for no size or date`() {
+    assertFalse(FolderAccess.NAMES_PROJECTION.contains(DocumentsContract.Document.COLUMN_SIZE))
+    assertFalse(FolderAccess.NAMES_PROJECTION.contains(DocumentsContract.Document.COLUMN_LAST_MODIFIED))
+    assertTrue(FolderAccess.PROJECTION.contains(DocumentsContract.Document.COLUMN_SIZE))
+  }
+
+  @Test
+  fun `the bound never cuts a phone's camera folder`() {
+    assertTrue(FolderAccess.MAX_CHILDREN >= 50_000)
+  }
+
+  @Test
+  fun `a listing goes to JavaScript as one array per column`() {
+    val listing = FolderListing(
+      listOf(
+        FolderDocument("d", "u1", "Camera", null, null, 5L, true),
+        FolderDocument("f", "u2", "a.jpg", "image/jpeg", 7L, null, false),
+      ),
+      total = 3,
+    )
+    val columns = listing.toColumns()
+    assertEquals(listOf("d", "f"), columns["ids"])
+    assertEquals(listOf("u1", "u2"), columns["uris"])
+    assertEquals(listOf("Camera", "a.jpg"), columns["names"])
+    assertEquals(listOf(null, "image/jpeg"), columns["mimeTypes"])
+    assertEquals(listOf(null, 7.0), columns["sizes"])
+    assertEquals(listOf(5.0, null), columns["modified"])
+    assertEquals(listOf(true, false), columns["directories"])
+    assertEquals(3, columns["total"])
+  }
+
+  @Test
   fun `toMap sends numbers as doubles for JavaScript`() {
     val map = FolderDocument("id", "uri", "n.mp4", "video/mp4", 5L, 6L, false).toMap()
     assertEquals(5.0, map["sizeBytes"])

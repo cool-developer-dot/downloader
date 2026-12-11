@@ -2866,6 +2866,36 @@ video still plays in VidoraX's player; no crash. Package `~/Downloads/VidoraX-1.
 Build note: `packageReleaseBundle` can run out of heap with the default 2 GB; pass
 `-Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=768m"`.
 
+### 4.52 Big folders in "Folders I added" open (DCIM/Camera spun forever) (branch `claude/files-folder-loading`, 2026-12-11)
+
+Tester's video (1.3.1): Files → Folders I added → DCIM → **Camera** showed a spinner for good (CamScanner, 75 items,
+opened). Measured on the emulator with a 6,000-photo Camera: the old screen took **7.9 s** before anything showed
+(13 s cold) and then listed only **5,000** (`MAX_CHILDREN` cut the rest silently). 7.4 s of it was Android's
+ExternalStorageProvider building the cursor — it checks every child (exists, is-folder, and for the size and date
+columns two more stats); our read was 0.19 s and the hand-off to JS ~0.25 s. A phone's Camera with more files and
+slower storage takes longer, so the tester gave up. Nothing can page the provider (it returns only when every row is
+built) and VidoraX has no media permission (SAF only), so the fix makes the provider do less, earlier, once:
+
+- **Names first:** native `listFolderChildren(tree, parent, details)` — `details` false queries id/name/MIME only, so
+  the provider skips the size and date stats (6,000 files: 3.3 s instead of 7.4 s); the list draws, then a detailed read
+  fills sizes. Rows show the file kind ("Picture", "Video"…) until the size arrives, so they do not jump.
+- **Column arrays** to JS (`FolderListing.toColumns`, `documentsFromColumns`) instead of a map per child.
+- **No silent cap:** `MAX_CHILDREN` 5,000 → 100,000 (a bound, never a page).
+- **Read ahead:** when a folder shows, the names of its first 8 subfolders are read one at a time (DCIM → Camera is
+  usually ready on tap); a tap joins a read already running (`shareRequest`, never two heavy reads of one folder).
+- **Kept for the app run:** the last 12 listings (`folder-listing.ts`); going back into a folder is instant, a
+  detailed listing older than 30 s is read again behind it; removing an added folder clears them.
+- **Never an endless spinner:** "Reading this folder…", after 2 s "Folders with thousands of files take a few seconds the
+  first time…", and a failed read says so with **Try again** (a failed detailed read keeps the names).
+
+Emulator (`VidoraX_Upgrade`, API 35, 1.3.1 data, DCIM added through the picker, Camera = 6,000 photos + 2 videos):
+names shown **2.6 s** after tapping Camera (read ahead from DCIM) vs 7.9 s, sizes at 6.5 s, **all 6,000** listed; reopen
+instant; CamScanner 75; a folder deleted after DCIM opened → message + Try again → lists once it is back; a video in
+Camera plays from the folder. Gates: tsc 0, eslint 0, JS 2,995/2,995, native files tests 35/35 (FolderAccessTest 8, 4
+new). APK `~/Downloads/VidoraX-saved-builds/files-big-folders-8f530f3e-fix-20261211-arm64-app-release.apk` (arm64 only).
+Not changed (by design, F12): the Files tab's type tiles count VidoraX's own files, not the added folders' — the
+tester's phone had no downloads, so all six showed "Nothing here yet". Real-phone check of a 10,000+ photo Camera open.
+
 ## 5. How to resume
 
 1. **Read `docs/ARCHITECTURE.md` in full** if you haven't. It is the spec. Then `docs/ROADMAP.md` for what comes next.

@@ -6,7 +6,7 @@
 import { persist } from 'zustand/middleware';
 
 import { getVidoraMedia, isVidoraMediaAvailable } from '@modules/vidorax-media';
-import type { DeviceVideo, FolderDocument } from '@modules/vidorax-media/src/VidoraMedia.types';
+import type { DeviceVideo, FolderColumns, FolderDocument } from '@modules/vidorax-media/src/VidoraMedia.types';
 
 import { getSaveLocationSettings } from '@/downloads/v2/save-location-store';
 import { getTreeExportPort, pickTreeFolder } from '@/downloads/v2/tree-export-port';
@@ -25,13 +25,24 @@ import {
   type AddedFolder,
   type AddedFolderView,
 } from './folder-access-model';
+import {
+  cachedListing,
+  clearListings,
+  documentsFromColumns,
+  listingKey,
+  rememberListing,
+  shareRequest,
+  type FolderListing,
+} from './folder-listing';
 
 export type { AddedFolderView } from './folder-access-model';
+export type { FolderListing } from './folder-listing';
 export type PickedDocument = FolderDocument & { fileType: FileType | null };
 
 type FolderAccessPort = {
   listGrantedFolders(): string[];
   listFolderDocuments(treeUri: string, parentDocumentId: string | null): Promise<FolderDocument[]>;
+  listFolderChildren?(treeUri: string, parentDocumentId: string | null, details: boolean): Promise<FolderColumns>;
   importFromFolder(treeUri: string): Promise<{ found: number; imported: number; duplicates: number; failed: number }>;
   openFolderDocumentWith?(documentUri: string, mimeType: string | null, title: string | null): Promise<void>;
 };
@@ -96,6 +107,7 @@ export async function addFolder(): Promise<AddedFolder | null> {
  */
 export async function removeFolder(treeUri: string): Promise<void> {
   useAddedFoldersStore.setState((state) => ({ folders: state.folders.filter((f) => f.treeUri !== treeUri) }));
+  clearListings();
   const saveTree = getSaveLocationSettings().treeUri?.replace(/\/+$/, '') ?? null;
   if (saveTree !== treeUri.replace(/\/+$/, '')) {
     await getTreeExportPort()?.releaseFolderAccess(treeUri).catch(() => undefined);
@@ -113,14 +125,64 @@ export function resolveTreeParam(param: string): string {
   return matchTreeUri(param, [...useAddedFoldersStore.getState().folders.map((folder) => folder.treeUri), ...granted]);
 }
 
-/** One folder's children (`parentDocumentId` null = the added folder itself): folders first, then files by name. */
-export async function listPicked(treeUri: string, parentDocumentId: string | null): Promise<PickedDocument[]> {
+/**
+ * One folder's children (`parentDocumentId` null = the added folder itself): folders first, then files by name.
+ * `details` false reads names and types only — about twice as fast in a folder of thousands (a phone's DCIM/Camera);
+ * sizes and dates come with a second, detailed read. The same read already running is shared, and the result is kept
+ * for this app run (`cachedPicked`).
+ */
+export async function listPicked(
+  treeUri: string,
+  parentDocumentId: string | null,
+  options: { details?: boolean } = {},
+): Promise<FolderListing> {
   const access = port();
   if (!access) {
-    return [];
+    return { documents: [], details: true, at: Date.now() };
   }
-  const docs = await access.listFolderDocuments(treeUri, parentDocumentId);
-  return docs.map((doc) => ({ ...doc, fileType: doc.isDirectory ? null : fileTypeOf(doc.mimeType, doc.name) }));
+  const listChildren = access.listFolderChildren;
+  // An older build without the column call reads everything at once (always detailed).
+  const details = options.details !== false || typeof listChildren !== 'function';
+  return shareRequest(listingKey(treeUri, parentDocumentId, details), async () => {
+    const documents =
+      typeof listChildren === 'function'
+        ? documentsFromColumns(await listChildren.call(access, treeUri, parentDocumentId, details))
+        : (await access.listFolderDocuments(treeUri, parentDocumentId)).map((doc) => ({
+            ...doc,
+            fileType: doc.isDirectory ? null : fileTypeOf(doc.mimeType, doc.name),
+          }));
+    const listing: FolderListing = { documents, details, at: Date.now() };
+    rememberListing(treeUri, parentDocumentId, listing);
+    return listing;
+  });
+}
+
+/** The folder's last listing in this app run (drawn at once when going back into it), or null. */
+export function cachedPicked(treeUri: string, parentDocumentId: string | null): FolderListing | null {
+  return cachedListing(treeUri, parentDocumentId);
+}
+
+/** How many subfolders are read ahead. */
+const PREFETCH_MAX = 8;
+
+/**
+ * Reads the names in a folder's subfolders ahead, one at a time, while the user looks at the folder: tapping one
+ * (DCIM → Camera) then shows at once, or joins the read already running. Stops when [isActive] turns false.
+ */
+export async function prefetchSubfolders(
+  treeUri: string,
+  subfolders: readonly { documentId: string }[],
+  isActive: () => boolean,
+): Promise<void> {
+  for (const folder of subfolders.slice(0, PREFETCH_MAX)) {
+    if (!isActive()) {
+      return;
+    }
+    if (cachedListing(treeUri, folder.documentId)) {
+      continue;
+    }
+    await listPicked(treeUri, folder.documentId, { details: false }).catch(() => undefined);
+  }
 }
 
 /**

@@ -12,6 +12,10 @@ import kotlinx.coroutines.withContext
  * F15 (Files: "SD card" and "Folders I added"): folders the user picked in Android's folder picker. Read-only: list
  * the folders VidoraX holds a lasting grant for, and list one folder's children with a single DocumentsContract query
  * (DocumentFile would query once per child). No permission is involved and nothing outside the picked folders is seen.
+ *
+ * Big folders (a phone's DCIM/Camera holds thousands of photos): the storage provider stats every child for each
+ * column asked for, so the cost grows with the columns. [listChildren] can ask for names only (one check per child)
+ * and the sizes and dates in a second, slower pass; the result goes to JavaScript as one array per column.
  */
 class FolderAccess(private val resolver: ContentResolver) {
 
@@ -27,6 +31,14 @@ class FolderAccess(private val resolver: ContentResolver) {
    * at most [limit]. ERR_INVALID_REQUEST for a URI that is not a folder tree.
    */
   suspend fun listDocuments(treeUri: String, parentDocumentId: String?, limit: Int = MAX_CHILDREN): List<FolderDocument> =
+    listChildren(treeUri, parentDocumentId, details = true, limit = limit).documents
+
+  /**
+   * Like [listDocuments], with [details] false asking only for names and types (no size or date: the provider skips
+   * those checks, so a folder of thousands lists several times faster). [FolderListing.total] counts every child the
+   * provider returned, so a capped listing says how many it left out.
+   */
+  suspend fun listChildren(treeUri: String, parentDocumentId: String?, details: Boolean, limit: Int = MAX_CHILDREN): FolderListing =
     withContext(Dispatchers.IO) {
       val tree = Uri.parse(treeUri)
       if (tree.scheme != ContentResolver.SCHEME_CONTENT || !DocumentsContract.isTreeUri(tree)) {
@@ -34,13 +46,15 @@ class FolderAccess(private val resolver: ContentResolver) {
       }
       val parentId = parentDocumentId ?: DocumentsContract.getTreeDocumentId(tree)
       val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentId)
-      resolver.query(children, PROJECTION, null, null, null)?.use { cursor ->
-        readDocuments(cursor, limit) { id -> DocumentsContract.buildDocumentUriUsingTree(tree, id).toString() }
-      } ?: emptyList()
+      resolver.query(children, if (details) PROJECTION else NAMES_PROJECTION, null, null, null)?.use { cursor ->
+        val documents = readDocuments(cursor, limit) { id -> DocumentsContract.buildDocumentUriUsingTree(tree, id).toString() }
+        FolderListing(documents, total = cursor.count)
+      } ?: FolderListing(emptyList(), total = 0)
     }
 
   companion object {
-    const val MAX_CHILDREN = 5000
+    /** A bound, not a page size: far above any real folder, so nothing is silently left out. */
+    const val MAX_CHILDREN = 100_000
 
     /**
      * Whether [documentUri] is a file inside one of [grantedTrees] (a document URI built from that tree), so "Open
@@ -56,6 +70,13 @@ class FolderAccess(private val resolver: ContentResolver) {
       DocumentsContract.Document.COLUMN_MIME_TYPE,
       DocumentsContract.Document.COLUMN_SIZE,
       DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+    )
+
+    /** Names and types only: what the list needs to draw its rows. */
+    val NAMES_PROJECTION = arrayOf(
+      DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+      DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+      DocumentsContract.Document.COLUMN_MIME_TYPE,
     )
 
     /** Reads the query's rows; [uriOf] builds each child's document URI. Hidden ("." names) are skipped. */
@@ -85,6 +106,24 @@ class FolderAccess(private val resolver: ContentResolver) {
       return out.sortedWith(compareBy<FolderDocument>({ !it.isDirectory }, { it.name.lowercase() }, { it.documentId }))
     }
   }
+}
+
+/** One folder's children, plus how many the provider had ([total] > documents when hidden names or the cap left some out). */
+data class FolderListing(val documents: List<FolderDocument>, val total: Int) {
+  /**
+   * One array per column (JavaScript builds its rows from them): far cheaper to hand over than a map per child when a
+   * folder holds thousands.
+   */
+  fun toColumns(): Map<String, Any?> = mapOf(
+    "ids" to documents.map { it.documentId },
+    "uris" to documents.map { it.uri },
+    "names" to documents.map { it.name },
+    "mimeTypes" to documents.map { it.mimeType },
+    "sizes" to documents.map { it.sizeBytes?.toDouble() },
+    "modified" to documents.map { it.modifiedAt?.toDouble() },
+    "directories" to documents.map { it.isDirectory },
+    "total" to total,
+  )
 }
 
 data class FolderDocument(

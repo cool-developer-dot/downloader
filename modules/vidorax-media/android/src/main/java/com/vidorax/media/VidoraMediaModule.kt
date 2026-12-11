@@ -769,6 +769,12 @@ class VidoraMediaModule : Module() {
       com.vidorax.media.files.FolderAccess(context.contentResolver).listDocuments(treeUri, parentDocumentId).map { it.toMap() }
     }
 
+    // Big folders (a phone's DCIM/Camera): `details` false lists names and types only, several times faster; one
+    // array per column instead of a map per child.
+    AsyncFunction("listFolderChildren") Coroutine { treeUri: String, parentDocumentId: String?, details: Boolean ->
+      com.vidorax.media.files.FolderAccess(context.contentResolver).listChildren(treeUri, parentDocumentId, details).toColumns()
+    }
+
     // Files: a non-video file in a picked folder (PDF, Word, Excel…) opens in another app; read access travels with
     // the intent. ERR_INVALID_REQUEST outside the picked folders, ERR_NO_APP when no installed app opens it.
     AsyncFunction("openFolderDocumentWith") Coroutine { documentUri: String, mimeType: String?, title: String? ->

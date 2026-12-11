@@ -918,6 +918,22 @@ export interface FolderDocument {
   isDirectory: boolean;
 }
 
+/**
+ * Big folders: one picked folder's children as one array per column (see `listFolderChildren`), in list order —
+ * folders first, then by name. With `details` false, `sizes` and `modified` are all null.
+ */
+export interface FolderColumns {
+  ids: string[];
+  uris: string[];
+  names: string[];
+  mimeTypes: (string | null)[];
+  sizes: (number | null)[];
+  modified: (number | null)[];
+  directories: boolean[];
+  /** Every child the provider returned, hidden ones included. */
+  total: number;
+}
+
 /** One copy `copyToFolder` wrote: the new document, the folder it is in (for Show in Folder), its final name. */
 export interface FolderCopy {
   documentUri: string;
@@ -1219,6 +1235,11 @@ export interface VidoraMediaModuleApi {
    * folder tree. Missing on older builds.
    */
   listFolderDocuments?(treeUri: string, parentDocumentId: string | null): Promise<FolderDocument[]>;
+  /**
+   * F15 big folders: like `listFolderDocuments`, as column arrays; `details` false asks for names and types only (the
+   * storage provider skips the size and date checks, so a folder of thousands lists about twice as fast).
+   */
+  listFolderChildren?(treeUri: string, parentDocumentId: string | null, details: boolean): Promise<FolderColumns>;
   /**
    * Files: opens a file from a picked folder (its `FolderDocument.uri`) in another app through Android's chooser.
    * ERR_INVALID_REQUEST when the URI is not inside a picked folder, ERR_NO_APP when no installed app opens it. Missing
