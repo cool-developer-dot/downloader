@@ -35,7 +35,7 @@ export const BrowserIncognitoScreen = memo(function BrowserIncognitoScreen() {
 
   const newTab = useCallback(async () => {
     const outcome = await openIncognitoTab();
-    if (outcome === 'opened') navigation.navigate(routePaths.browser);
+    if (outcome === 'opened') navigation.returnToBrowser();
   }, []);
 
   const engineName = SEARCH_ENGINES[searchEngineFor(normalEngine, incognitoEngine, true)].name;

@@ -8,7 +8,12 @@ export type TabWebViewController = BrowserEngineContextValue & {
 };
 
 type RegistryState = {
-  controllers: Map<string, TabWebViewController>;
+  /**
+   * Every mounted controller of a tab, newest last. Usually one; two while a second Browser screen sits over the
+   * first (both mount the tab's WebView). Keyed by tab only, an unmount deleted the entry the other mount still
+   * owned, and every tile, suggestion and typed address then did nothing until the app restarted.
+   */
+  controllers: Map<string, TabWebViewController[]>;
   version: number;
 };
 
@@ -30,6 +35,15 @@ function emit(): void {
   });
 }
 
+/** One mount's values share its refs (useRef lives as long as the mount), whatever its value's identity. */
+function sameMount(a: TabWebViewController, b: TabWebViewController): boolean {
+  return a === b || a.webViewInstanceGenerationRef === b.webViewInstanceGenerationRef;
+}
+
+function newest(list: TabWebViewController[] | undefined): TabWebViewController | undefined {
+  return list && list.length > 0 ? list[list.length - 1] : undefined;
+}
+
 export const tabControllerRegistry = {
   subscribe(listener: () => void): () => void {
     listeners.add(listener);
@@ -42,22 +56,43 @@ export const tabControllerRegistry = {
     return state.version;
   },
 
+  /**
+   * A new mount becomes the tab's newest; a mount that registers again (its value changed after a load) keeps its
+   * place, so a Browser screen underneath never takes over from the one on top.
+   */
   register(tabId: string, controller: TabWebViewController): void {
-    state.controllers.set(tabId, controller);
+    const list = [...(state.controllers.get(tabId) ?? [])];
+    const index = list.findIndex((entry) => sameMount(entry, controller));
+    if (index >= 0) {
+      list[index] = controller;
+    } else {
+      list.push(controller);
+    }
+    state.controllers.set(tabId, list);
     emit();
   },
 
-  unregister(tabId: string): void {
-    state.controllers.delete(tabId);
+  /** Removes only this mount's controller; another mount of the same tab keeps serving it. */
+  unregister(tabId: string, controller: TabWebViewController): void {
+    const list = state.controllers.get(tabId);
+    if (!list) {
+      return;
+    }
+    const rest = list.filter((entry) => !sameMount(entry, controller));
+    if (rest.length > 0) {
+      state.controllers.set(tabId, rest);
+    } else {
+      state.controllers.delete(tabId);
+    }
     emit();
   },
 
   get(tabId: string): TabWebViewController | undefined {
-    return state.controllers.get(tabId);
+    return newest(state.controllers.get(tabId));
   },
 
   getActive(activeTabId: string): TabWebViewController | undefined {
-    return state.controllers.get(activeTabId);
+    return newest(state.controllers.get(activeTabId));
   },
 };
 

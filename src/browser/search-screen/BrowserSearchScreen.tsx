@@ -38,6 +38,8 @@ import { isVoiceSearchAvailable, listenForWords } from '@/browser/voice/voice-se
 import { useRecentSearchesStore } from '@/store/recent-searches';
 import { useSettingsStore } from '@/store/settings';
 
+import { addressForRow, hasSharedTitle, sharedTitles } from './suggestion-rows';
+
 type Picker = 'language' | 'region' | null;
 
 function notify(message: string): void {
@@ -45,8 +47,16 @@ function notify(message: string): void {
   AccessibilityInfo.announceForAccessibility(message);
 }
 
+function isAddressRow(item: OmniboxSuggestion): boolean {
+  return item.kind !== 'search' && item.kind !== 'recent_search' && item.kind !== 'calculator';
+}
+
 /** The design's two row looks: a search glass for searches, a globe + "URL autocomplete" for addresses. */
-function rowLook(item: OmniboxSuggestion, t: (key: TranslationKey) => string): { icon: DsIconName; subtitle?: string } {
+function rowLook(
+  item: OmniboxSuggestion,
+  t: (key: TranslationKey) => string,
+  titleShared: boolean,
+): { icon: DsIconName; subtitle?: string } {
   switch (item.kind) {
     case 'search':
     case 'recent_search':
@@ -54,7 +64,8 @@ function rowLook(item: OmniboxSuggestion, t: (key: TranslationKey) => string): {
     case 'calculator':
       return { icon: 'cpu', subtitle: item.subtitle };
     default:
-      return { icon: 'globe', subtitle: t('lightSearch.urlAutocomplete') };
+      // Two pages with one title ("Test HLS Streams" twice): each shows its address so they can be told apart.
+      return { icon: 'globe', subtitle: titleShared && item.url ? addressForRow(item.url) : t('lightSearch.urlAutocomplete') };
   }
 }
 
@@ -81,6 +92,10 @@ export const BrowserSearchScreen = memo(function BrowserSearchScreen() {
   const currentUrl = useBrowserStore(selectCurrentUrl);
 
   const { suggestions } = useOmniboxSuggestions({ enabled: true, query });
+  const sharedRowTitles = useMemo(
+    () => sharedTitles(suggestions.map((item) => ({ title: item.title, isAddress: isAddressRow(item) }))),
+    [suggestions],
+  );
 
   const openSettings = useCallback(() => navigation.push(routePaths.browserSettings), []);
   const clear = useCallback(() => {
@@ -98,7 +113,9 @@ export const BrowserSearchScreen = memo(function BrowserSearchScreen() {
       }
       const loaded = options.typedLink ? openPastedLink(url, { source: 'omnibox' }) : loadUrlActiveTab(url);
       if (!loaded) {
-        notify(t('browser.addressInvalid'));
+        // The address was valid (submitText checks it first): the tab could not take the load. "Not a valid address"
+        // here sent testers in circles over suggestions that were perfectly good links.
+        notify(t('errors.unexpected'));
         return;
       }
       submitLockRef.current = true;
@@ -230,7 +247,7 @@ export const BrowserSearchScreen = memo(function BrowserSearchScreen() {
           <DsSectionLabel>{t('lightSearch.suggestions')}</DsSectionLabel>
           <DsRowGroup testID="browser-search-suggestions">
             {suggestions.map((item) => {
-              const look = rowLook(item, t);
+              const look = rowLook(item, t, isAddressRow(item) && hasSharedTitle(sharedRowTitles, item.title));
               return (
                 <DsRow
                   key={item.id}

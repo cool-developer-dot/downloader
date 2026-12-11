@@ -43,7 +43,7 @@ export const BrowserDeveloperScreen = memo(function BrowserDeveloperScreen() {
     }
     if (!devTools) update('devTools', true);
     openDevtoolsPanel(tabId, section);
-    navigation.navigate(routePaths.browser);
+    navigation.returnToBrowser();
   };
 
   const openScripts = () => {

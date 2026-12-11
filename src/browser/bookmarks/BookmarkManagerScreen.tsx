@@ -46,7 +46,7 @@ const STATIC_ROWS: Item[] = [
 
 function openInBrowser(url: string): void {
   pendingNavigationService.set(url, { targetTabId: useBrowserStore.getState().activeTabId });
-  navigation.navigate(routePaths.browser);
+  navigation.returnToBrowser();
 }
 
 function openInNewTab(url: string): void {
@@ -55,7 +55,7 @@ function openInNewTab(url: string): void {
     announceTabsLimitReached();
     return;
   }
-  navigation.navigate(routePaths.browser);
+  navigation.returnToBrowser();
 }
 
 /**
