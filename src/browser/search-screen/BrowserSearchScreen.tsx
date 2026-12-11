@@ -129,7 +129,19 @@ export const BrowserSearchScreen = memo(function BrowserSearchScreen() {
       recordSearchQuery: result.intent.kind === 'search' ? text : undefined,
     });
   }, [open, t]);
-  const submit = useCallback(() => submitText(query), [query, submitText]);
+  // The text the keyboard sent with its action key (✓ / Go): a keyboard that commits the last word from its suggestion
+  // strip together with the action can be one step ahead of `query`.
+  const submit = useCallback(
+    (event?: { nativeEvent?: { text?: string } }) => {
+      const typed = event?.nativeEvent?.text;
+      const text = typeof typed === 'string' ? typed : query;
+      if (text !== query) {
+        setQuery(text);
+      }
+      submitText(text);
+    },
+    [query, submitText],
+  );
 
   // #31: the mic — Android's voice input screen; the words heard are shown in the field and searched at once.
   const listen = useCallback(() => {

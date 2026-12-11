@@ -83,6 +83,7 @@ import { TranslateOfferBanner } from '@/browser/language/components/TranslateOff
 import { CaptureHost } from '@/browser/capture/components/CaptureHost';
 import { ensurePdfChoice } from '@/browser/capture/pdf.service';
 import { ensureTabGroups } from '@/browser/tabs/tab-groups.service';
+import { PENDING_PAGE_WAIT_MS, planPendingNavigation } from '@/browser/services/pending-navigation-plan';
 
 /**
  * BrowserScreen orchestrates only:
@@ -97,6 +98,9 @@ export const BrowserScreen = memo(function BrowserScreen() {
       let cancelled = false;
       /** One-shot guard: never re-enter consume for the same requestId. */
       let consumingRequestId: number | null = null;
+      /** When the parked navigation in hand started waiting for its tab's page, while the Browser is in front. */
+      let waitingSince: { requestId: number; at: number } | null = null;
+      let waitTimer: ReturnType<typeof setTimeout> | null = null;
 
       const tryConsumePending = () => {
         if (cancelled) {
@@ -115,19 +119,32 @@ export const BrowserScreen = memo(function BrowserScreen() {
 
         const store = useBrowserStore.getState();
         const targetExists = store.tabs.some((t) => t.id === pending.targetTabId);
-        if (!targetExists) {
-          pendingNavigationService.clear();
-          return;
-        }
-
         // Ensure target is active so the mount pool allocates its WebView.
         // Do not load into a different tab's controller while waiting.
-        if (store.activeTabId !== pending.targetTabId) {
+        if (targetExists && store.activeTabId !== pending.targetTabId) {
           store.switchTab(pending.targetTabId);
         }
 
-        const controller = tabControllerRegistry.get(pending.targetTabId);
-        if (!controller) {
+        const controller = targetExists ? tabControllerRegistry.get(pending.targetTabId) : undefined;
+        if (!waitingSince || waitingSince.requestId !== pending.requestId) {
+          waitingSince = { requestId: pending.requestId, at: Date.now() };
+        }
+        // A parked address always loads (tester's video 2026-12-11: typed in Search, back on the start page, nothing
+        // loading): its tab gone → a new tab; its tab's page not up → mount it, and after a short wait a new tab.
+        const plan = planPendingNavigation({
+          targetExists,
+          targetHasController: Boolean(controller),
+          waitedMs: Date.now() - waitingSince.at,
+        });
+
+        if (plan.kind === 'mount-and-wait') {
+          useBrowserStore.getState().ensureActiveTabMounted();
+          if (!waitTimer) {
+            waitTimer = setTimeout(() => {
+              waitTimer = null;
+              tryConsumePending();
+            }, PENDING_PAGE_WAIT_MS);
+          }
           return;
         }
 
@@ -141,6 +158,22 @@ export const BrowserScreen = memo(function BrowserScreen() {
         logPageFlow('navigation_consumed', {
           hostname: safePageHostname(consumed.url),
         });
+
+        if (plan.kind === 'new-tab' || !controller) {
+          // Kept in release builds: the one line that tells a tester's log why the address opened in a new tab.
+          console.warn(
+            `[VidoraNav] ${targetExists ? 'the tab page did not come up' : 'the tab is gone'}; opening ${safePageHostname(consumed.url)} in a new tab`,
+          );
+          const created = useBrowserStore
+            .getState()
+            .createTab(isBrowserHomeUrl(consumed.url) ? undefined : { url: consumed.url });
+          if (created.status !== 'CREATED') {
+            // Too many tabs: the tab in front takes it rather than nothing loading.
+            const front = tabControllerRegistry.get(useBrowserStore.getState().activeTabId);
+            front?.loadUrl(consumed.url);
+          }
+          return;
+        }
 
         const targetTab = useBrowserStore
           .getState()
@@ -156,6 +189,9 @@ export const BrowserScreen = memo(function BrowserScreen() {
       const unsubscribe = tabControllerRegistry.subscribe(tryConsumePending);
       return () => {
         cancelled = true;
+        if (waitTimer) {
+          clearTimeout(waitTimer);
+        }
         unsubscribe();
       };
     }, []),

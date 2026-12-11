@@ -482,6 +482,24 @@ export function createBrowserActions(
       });
     },
 
+    ensureActiveTabMounted: () => {
+      const state = get();
+      if (!state.activeTabId || state.mountedTabIds.includes(state.activeTabId)) {
+        return false;
+      }
+      if (!state.tabs.some((t) => t.id === state.activeTabId)) {
+        return false;
+      }
+      const reconciled = reconcileMountPool({
+        tabs: state.tabs,
+        activeTabId: state.activeTabId,
+        mountedTabIds: state.mountedTabIds,
+      });
+      suspendUnmountedTabs(reconciled.evictedTabIds);
+      set({ tabs: reconciled.tabs, mountedTabIds: reconciled.mountedTabIds });
+      return true;
+    },
+
     syncChromeFromActiveTab: () => {
       const tab = activeTab(get());
       if (!tab) {

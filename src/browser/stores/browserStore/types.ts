@@ -36,6 +36,11 @@ export interface BrowserActions {
    * route is not visible so parked WebViews stop consuming the JS/UI thread.
    */
   setMountBudget: (maxMounted: number) => void;
+  /**
+   * Puts the tab in front back into the WebView pool when it fell out of it (its page never came up), so a parked
+   * navigation can load. True when it was added.
+   */
+  ensureActiveTabMounted: () => boolean;
   /** Sync active-tab chrome mirrors after external tab mutation. */
   syncChromeFromActiveTab: () => void;
 }
