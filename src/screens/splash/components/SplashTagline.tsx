@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { View } from 'react-native';
 import Animated, { type SharedValue, useAnimatedStyle } from 'react-native-reanimated';
 
+import { useAppFonts } from '@/hooks/use-app-fonts';
 import { useTranslation } from '@/localization';
 import { fontFamilies } from '@/theme/typography';
 import { splashStyles } from '../styles/splash.styles';
@@ -42,6 +43,11 @@ const TaglineWord = memo(function TaglineWord({
     opacity: opacity.value * 0.7,
   }));
 
+  // The splash mounts before Inter has loaded (AppLaunchGate renders at once): the word was measured in the fallback
+  // font and Android kept that narrower width, cutting the last letter ("FAS · RELIABL · SECUR"). A new key once
+  // the fonts are ready measures it again in Inter.
+  const fontsReady = useAppFonts().loaded;
+
   return (
     <View style={splashStyles.taglineItem}>
       {showDotBefore ? (
@@ -54,6 +60,7 @@ const TaglineWord = memo(function TaglineWord({
         />
       ) : null}
       <Animated.Text
+        key={fontsReady ? 'inter' : 'fallback'}
         maxFontSizeMultiplier={1.3}
         style={[
           splashStyles.taglineWord,

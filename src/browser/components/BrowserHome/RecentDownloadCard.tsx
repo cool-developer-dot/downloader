@@ -103,7 +103,7 @@ export const RecentDownloadCard = memo(function RecentDownloadCard({ testID = 'b
     ...(canShowInFolder
       ? [{ id: 'folder', label: t('lightHome.recentShowInFolder'), onPress: () => void showItemInFolder(id) }]
       : []),
-    { id: 'details', label: t('lightHome.recentDetails'), onPress: () => navigation.push(downloadDetailsPath(id)) },
+    { id: 'details', label: t('lightHome.recentDetails'), onPress: () => navigation.push(downloadDetailsPath(id, { from: 'browser' })) },
   ];
 
   return (

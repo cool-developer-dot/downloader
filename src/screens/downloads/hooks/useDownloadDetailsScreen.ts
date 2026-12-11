@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useNavigation } from 'expo-router';
 
 import { isApiError } from '@/api';
 import {
@@ -53,8 +53,9 @@ function resolveIdParam(raw: string | string[] | undefined): string | null {
 }
 
 export function useDownloadDetailsScreen() {
-  const params = useLocalSearchParams<{ id?: string | string[] }>();
+  const params = useLocalSearchParams<{ id?: string | string[]; from?: string | string[] }>();
   const downloadId = resolveIdParam(params.id);
+  const openedFromBrowser = params.from === 'browser';
 
   const item = useDownloadsStore((state) =>
     downloadId ? state.itemsById[downloadId] : undefined,
@@ -235,8 +236,25 @@ export function useDownloadDetailsScreen() {
       navigation.back();
       return;
     }
-    navigation.replace('/downloads');
-  }, []);
+    navigation.replace(openedFromBrowser ? routePaths.browser : '/downloads');
+  }, [openedFromBrowser]);
+
+  // Recent → Details on the Browser start page: going back (the arrow, Android Back or the back gesture — all of
+  // them remove this page with GO_BACK / POP) returns to the Browser, not to the Downloads list. The page still
+  // closes first, so the Downloads tab opens on its list next time. Tapping the Downloads tab (POP_TO_TOP) stays.
+  const screenNavigation = useNavigation();
+  useEffect(() => {
+    if (!openedFromBrowser) {
+      return undefined;
+    }
+    return screenNavigation.addListener('beforeRemove', (event) => {
+      const type = event.data.action.type;
+      if (type !== 'GO_BACK' && type !== 'POP') {
+        return;
+      }
+      setTimeout(() => navigation.navigate(routePaths.browser), 0);
+    });
+  }, [openedFromBrowser, screenNavigation]);
 
   const canUseLocalFile = useMemo(() => {
     if (!item) {

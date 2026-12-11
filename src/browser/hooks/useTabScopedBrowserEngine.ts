@@ -355,20 +355,24 @@ export function useTabScopedBrowserEngine(tabId: string): BrowserEngineContextVa
     ],
   );
 
+  const registeredValueRef = useRef(value);
   useEffect(() => {
+    registeredValueRef.current = value;
     tabControllerRegistry.register(tabId, value);
   }, [tabId, value]);
 
   // Zero generation ONLY on true unmount — never on sourceUri / value identity churn.
   // Re-registering on every loadUrl previously zeroed the live gate and permanently
   // broke Back/Forward/Home + loading clears (withOwningTabGuard / resolveLiveController).
+  // Unregisters only THIS mount: a second Browser screen mounts the same tab, and its unmount must not take the
+  // entry of the mount still on screen.
   useEffect(() => {
     if (webViewInstanceGenerationRef.current <= 0) {
       webViewInstanceGenerationRef.current = 1;
     }
     return () => {
       webViewInstanceGenerationRef.current = 0;
-      tabControllerRegistry.unregister(tabId);
+      tabControllerRegistry.unregister(tabId, registeredValueRef.current);
     };
   }, [tabId]);
 

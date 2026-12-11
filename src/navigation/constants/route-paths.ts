@@ -156,8 +156,10 @@ export const routePaths = {
 export type RoutePath = (typeof routePaths)[keyof typeof routePaths];
 
 /** Downloads-stack path for a single download details screen. */
-export function downloadDetailsPath(id: string): `/downloads/${string}` {
-  return `/downloads/${encodeURIComponent(id)}`;
+export function downloadDetailsPath(id: string, options?: { from?: 'browser' }): `/downloads/${string}` {
+  const path = `/downloads/${encodeURIComponent(id)}` as const;
+  // Opened from the Browser start page (Recent → Details): Back returns to the Browser, not the Downloads list.
+  return options?.from === 'browser' ? `${path}?from=browser` : path;
 }
 
 /** App-stack route for internal Player handoff. */

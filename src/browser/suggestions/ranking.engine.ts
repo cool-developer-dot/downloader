@@ -2,7 +2,7 @@ import {
   SUGGESTION_BASE_SCORES,
   SUGGESTION_MATCH_BONUS,
 } from './constants';
-import type { OmniboxSuggestion, RankableCandidate } from './types';
+import type { OmniboxSuggestion, RankableCandidate, SuggestionKind } from './types';
 
 function visitBonus(visitCount: number | undefined): number {
   if (!visitCount || visitCount < 1) {
@@ -127,11 +127,23 @@ export function rankSuggestions(
 
   const seen = new Set<string>();
   const results: OmniboxSuggestion[] = [];
+  // One row per address, the best-ranked one: the same page from history and from bookmarks (or a typed exact URL)
+  // showed twice under one title when history outranked the bookmark. Searches and the calculator are not addresses.
+  const isAddress = (kind: SuggestionKind) =>
+    kind !== 'search' && kind !== 'recent_search' && kind !== 'calculator' && kind !== 'remote_suggest';
+  const shownAddresses = new Set<string>();
 
   for (const item of scored) {
     const dedupeKey = `${item.kind}:${item.url.toLowerCase()}`;
     if (seen.has(dedupeKey)) {
       continue;
+    }
+    if (isAddress(item.kind)) {
+      const address = item.url.toLowerCase();
+      if (shownAddresses.has(address)) {
+        continue;
+      }
+      shownAddresses.add(address);
     }
     // Prefer bookmark over history for the same URL when both appear.
     const urlKey = item.url.toLowerCase();

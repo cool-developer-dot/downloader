@@ -53,6 +53,17 @@ export function safeReplace(target: NavigationTarget): boolean {
   }
 }
 
+/** Back to `target` already in the stack (popping what is above it); never a second copy of it. */
+export function safeDismissTo(target: NavigationTarget): boolean {
+  try {
+    router.dismissTo(toHref(target));
+    return true;
+  } catch (error) {
+    logNavigationWarning('dismissTo', target, error);
+    return safeNavigate(target);
+  }
+}
+
 export function safeBack(): boolean {
   try {
     if (router.canGoBack()) {

@@ -16,8 +16,11 @@ function notify(message: string): void {
  * Opens destinations via the same canonical owner as omnibox Enter.
  */
 export function useBrowserHome() {
+  // A tile that cannot reach the tab's WebView says so instead of doing nothing.
   const openUrl = useCallback((url: string) => {
-    loadUrlActiveTab(url);
+    if (!loadUrlActiveTab(url)) {
+      notify(translate('errors.unexpected'));
+    }
   }, []);
 
   /**

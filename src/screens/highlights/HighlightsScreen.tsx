@@ -13,7 +13,7 @@ import { loadUrlActiveTab } from '@/browser/services';
 import { useTheme } from '@/hooks/use-theme';
 import { foldSearchText } from '@/utils/search-text';
 import { useTranslation } from '@/localization';
-import { navigation, routePaths } from '@/navigation';
+import { navigation } from '@/navigation';
 import type { Highlight } from '@/storage/repositories/annotate.repository';
 
 /** B23 #261 — every highlight of this profile: search, share, delete, open the page. */
@@ -59,7 +59,7 @@ export const HighlightsScreen = memo(function HighlightsScreen() {
           <HighlightRow
             highlight={item}
             onOpen={() => {
-              navigation.push(routePaths.browser);
+              navigation.returnToBrowser();
               loadUrlActiveTab(item.pageUrl);
             }}
           />
