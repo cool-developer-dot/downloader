@@ -16,6 +16,9 @@ import com.vidorax.media.net.HttpClient
 import com.vidorax.media.net.UrlPolicy
 import com.vidorax.media.plan.HlsPlanner
 import com.vidorax.media.plan.Probe
+import com.vidorax.media.process.MediaFiles
+import com.vidorax.media.process.MediaProcessor
+import com.vidorax.media.process.TrackContainer
 import com.vidorax.media.transfer.HlsTransfer
 import com.vidorax.media.transfer.LiveCheckpoint
 import com.vidorax.media.transfer.ProgressiveTransfer
@@ -43,6 +46,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -81,6 +85,8 @@ class DownloadEngineLiveTest {
   /** Called on every playlist request, before it is answered: lets a test grow the stream as it is read. */
   @Volatile private var onPlaylist: (Int) -> Unit = {}
   private val playlistReads = AtomicInteger(0)
+  /** Other playlists by path, read on every request (a CMAF live stream's master and its two media playlists). */
+  private val playlists = ConcurrentHashMap<String, () -> String>()
 
   private val seg0 = fixture("/media/hls-ts/seg0.ts")
   private val seg1 = fixture("/media/hls-ts/seg1.ts")
@@ -103,6 +109,9 @@ class DownloadEngineLiveTest {
         if (path == "/live/index.m3u8") {
           onPlaylist(playlistReads.incrementAndGet())
           return MockResponse().setHeader("Content-Type", "application/vnd.apple.mpegurl").setBody(livePlaylist())
+        }
+        playlists[path]?.let { body ->
+          return MockResponse().setHeader("Content-Type", "application/vnd.apple.mpegurl").setBody(body())
         }
         return segments[path]?.let { MockResponse().setBody(Buffer().write(it)) } ?: MockResponse().setResponseCode(404)
       }
@@ -129,6 +138,7 @@ class DownloadEngineLiveTest {
     settings: DownloadSettings = on,
     engineScope: CoroutineScope = scope,
     freeSpace: FreeSpace = FreeSpace { Long.MAX_VALUE },
+    processing: MediaProcessing = MediaProcessing.PASSTHROUGH,
   ) = DownloadEngine(
     store = store,
     prober = RealProber(Probe(http, HlsPlanner(http))),
@@ -143,6 +153,7 @@ class DownloadEngineLiveTest {
     initialSettings = settings,
     idFactory = { "live-${ids.incrementAndGet()}" },
     freeSpace = freeSpace,
+    processing = processing,
   )
 
   private fun video() = MediaMetadata(
@@ -338,5 +349,108 @@ class DownloadEngineLiveTest {
     assertEquals("an encrypted live stream is never offered for recording", com.vidorax.media.model.ProbeFailure.DRM_PROTECTED, verdict.reason)
     assertEquals(0, count("/live/s0.ts"))
     assertEquals(0, count("/live/key.bin"))
+  }
+
+  // ---------- CMAF live: the sound is its own live playlist (Dailymotion) ----------
+
+  /** Serves a CMAF live stream whose video and sound are separate fMP4 playlists; [endAfterReads] ends both. */
+  private fun cmafLive(endAfterReads: Int = Int.MAX_VALUE) {
+    for (name in listOf("vinit.mp4", "fv0.m4s", "fv1.m4s", "ainit.mp4", "fa0.m4s", "fa1.m4s", "fa2.m4s")) {
+      segments["/cmaf/$name"] = fixture("/media/hls-split/$name")
+    }
+    playlists["/cmaf/master.m3u8"] = {
+      """
+      #EXTM3U
+      #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="main",DEFAULT=YES,AUTOSELECT=YES,URI="audio.m3u8"
+      #EXT-X-STREAM-INF:BANDWIDTH=300000,RESOLUTION=96x54,CODECS="avc1.64000a,mp4a.40.2",AUDIO="a"
+      video.m3u8
+      """.trimIndent()
+    }
+    val videoReads = AtomicInteger(0)
+    val audioReads = AtomicInteger(0)
+    val end = { reads: AtomicInteger -> if (reads.incrementAndGet() >= endAfterReads) "#EXT-X-ENDLIST\n" else "" }
+    playlists["/cmaf/video.m3u8"] = {
+      "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-MAP:URI=\"vinit.mp4\"\n" +
+        "#EXTINF:1.0,\nfv0.m4s\n#EXTINF:1.0,\nfv1.m4s\n" + end(videoReads)
+    }
+    playlists["/cmaf/audio.m3u8"] = {
+      "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-MAP:URI=\"ainit.mp4\"\n" +
+        "#EXTINF:1.02,\nfa0.m4s\n#EXTINF:1.0,\nfa1.m4s\n#EXTINF:0.02,\nfa2.m4s\n" + end(audioReads)
+    }
+  }
+
+  private fun cmafRequest() = request().copy(url = server.url("/cmaf/master.m3u8").toString())
+
+  /** The real remux/merge: the two recorded tracks are merged into one MP4. */
+  private fun merging(engineScope: CoroutineScope = scope) = engine(engineScope = engineScope, processing = RealMediaProcessing(MediaProcessor()))
+
+  private fun audioCheckpointOf(id: String) =
+    LiveCheckpoint.read(File(paths.workDir(id), DownloadEngine.LIVE_AUDIO_CHECKPOINT_NAME))
+
+  private fun assertPictureAndSound(file: File) {
+    val info = checkNotNull(MediaFiles.read(file, TrackContainer.MP4)) { "the finished file is readable" }
+    assertNotNull("picture", info.video)
+    assertNotNull("sound", info.audio)
+    assertFalse("a plain, seekable MP4", info.fragmented)
+  }
+
+  @Test fun aLiveStreamWhoseSoundIsASeparatePlaylistIsRecordedWithBothAndMerged() = runBlocking {
+    cmafLive(endAfterReads = 3)
+    val engine = merging()
+    val probe = com.vidorax.media.model.ProbeRequest(cmafRequest().url, SourceKind.HLS, null, request().request)
+    val offer = engine.probe(probe) as com.vidorax.media.model.ProbeResult.Success
+    assertEquals("offered for recording, not refused", SourceKind.LIVE, offer.kind)
+    assertTrue(offer.mergesAudio)
+
+    val record = engine.enqueue(cmafRequest())
+    engine.awaitIdle()
+
+    val row = store.current(record.id)!!
+    assertEquals("${row.errorCode} ${row.errorMessage}", DownloadState.COMPLETED, row.state)
+    assertTrue(DownloadState.RECORDING in store.stateHistory(record.id))
+    val item = library.items[record.id]!!
+    assertEquals(Container.MP4, item.container)
+    assertPictureAndSound(item.file)
+    for (name in listOf("fv0.m4s", "fv1.m4s", "fa0.m4s", "fa1.m4s", "fa2.m4s")) {
+      assertEquals("$name recorded once", 1, count("/cmaf/$name"))
+    }
+    assertFalse("both parts and checkpoints cleaned", paths.workDir(record.id).exists())
+  }
+
+  @Test fun stoppingATwoTrackRecordingStopsBothAndMergesWhatWasRecorded() = runBlocking {
+    cmafLive()
+    val engine = merging()
+    val record = engine.enqueue(cmafRequest())
+    waitFor { checkpointOf(record.id)?.lastSequence == 1L && audioCheckpointOf(record.id)?.lastSequence == 2L }
+    assertEquals(DownloadState.RECORDING, store.current(record.id)!!.state)
+
+    engine.stopRecording(record.id)
+    engine.awaitIdle()
+
+    val row = store.current(record.id)!!
+    assertEquals("${row.errorCode} ${row.errorMessage}", DownloadState.COMPLETED, row.state)
+    assertPictureAndSound(library.items[record.id]!!.file)
+  }
+
+  @Test fun aTwoTrackRecordingInterruptedByAProcessDeathIsMergedOnTheNextStart() = runBlocking {
+    cmafLive()
+    val firstScope = CoroutineScope(dispatcher + Job())
+    val first = merging(firstScope)
+    val record = first.enqueue(cmafRequest())
+    waitFor { checkpointOf(record.id)?.lastSequence == 1L && audioCheckpointOf(record.id)?.lastSequence == 2L }
+    firstScope.coroutineContext[Job]!!.cancelAndJoin()
+    assertEquals(DownloadState.RECORDING, store.current(record.id)!!.state)
+    // Half a segment after the last whole one, in each part: the checkpoints say what is whole.
+    File(paths.workDir(record.id), DownloadEngine.PART_NAME).appendBytes(ByteArray(700) { 7 })
+    File(paths.workDir(record.id), DownloadEngine.AUDIO_PART_NAME).appendBytes(ByteArray(300) { 7 })
+
+    val second = merging()
+    second.restore()
+    second.awaitIdle()
+
+    val row = store.current(record.id)!!
+    assertEquals("${row.errorCode} ${row.errorMessage}", DownloadState.COMPLETED, row.state)
+    assertPictureAndSound(library.items[record.id]!!.file)
+    assertEquals(1, library.insertCalls.get())
   }
 }

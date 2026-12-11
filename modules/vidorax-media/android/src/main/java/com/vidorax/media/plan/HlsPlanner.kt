@@ -200,8 +200,9 @@ internal class HlsPlanner(
 
   /**
    * F6: a live stream to record — the same variant choice and refusals as [plan] (encrypted, DRM, unusable), but a
-   * playlist without `EXT-X-ENDLIST` is what is wanted. A variant whose sound is a separate rendition is refused:
-   * two live tracks are not recorded and merged.
+   * playlist without `EXT-X-ENDLIST` is what is wanted. A variant that carries its own sound is preferred; when the
+   * sound is only in a separate rendition, the plan's [HlsPlan.audio] is that rendition's live playlist, recorded next
+   * to the video and merged into one file.
    */
   suspend fun planLive(url: String, context: RequestContext, choice: VariantChoice?): HlsPlanResult =
     withContext(Dispatchers.IO) { planBlocking(url, context, choice, live = true) }
@@ -274,6 +275,10 @@ internal class HlsPlanner(
     }
     val missing = if (role == TrackRole.AUDIO) ProbeFailure.AUDIO_TRACK_MISSING else ProbeFailure.VIDEO_TRACK_MISSING
     if (HlsSegmentFormat.isPackedAudio(head)) {
+      // F6: a recording appends segments as they come and has no per-segment ID3 clock to place packed audio by.
+      if (role == TrackRole.AUDIO && plan.live != null) {
+        return failure(ProbeFailure.UNSUPPORTED_FORMAT, null, "a live stream whose sound is packed audio cannot be recorded")
+      }
       return if (role == TrackRole.AUDIO) null else failure(missing, null, "audio-only stream (packed audio)")
     }
     val container = HlsSegmentFormat.containerOf(head)
@@ -371,18 +376,16 @@ internal class HlsPlanner(
     if (candidates.isEmpty()) return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "multivariant playlist lists no variants")
 
     // The quality the user picked is downloaded exactly, or refused with the reason — never swapped for another.
-    choice?.videoId?.let { wanted ->
-      val match = candidates.firstOrNull { it.url == wanted }
-        ?: candidates.firstOrNull { Redact.url(it.url) == Redact.url(wanted) }
-      if (match != null && !match.eligible) return refuse(ProbeFailure.UNSUPPORTED_FORMAT, whyNothingEligible(listOf(match)))
-      if (match != null && live && match.needsAudioMux) {
-        return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "a live stream with its sound in a separate rendition cannot be recorded")
-      }
+    val picked = choice?.videoId?.let { wanted ->
+      candidates.firstOrNull { it.url == wanted } ?: candidates.firstOrNull { Redact.url(it.url) == Redact.url(wanted) }
     }
-    // F6: a live recording takes one track, so only variants that carry their own sound are offered to it.
-    val pool = if (live) candidates.filter { !it.needsAudioMux } else candidates
-    if (pool.isEmpty()) {
-      return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "a live stream with its sound in a separate rendition cannot be recorded")
+    if (picked != null && !picked.eligible) return refuse(ProbeFailure.UNSUPPORTED_FORMAT, whyNothingEligible(listOf(picked)))
+    // F6: a live recording prefers variants that carry their own sound (one track to record). When every variant keeps
+    // its sound in a separate rendition (CMAF live: Dailymotion), or that is the quality picked, the video and the
+    // audio playlists are recorded side by side and merged, like a download's separate audio.
+    val pool = when {
+      !live || picked?.needsAudioMux == true -> candidates
+      else -> candidates.filter { !it.needsAudioMux }.ifEmpty { candidates }
     }
     val selected = select(pool, choice)
       ?: return refuse(ProbeFailure.UNSUPPORTED_FORMAT, whyNothingEligible(pool))
@@ -397,14 +400,14 @@ internal class HlsPlanner(
     val variants = pool.sortedWith(BEST_FIRST).map { it.toProbeVariant(playlist.durationUs) }
     val video = classify(sourceUrl, media.finalUrl, playlist, selected.toProbeVariant(playlist.durationUs), variants, live)
     if (video !is HlsPlanResult.Ready || !selected.needsAudioMux) return video
-    if (live) return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "a live stream with its sound in a separate rendition cannot be recorded")
-    return withSeparateAudio(video.plan, sourceUrl, master, selected, context, choice)
+    return withSeparateAudio(video.plan, sourceUrl, master, selected, context, choice, live)
   }
 
   /**
    * The selected variant's sound lives in its own rendition playlist: pick the rendition (the one asked for, else the
    * group's DEFAULT, else AUTOSELECT, else the first), classify its media playlist like the video's (VOD,
-   * unencrypted, no gaps) and attach it. Discontinuities cannot be merged across separate tracks.
+   * unencrypted, no gaps — or, for a [live] recording, live like the video) and attach it. Discontinuities cannot be
+   * merged across separate tracks.
    */
   private fun withSeparateAudio(
     video: HlsPlan,
@@ -413,8 +416,10 @@ internal class HlsPlanner(
     selected: Candidate,
     context: RequestContext,
     choice: VariantChoice?,
+    live: Boolean = false,
   ): HlsPlanResult {
-    if (video.hasDiscontinuities) {
+    // A live window's past breaks are not the recording's: it follows the stream from now on (and notes its own).
+    if (video.hasDiscontinuities && !live) {
       return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "separate audio with discontinuities cannot be merged")
     }
     val renditions = master.audios.filter { it.groupId == selected.audioGroupId && it.url != null }
@@ -433,11 +438,11 @@ internal class HlsPlanner(
     }
     val playlist = fetched.playlist as? HlsMediaPlaylist
       ?: return refuse(ProbeFailure.AUDIO_TRACK_MISSING, "the audio rendition is not a media playlist")
-    val audio = when (val classified = classify(sourceUrl, fetched.finalUrl, playlist, selected = null, variants = emptyList())) {
+    val audio = when (val classified = classify(sourceUrl, fetched.finalUrl, playlist, selected = null, variants = emptyList(), live = live)) {
       is HlsPlanResult.Ready -> classified.plan
       is HlsPlanResult.Refused -> return classified
     }
-    if (audio.hasDiscontinuities) {
+    if (audio.hasDiscontinuities && !live) {
       return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "separate audio with discontinuities cannot be merged")
     }
     val info = ProbeAudioTrack(

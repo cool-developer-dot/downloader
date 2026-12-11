@@ -75,6 +75,13 @@ internal data class LiveRecordSpec(
   val maxDurationUs: Long,
   /** Settings → "Connections per file": segments fetched at once when the recording catches up. */
   val connections: Int = 1,
+  /**
+   * Where the stream's separate audio rendition is recorded, when its plan has one ([com.vidorax.media.plan.HlsPlan.audio]):
+   * its own `.part` and checkpoint, recorded side by side with the video and merged when the recording is finalized.
+   */
+  val audio: LiveRecordSpec? = null,
+  /** This spec records an audio rendition: its segments carry sound only. */
+  val audioOnly: Boolean = false,
 )
 
 internal data class LiveRecordOutcome(
@@ -86,6 +93,8 @@ internal data class LiveRecordOutcome(
   val hasDiscontinuities: Boolean,
   /** Segments that left the window (or 404'd) before they were fetched. */
   val missedSegments: Long,
+  /** The separate audio rendition's recording ([LiveRecordSpec.audio]), merged with this one when finalized. */
+  val audio: LiveRecordOutcome? = null,
 )
 
 /**
@@ -318,13 +327,14 @@ internal class LiveHlsRecorder(private val io: LiveSegmentIo) {
       }
     }
 
-    /** The first data decides the container; anything but MPEG-TS or fMP4 with a picture is refused. */
+    /** The first data decides the container; anything but MPEG-TS or fMP4 is refused (packed audio has no clock here). */
     private fun confirmContainer(): Container {
       val head = ByteArray(minOf(raf.length(), SNIFF_BYTES.toLong()).toInt())
       raf.seek(0)
       raf.readFully(head)
       if (HlsSegmentFormat.isPackedAudio(head)) {
-        throw MediaRefusedException(ProbeFailure.UNSUPPORTED_FORMAT, "audio-only live stream (packed audio)")
+        val what = if (spec.audioOnly) "a live stream whose sound is packed audio" else "audio-only live stream (packed audio)"
+        throw MediaRefusedException(ProbeFailure.UNSUPPORTED_FORMAT, what)
       }
       return HlsSegmentFormat.containerOf(head)
         ?: throw MediaRefusedException(ProbeFailure.UNSUPPORTED_FORMAT, HlsSegmentFormat.refusal(head))
