@@ -2926,7 +2926,9 @@ lines or network calls), merged clean. It finds the **root cause** of §4.53: sc
 (Bookmarks, Incognito, Developer, Highlights, voice search) did `navigate('/browser')`, which pushed a SECOND Browser
 screen; both mounted the tab's WebView and the first unmount deleted the registry entry the other still used, so every
 tile, suggestion and typed address did nothing until a restart. Now `tabControllerRegistry` keeps one controller per
-mount (`unregister(tabId, controller)`), and those screens `returnToBrowser()` (`router.dismissTo`). §4.53's
+mount (`unregister(tabId, controller)`), and those screens `returnToBrowser()` (`router.dismissTo`). Two more doors to the same
+bug, inside the Browser stack and missed by the branch, now go back too: History (open an entry, "Open browser") and
+Notes ("Open page") — they did `navigate`/`push('/browser')`. §4.53's
 fallback (new tab after 1.5 s) stays as the safety net. Also: Recent → Details → Back returns to the Browser
 (`downloadDetailsPath(id, { from: 'browser' })`), the splash tagline is re-measured once Inter loads (no cut letters),
 the same address from history and bookmarks shows once, and two pages with one title show their addresses; a home tile

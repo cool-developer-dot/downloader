@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 
 import { pendingNavigationService } from '@/browser/services';
 import { useBrowserStore } from '@/browser/stores';
-import { navigation, routePaths } from '@/navigation';
+import { navigation } from '@/navigation';
 import { useBrowserHistory, useRecentSearches } from '@/storage/hooks';
 
 import { groupHistoryByDay } from '../utils/history-format';
@@ -81,7 +81,8 @@ export function useHistoryScreen() {
     pendingNavigationService.set(url, {
       targetTabId: useBrowserStore.getState().activeTabId,
     });
-    navigation.navigate(routePaths.browser);
+    // History sits inside the Browser tab: back to the Browser under it, never a second one (§4.54).
+    navigation.returnToBrowser();
   }, []);
 
   const requestDelete = useCallback((id: string) => {
@@ -153,7 +154,7 @@ export function useHistoryScreen() {
   }, [clearSearches]);
 
   const openBrowser = useCallback(() => {
-    navigation.navigate(routePaths.browser);
+    navigation.returnToBrowser();
   }, []);
 
   return {

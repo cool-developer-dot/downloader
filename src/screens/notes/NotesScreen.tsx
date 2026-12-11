@@ -16,7 +16,7 @@ import { loadUrlActiveTab } from '@/browser/services';
 import { SheetFrame } from '@/browser/startup/components/SheetFrame';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
-import { navigation, routePaths } from '@/navigation';
+import { navigation } from '@/navigation';
 import type { Note } from '@/storage/repositories/notes.repository';
 
 /** B22 #252 — Notes: search, edit, delete, copy, share, and open the page a note came from. */
@@ -129,7 +129,8 @@ export const NotesScreen = memo(function NotesScreen() {
                   variant="outline"
                   onPress={() => {
                     close();
-                    navigation.push(routePaths.browser);
+                    // Notes sits inside the Browser tab: back to the Browser under it, never a second one (§4.54).
+                    navigation.returnToBrowser();
                     loadUrlActiveTab(editing.pageUrl);
                   }}
                   testID="notes-open-page"
