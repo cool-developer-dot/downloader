@@ -2919,6 +2919,20 @@ tag `v1.3.2-prod8`; remote `release/1.3` and `main` fast-forwarded to it (the lo
 worktree and was left alone). Package `~/Downloads/VidoraX-1.3.2-Play-Release/`. Still open: a real-phone check with the
 tester's keyboard — if a typed address now opens in a new tab, the log line names the case.
 
+### 4.54 Release 1.3.3 (versionCode 9): Hamza's tester-video fixes (branch `release/1.3.3`, 2026-12-11)
+
+1.3.2 + Hamza's `hamza/fix-tester-videos-2026-12-11` (9a488846, screened: `src/` only, package.json unchanged, no long
+lines or network calls), merged clean. It finds the **root cause** of §4.53: screens inside the Browser tab
+(Bookmarks, Incognito, Developer, Highlights, voice search) did `navigate('/browser')`, which pushed a SECOND Browser
+screen; both mounted the tab's WebView and the first unmount deleted the registry entry the other still used, so every
+tile, suggestion and typed address did nothing until a restart. Now `tabControllerRegistry` keeps one controller per
+mount (`unregister(tabId, controller)`), and those screens `returnToBrowser()` (`router.dismissTo`). §4.53's
+fallback (new tab after 1.5 s) stays as the safety net. Also: Recent → Details → Back returns to the Browser
+(`downloadDetailsPath(id, { from: 'browser' })`), the splash tagline is re-measured once Inter loads (no cut letters),
+the same address from history and bookmarks shows once, and two pages with one title show their addresses; a home tile
+that cannot load says so. Gates: tsc 0, eslint 0 errors (2 old warnings), JS 3,012/3,012. Package
+`~/Downloads/VidoraX-1.3.3-Play-Release/` — upload 1.3.3, not 1.3.1/1.3.2.
+
 ## 5. How to resume
 
 1. **Read `docs/ARCHITECTURE.md` in full** if you haven't. It is the spec. Then `docs/ROADMAP.md` for what comes next.
