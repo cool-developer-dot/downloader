@@ -65,10 +65,14 @@ const TaglineWord = memo(function TaglineWord({
         style={[
           splashStyles.taglineWord,
           taglineTextColor ? { color: taglineTextColor } : null,
-          { fontFamily: fontFamilies.bodySemiBold, opacity: 0 },
+          // Until Inter is registered the word is drawn in the system bold face, under its own name: Android caches
+          // text sizes by font name, so a size measured before Inter loaded must never be filed under Inter's name (the
+          // word then kept the narrower width and wrapped its last letter out of sight).
+          fontsReady ? { fontFamily: fontFamilies.bodySemiBold } : { fontWeight: '600' as const },
+          { opacity: 0 },
           wordStyle,
         ]}>
-        {word}
+        {word.toLocaleUpperCase()}
       </Animated.Text>
     </View>
   );

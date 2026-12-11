@@ -54,8 +54,9 @@ export function createSplashStyles(intro: IntroColors) {
       fontSize: SPLASH_LAYOUT.taglineFontSize,
       lineHeight: SPLASH_LAYOUT.taglineFontSize + 4,
       letterSpacing: SPLASH_LAYOUT.taglineLetterSpacing,
-      fontWeight: '600',
-      textTransform: 'uppercase',
+      // No textTransform / fontWeight here: Android measured "Fast" in the regular face and drew "FAST" in a faked
+      // bolder one, so the last letter fell outside the measured box ("FAS · RELIABL · SECUR"). The words are
+      // upper-cased in SplashTagline and the face is Inter SemiBold itself.
     },
     taglineDot: {
       width: 3,

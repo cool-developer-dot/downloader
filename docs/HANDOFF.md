@@ -2930,7 +2930,9 @@ mount (`unregister(tabId, controller)`), and those screens `returnToBrowser()` (
 bug, inside the Browser stack and missed by the branch, now go back too: History (open an entry, "Open browser") and
 Notes ("Open page") — they did `navigate`/`push('/browser')`. §4.53's
 fallback (new tab after 1.5 s) stays as the safety net. Also: Recent → Details → Back returns to the Browser
-(`downloadDetailsPath(id, { from: 'browser' })`), the splash tagline is re-measured once Inter loads (no cut letters),
+(`downloadDetailsPath(id, { from: 'browser' })`), the splash tagline no longer drops its last letters ("FAS · RELIABL · SECUR": Android files text sizes by font
+name, so a size measured before Inter loaded stayed under Inter's name — the words now use the system bold face until
+Inter is ready, and are upper-cased in code instead of `textTransform`; checked on the emulator by screen recording),
 the same address from history and bookmarks shows once, and two pages with one title show their addresses; a home tile
 that cannot load says so. Gates: tsc 0, eslint 0 errors (2 old warnings), JS 3,012/3,012. Package
 `~/Downloads/VidoraX-1.3.3-Play-Release/` — upload 1.3.3, not 1.3.1/1.3.2.
