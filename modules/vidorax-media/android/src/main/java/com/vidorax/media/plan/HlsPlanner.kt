@@ -367,7 +367,10 @@ internal class HlsPlanner(
     if (master.sessionKeyDrmInitData.isNotEmpty()) {
       return refuse(ProbeFailure.DRM_PROTECTED, "stream declares a session key (DRM)")
     }
+    // An EXT-X-I-FRAME-STREAM-INF playlist (Media3 lists it as a variant flagged trick-play) holds only keyframes for
+    // seek thumbnails: never a quality to download or record (a frame every second or two, and no sound).
     val candidates = master.variants.mapNotNull { variant ->
+      if (variant.format.roleFlags and C.ROLE_FLAG_TRICK_PLAY != 0) return@mapNotNull null
       val absolute = resolve(sourceUrl, variant.url.toString()) ?: return@mapNotNull null
       Candidate(absolute, variant.format, needsAudioMux(master, variant), variant.audioGroupId).also {
         it.decodable = decoders.canDecode(it.format.codecs, it.width, it.height)

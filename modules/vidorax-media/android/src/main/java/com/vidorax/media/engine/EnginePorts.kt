@@ -373,23 +373,32 @@ internal interface LiveRecordControl {
 
 /**
  * F6: the control two tracks of one recording (a video and its separate audio rendition) share: Stop for both, and
- * once either track has ended — for any reason — a stop for the other, so they cover the same stretch of the stream.
+ * once either track has stopped (Stop, maximum length, low storage, a stall, a format change), a stop for the other,
+ * so they cover the same stretch of the stream. When the stream itself ended, the other track still records up to its
+ * own playlist's end (its last segment is the stream's too), for at most [ENDED_GRACE_MS].
  * [firstReason] is why the first one ended (the recording's reason).
  */
 internal class SharedLiveStop(private val control: LiveRecordControl) : LiveRecordControl {
-  private val first = AtomicReference<LiveStopReason?>(null)
+  private class First(val reason: LiveStopReason, val atMs: Long)
 
-  val firstReason: LiveStopReason? get() = first.get()
+  private val first = AtomicReference<First?>(null)
+
+  val firstReason: LiveStopReason? get() = first.get()?.reason
 
   fun ended(reason: LiveStopReason) {
-    first.compareAndSet(null, reason)
+    first.compareAndSet(null, First(reason, control.now()))
   }
 
   override fun now(): Long = control.now()
 
   override fun freeBytes(): Long = control.freeBytes()
 
-  override val stopRequested: Boolean get() = control.stopRequested || first.get() != null
+  override val stopRequested: Boolean
+    get() {
+      if (control.stopRequested) return true
+      val ended = first.get() ?: return false
+      return ended.reason != LiveStopReason.ENDED || control.now() - ended.atMs >= ENDED_GRACE_MS
+    }
 
   override suspend fun pause(ms: Long): Boolean {
     // In slices, so the other track ending is noticed within one of them.
@@ -403,8 +412,11 @@ internal class SharedLiveStop(private val control: LiveRecordControl) : LiveReco
     }
   }
 
-  private companion object {
+  internal companion object {
     const val PAUSE_SLICE_MS = 250L
+
+    /** How long the other track may still record after one track saw the stream end (its playlist's next reload). */
+    const val ENDED_GRACE_MS = 30_000L
   }
 }
 

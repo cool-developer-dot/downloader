@@ -265,6 +265,44 @@ class RemuxerTest {
   }
 
   @Test
+  fun `a live recording's sound that runs past its picture is trimmed, not refused`() = runBlocking {
+    // One live stream's two playlists, recorded side by side: the sound playlist was read one segment later, so it
+    // lasts 2.5 s longer than the picture. A download with these lengths is refused; a recording keeps the picture.
+    val video = TrackFile(fixture("split-video-6s.mp4"), TrackContainer.MP4)
+    val audio = TrackFile(fixture("live-audio-8s.mp4"), TrackContainer.MP4)
+    val download = MediaProcessor().process(ProcessingInput.Split(video, audio), File(tmp.root, "download").apply { mkdirs() })
+    assertEquals(DownloadErrorCode.TRACK_MISMATCH, (download as ProcessingResult.Failed).code)
+
+    val result = MediaProcessor().process(ProcessingInput.Split(video, audio, sameTimeline = true), tmp.root)
+    result as ProcessingResult.Done
+    assertEquals(ProcessingOperation.MERGE, result.operation)
+    val times = sampleTimes(result.file)
+    val picture = times.getValue(TrackKind.VIDEO)
+    val sound = times.getValue(TrackKind.AUDIO)
+    assertEquals(0L, picture.min())
+    assertTrue("sound starts with the picture", sound.min() < 50_000)
+    assertTrue("no sound after the last picture: ${sound.max()} vs ${picture.max()}", sound.max() <= picture.max())
+    assertTrue("the sound under the picture is kept", sound.max() > picture.max() - 200_000)
+  }
+
+  @Test
+  fun `a live recording's sound that starts before its picture is trimmed to the first picture`() = runBlocking {
+    // The video playlist was read one segment later: its first picture comes 2.5 s into the sound.
+    val video = TrackFile(fixture("split-video-6s.mp4"), TrackContainer.MP4, timeOffsetUs = 2_500_000)
+    val audio = TrackFile(fixture("live-audio-8s.mp4"), TrackContainer.MP4)
+
+    val result = MediaProcessor().process(ProcessingInput.Split(video, audio, sameTimeline = true), tmp.root)
+    result as ProcessingResult.Done
+    val times = sampleTimes(result.file)
+    val picture = times.getValue(TrackKind.VIDEO)
+    val sound = times.getValue(TrackKind.AUDIO)
+    assertEquals("the file starts with the first picture", 0L, picture.min())
+    assertTrue("the 2.5 s of sound before it are gone: ${sound.min()}", sound.min() in 0L until 50_000L)
+    assertTrue(sound.max() <= picture.max())
+    assertTrue("the sound under the picture is kept (6 s)", sound.max() - sound.min() > 5_500_000)
+  }
+
+  @Test
   fun `processor keeps a WMV it cannot read`() = runBlocking {
     val wmv = fixture("video.wmv")
     val result = MediaProcessor().process(ProcessingInput.Single(TrackFile(wmv, TrackContainer.UNKNOWN)), tmp.root)

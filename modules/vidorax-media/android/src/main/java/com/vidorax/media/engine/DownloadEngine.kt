@@ -1261,7 +1261,7 @@ internal class DownloadEngine(
     val video = TrackFile(part, MediaProcessor.trackContainer(container))
     if (sound != null) {
       // Two tracks are always merged into one MP4; each keeps the stream's clock, so they stay in sync.
-      val input = ProcessingInput.Split(video, TrackFile(audioPartFor(id), MediaProcessor.trackContainer(sound.container)))
+      val input = ProcessingInput.Split(video, TrackFile(audioPartFor(id), MediaProcessor.trackContainer(sound.container)), sameTimeline = true)
       processAndFinalize(id, gen, start, input, keptContainer = container, contentType = null)
       return
     }

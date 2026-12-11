@@ -318,6 +318,7 @@ class HlsPlannerTest {
     hi/index.m3u8?t=hi
     #EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1280x720,CODECS="avc1.64001f,mp4a.40.2"
     https://cdn.example.org/mid/index.m3u8
+    #EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=90000,RESOLUTION=1920x1080,CODECS="avc1.640028",URI="hi/keyframes.m3u8"
   """
 
   private fun serveVariants() {
@@ -332,6 +333,7 @@ class HlsPlannerTest {
 
     assertEquals(url("/m/hi/index.m3u8?t=hi"), plan.selected!!.id)
     assertEquals(1080, plan.selected!!.height)
+    // The keyframes-only (I-frame) playlist is a seek aid, not a quality.
     assertEquals(listOf(1080, 720, 360), plan.variants.map { it.height })
     assertEquals(listOf(5_000_000L, 2_500_000L, 800_000L), plan.variants.map { it.bitrate })
     assertEquals(30.0, plan.variants[0].frameRate!!, 0.01)
@@ -734,6 +736,7 @@ class HlsPlannerTest {
       h264-480.m3u8
       #EXT-X-STREAM-INF:BANDWIDTH=400000,RESOLUTION=384x240,CODECS="avc1.42000d,mp4a.40.2",AUDIO="group_A1"
       h264-240.m3u8
+      #EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=69000,RESOLUTION=768x480,CODECS="avc1.42001f",URI="keyframes/h264-480.m3u8"
       """,
     )
     val cmaf = { name: String ->
@@ -755,7 +758,9 @@ class HlsPlannerTest {
     playlist("/ls/aac-64.m3u8", cmaf("aac-64"))
 
     val plan = ready(planLive("/ls/master.m3u8"))
+    // Not the keyframes-only (I-frame) playlist, although it is the one variant without a separate sound.
     assertEquals(url("/ls/h264-480.m3u8"), plan.mediaPlaylistUrl)
+    assertEquals(listOf(480, 240), plan.variants.map { it.height })
     val audio = plan.audio ?: error("the separate sound is recorded too")
     assertEquals("the variant's own audio group", url("/ls/aac-128.m3u8"), audio.mediaPlaylistUrl)
     assertNotNull("the sound is recorded live, like the video", audio.live)

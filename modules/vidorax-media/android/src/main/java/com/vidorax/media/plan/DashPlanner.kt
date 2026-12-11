@@ -140,8 +140,10 @@ internal class DashPlanner(
     }
 
     val periodDurationUs = manifest.getPeriodDurationUs(0).takeIf { it != C.TIME_UNSET && it > 0 }
+    // A trick-mode set (dashif trickmode property; Media3 flags it trick-play) holds only keyframes for fast seeking:
+    // never a quality to download.
     val candidates = videoSets.flatMapIndexed { setIndex, set ->
-      set.representations.mapIndexed { repIndex, rep ->
+      set.representations.withIndex().filter { (_, rep) -> rep.format.roleFlags and C.ROLE_FLAG_TRICK_PLAY == 0 }.map { (repIndex, rep) ->
         Candidate(rep.format.id ?: "rep-$setIndex-$repIndex", rep, trackSource(manifestUrl, rep, periodDurationUs, "video")).also {
           it.decodable = decoders.canDecode(it.format.codecs, it.width, it.height)
         }

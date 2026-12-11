@@ -27,8 +27,15 @@ internal sealed interface ProcessingInput {
   /** One file with everything in it (a progressive download, a muxed HLS/DASH stream). */
   data class Single(val track: TrackFile) : ProcessingInput
 
-  /** Video and audio downloaded separately (split files, HLS/DASH separate audio): always merged. */
-  data class Split(val video: TrackFile, val audio: TrackFile) : ProcessingInput
+  /**
+   * Video and audio downloaded separately (split files, HLS/DASH separate audio): always merged.
+   *
+   * [sameTimeline]: the two playlists of one live stream, recorded side by side. They are one stream's tracks by
+   * construction and in sync by their timestamps, but each recording starts and stops at its own playlist's segment
+   * edges, so their lengths differ by up to a segment: the sound outside the picture is dropped instead of the merge
+   * being refused as two different videos' tracks.
+   */
+  data class Split(val video: TrackFile, val audio: TrackFile, val sameTimeline: Boolean = false) : ProcessingInput
 }
 
 internal enum class ProcessingOperation { KEEP, REMUX, MERGE, TRANSCODE }
@@ -96,7 +103,7 @@ internal class MediaProcessor(
     try {
       when (input) {
         is ProcessingInput.Single -> single(input.track, workDir, onProgress)
-        is ProcessingInput.Split -> split(input.video, input.audio, workDir, onProgress)
+        is ProcessingInput.Split -> split(input.video, input.audio, workDir, onProgress, input.sameTimeline)
       }
     } catch (e: ProcessingException) {
       ProcessingResult.Failed(e.code, e.message ?: "processing failed")
@@ -262,6 +269,7 @@ internal class MediaProcessor(
     audioFile: TrackFile,
     workDir: File,
     onProgress: (ProcessingStage, Double?) -> Unit,
+    sameTimeline: Boolean = false,
   ): ProcessingResult {
     val videoInfo = MediaFiles.read(videoFile.file, videoFile.container)
       ?: return ProcessingResult.Failed(DownloadErrorCode.INVALID_MEDIA, "The downloaded video track cannot be read")
@@ -274,10 +282,11 @@ internal class MediaProcessor(
       ?: return ProcessingResult.Failed(DownloadErrorCode.VIDEO_TRACK_MISSING, "The video track has no picture")
     val audio = audioInfo.audio
       ?: return ProcessingResult.Failed(DownloadErrorCode.AUDIO_TRACK_MISSING, "The audio track has no sound")
-    // Never merge the tracks of two different videos: their lengths must agree.
+    // Never merge the tracks of two different videos: their lengths must agree (a live recording's two playlists
+    // are one stream's, cut at their own segment edges: the remux trims the sound to the picture instead).
     val vd = videoInfo.durationUs
     val ad = audioInfo.durationUs
-    if (vd != null && ad != null && !lengthsAgree(vd, ad)) {
+    if (!sameTimeline && vd != null && ad != null && !lengthsAgree(vd, ad)) {
       return ProcessingResult.Failed(
         DownloadErrorCode.TRACK_MISMATCH,
         "The audio (${ad / 1000} ms) does not belong to this video (${vd / 1000} ms)",
@@ -295,13 +304,13 @@ internal class MediaProcessor(
       // codec configuration record an MP4 could carry.
       video.mimeType in Remuxer.WEBM_VIDEO && audio.mimeType in Remuxer.WEBM_AUDIO -> {
         onProgress(ProcessingStage.MERGING, 0.0)
-        val out = remux(sources, File(workDir, PROCESSED_WEBM), OutputContainer.WEBM) { onProgress(ProcessingStage.MERGING, it) }
-        return verified(out.output, expectAudio = true, expectedDurationUs = expected, operation = ProcessingOperation.MERGE, onProgress, out)
+        val out = remux(sources, File(workDir, PROCESSED_WEBM), OutputContainer.WEBM, sameTimeline) { onProgress(ProcessingStage.MERGING, it) }
+        return verified(out.output, expectAudio = true, expectedDurationUs = expected, operation = ProcessingOperation.MERGE, onProgress, out, sameTimeline)
       }
       mp4Carries(video) && audio.mimeType in Remuxer.MP4_AUDIO -> {
         onProgress(ProcessingStage.MERGING, 0.0)
-        val out = remux(sources, File(workDir, PROCESSED_MP4), OutputContainer.MP4) { onProgress(ProcessingStage.MERGING, it) }
-        return verified(out.output, expectAudio = true, expectedDurationUs = expected, operation = ProcessingOperation.MERGE, onProgress, out)
+        val out = remux(sources, File(workDir, PROCESSED_MP4), OutputContainer.MP4, sameTimeline) { onProgress(ProcessingStage.MERGING, it) }
+        return verified(out.output, expectAudio = true, expectedDurationUs = expected, operation = ProcessingOperation.MERGE, onProgress, out, sameTimeline)
       }
     }
     val transcodeVideo = !mp4Carries(video)
@@ -313,7 +322,7 @@ internal class MediaProcessor(
       return ProcessingResult.Failed(DownloadErrorCode.TRANSCODE_FAILED, "This device cannot decode ${audio.mimeType}")
     }
     val merged = transcodeAndMerge(videoFile, audioFile, transcodeVideo, transcodeAudio, workDir, onProgress)
-    return verified(merged.output, expectAudio = true, expectedDurationUs = expected, operation = ProcessingOperation.TRANSCODE, onProgress, merged)
+    return verified(merged.output, expectAudio = true, expectedDurationUs = expected, operation = ProcessingOperation.TRANSCODE, onProgress, merged, sameTimeline)
   }
 
   // --- helpers ---
@@ -322,11 +331,12 @@ internal class MediaProcessor(
     sources: List<RemuxSource>,
     output: File,
     container: OutputContainer,
+    trimAudioToVideo: Boolean = false,
     onProgress: (Double) -> Unit,
   ): RemuxOutcome {
     val context = currentCoroutineContext()
     // Blocking, on this IO thread; cancellation is honoured between samples (never by interrupting file I/O).
-    return remuxer.remux(sources, output, container, onProgress, ensureActive = { context.ensureActive() })
+    return remuxer.remux(sources, output, container, onProgress, ensureActive = { context.ensureActive() }, trimAudioToVideo = trimAudioToVideo)
   }
 
   /**
@@ -340,6 +350,7 @@ internal class MediaProcessor(
     operation: ProcessingOperation,
     onProgress: (ProcessingStage, Double?) -> Unit,
     remux: RemuxOutcome? = null,
+    sameTimeline: Boolean = false,
   ): ProcessingResult {
     onProgress(ProcessingStage.VERIFYING, null)
     val container = if (output.name.endsWith(".webm")) TrackContainer.WEBM else TrackContainer.MP4
@@ -365,9 +376,11 @@ internal class MediaProcessor(
       )
     }
     // Merged tracks start together and last as long as each other: otherwise they are not one video's (fragmented
-    // sources often state no length up front, so this is decided from the samples that were actually written).
+    // sources often state no length up front, so this is decided from the samples that were actually written). A live
+    // recording's two playlists start and stop at their own segment edges: one stream's tracks, kept in sync by their
+    // timestamps, with the sound already trimmed to the picture.
     val audioSpan = remux?.audioSpanUs
-    if (audioSpan != null) {
+    if (audioSpan != null && !sameTimeline) {
       val videoSpan = remux.videoSpanUs
       if (abs(videoSpan.first - audioSpan.first) > MAX_START_SKEW_US) {
         output.delete()
