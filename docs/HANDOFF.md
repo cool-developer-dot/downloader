@@ -2896,6 +2896,29 @@ new). APK `~/Downloads/VidoraX-saved-builds/files-big-folders-8f530f3e-fix-20261
 Not changed (by design, F12): the Files tab's type tiles count VidoraX's own files, not the added folders' — the
 tester's phone had no downloads, so all six showed "Nothing here yet". Real-phone check of a 10,000+ photo Camera open.
 
+### 4.53 Search: a typed address always opens; release 1.3.2 (versionCode 8) (branch `release/1.3.2`, 2026-12-11)
+
+Tester's second video (1.3.1): Browser start page → Search → "google.com" (and "dailymotion.com") → the keyboard's ✓ →
+the Search screen closed onto the start page and nothing loaded, every time. The screen only closes when the address
+was accepted (`open` → `openPastedLink` true), so the load was handed on and lost: a bare domain goes to
+`loadNowOrWhenReady`, which parks it in `pendingNavigationService` when the tab has no registered page at that moment,
+and `BrowserScreen`'s consumer then **dropped it silently when its tab was gone** and **waited for good when that tab's
+page never registered**. Not reproduced on the emulator (Gboard; one or several tabs; after Close all tabs; with "Open
+the start page" at startup; typing by key taps): there the tab's page is always up and the address loads in 1–2 s. The
+tester's keyboard is a multi-language one (en/hg/ur) with a ✓ action key that commits its suggestion with the action.
+Fixes (faf5cea4):
+
+- `planPendingNavigation` (pure, tested): a parked address loads in its tab; its tab's page not up → the tab is put back
+  in the WebView pool (`ensureActiveTabMounted`) and, after `PENDING_PAGE_WAIT_MS` 1.5 s with the Browser in front, it
+  opens in a **new tab**; its tab gone → a new tab (never over the page in front); too many tabs → the tab in front. A
+  release log line `[VidoraNav] … opening <host> in a new tab` says when the fallback ran.
+- Search submits `nativeEvent.text` (what the keyboard sent with ✓ / Go), not a possibly older `query`.
+
+Release 1.3.2 (versionCode 8) = 1.3.1 + §4.52 (big added folders) + this. Branch `release/1.3.2` from main 8f530f3e;
+tag `v1.3.2-prod8`; remote `release/1.3` and `main` fast-forwarded to it (the local `release/1.3` sits in another
+worktree and was left alone). Package `~/Downloads/VidoraX-1.3.2-Play-Release/`. Still open: a real-phone check with the
+tester's keyboard — if a typed address now opens in a new tab, the log line names the case.
+
 ## 5. How to resume
 
 1. **Read `docs/ARCHITECTURE.md` in full** if you haven't. It is the spec. Then `docs/ROADMAP.md` for what comes next.
