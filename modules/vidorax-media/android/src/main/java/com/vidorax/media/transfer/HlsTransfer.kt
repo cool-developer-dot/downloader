@@ -140,11 +140,7 @@ internal data class HlsCheckpoint(
         raf.write(json.toString().toByteArray())
         raf.fd.sync()
       }
-      try {
-        Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-      } catch (e: AtomicMoveNotSupportedException) {
-        Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
-      }
+      atomicReplace(tmp, file)
     }
   }
 }
