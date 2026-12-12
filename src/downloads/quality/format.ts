@@ -173,7 +173,11 @@ export function buildMediaInfoLine(selection: AnalyzedMediaSelection): string | 
 
 export function unsupportedReasonCopy(
   reason: AnalysisUnsupportedReason | null | undefined,
+  mediaType?: string | null,
 ): string {
+  if (mediaType === 'audio' && (reason === 'UNSUPPORTED_FORMAT' || reason === 'UNSUPPORTED_STREAM')) {
+    return 'This link is an audio file. VidoraX downloads videos only.';
+  }
   switch (reason) {
     case 'UNSUPPORTED_STREAM':
       return 'This stream was detected but can’t be downloaded yet.';
@@ -187,6 +191,14 @@ export function unsupportedReasonCopy(
       return 'No downloadable media was found at this link.';
     case 'NETWORK_ERROR':
       return 'The source couldn’t be reached. Check the link and try again.';
+    case 'ACCESS_DENIED':
+      return 'The site refused access. The link may have expired or may only work from the site’s own page.';
+    case 'NOT_FOUND':
+      return 'This file is gone: the link is dead or has expired.';
+    case 'LIVE_STREAM':
+      return 'This is a live stream, which can’t be downloaded.';
+    case 'INSECURE_SOURCE':
+      return 'This site only offers an unencrypted connection, which this app doesn’t open.';
     case 'INVALID_URL':
       return 'That link isn’t valid.';
     case 'ANALYSIS_FAILED':

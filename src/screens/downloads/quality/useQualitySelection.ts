@@ -723,6 +723,7 @@ export function useQualitySelection(
     )?.unavailableReason;
     return unsupportedReasonCopy(
       unsupportedFromOption ?? selection?.unsupportedReason ?? null,
+      selection?.mediaType,
     );
   }, [phase, progressMessage, selection]);
 

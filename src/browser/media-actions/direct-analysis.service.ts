@@ -41,6 +41,7 @@ import { recordPipelineOutcome, type PipelineOutcome } from '@/media-detection/p
 import { resolveSocialPlatform, socialPageContextStore } from '@/media-detection/social';
 import { useMediaDetectionStore } from '@/media-detection/stores';
 import { isSameDocumentUrl } from '@/media-detection/utils';
+import { buildAllowsCleartext, isPlainHttp, secureCounterpart } from '@/downloads/analyze/secure-transport';
 import { translate } from '@/localization/translate';
 import { useDownloadsStore } from '@/store/downloads';
 
@@ -465,7 +466,8 @@ export function startDirectAnalysis(input: {
           return { kind: 'failure', code: 'NETWORK', status: null, redirects: 0, elapsedMs: 0 };
         }
         const request: PageFetchRequest = {
-          url,
+          // A release build has no cleartext: a plain-http link is read over https, as the tab opens it.
+          url: !buildAllowsCleartext() && isPlainHttp(url) ? (secureCounterpart(url) ?? url) : url,
           userAgent: userAgentFor(mode, tabDesktop),
           // B11: a link opened from an incognito tab is read without (and never stores) the normal profile's cookies.
           useSessionCookies: !isIncognitoInFront(),
