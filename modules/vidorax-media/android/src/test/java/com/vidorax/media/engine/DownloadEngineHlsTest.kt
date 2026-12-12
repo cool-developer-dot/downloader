@@ -235,7 +235,7 @@ class DownloadEngineHlsTest {
       hi/index.m3u8
       """,
     )
-    playlist("/q/low/index.m3u8", mediaPlaylist("s0.ts", extra = "#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"\n"))
+    playlist("/q/low/index.m3u8", mediaPlaylist("s0.ts", extra = "#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"skd://key\",KEYFORMAT=\"com.apple.streamingkeydelivery\"\n"))
     playlist("/q/hi/index.m3u8", mediaPlaylist("s0.ts"))
     val context = RequestContext("VidoraX-Test-UA", "https://page.example/watch", null, emptyMap(), useCookies = false)
     fun probe(variant: VariantChoice?) = ProbeRequest(server.url("/q/master.m3u8").toString(), SourceKind.HLS, null, context, variant)
@@ -343,8 +343,83 @@ class DownloadEngineHlsTest {
 
   // ---------- truthful refusals ----------
 
-  @Test fun encryptedHlsFailsAsProtectedWithoutTouchingASegmentOrKey() = runBlocking {
-    playlist("/e/index.m3u8", mediaPlaylist("s0.ts", extra = "#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"\n"))
+  /** AES-128-CBC with PKCS#7, as an HLS packager writes a segment. */
+  private fun encrypt(clear: ByteArray, key: ByteArray, iv: ByteArray): ByteArray =
+    javax.crypto.Cipher.getInstance("AES/CBC/PKCS5Padding").run {
+      init(javax.crypto.Cipher.ENCRYPT_MODE, javax.crypto.spec.SecretKeySpec(key, "AES"), javax.crypto.spec.IvParameterSpec(iv))
+      doFinal(clear)
+    }
+
+  private val aesKey = ByteArray(16) { (it * 7 + 3).toByte() }
+
+  private fun sequenceIv(sequence: Int) = ByteArray(16).also { it[15] = sequence.toByte() }
+
+  @Test fun aClearKeyAes128StreamIsDecryptedIntoTheSameFileAnUnencryptedOneGives() = runBlocking {
+    // No IV on the tag, so segment N's is its media sequence number — the rule players follow.
+    playlist("/c/index.m3u8", mediaPlaylist("s0.ts", "s1.ts", extra = "#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"\n"))
+    serve("/c/key.bin", aesKey)
+    serve("/c/s0.ts", encrypt(seg0, aesKey, sequenceIv(0)))
+    serve("/c/s1.ts", encrypt(seg1, aesKey, sequenceIv(1)))
+    val engine = engine()
+    val record = engine.enqueue(request("/c/index.m3u8"))
+    engine.awaitIdle()
+
+    assertEquals(store.current(record.id)!!.errorMessage, DownloadState.COMPLETED, store.current(record.id)!!.state)
+    assertArrayEquals("decrypted, byte for byte as the clear stream", TsJoin.of(seg0, seg1), library.items[record.id]!!.file.readBytes())
+    // Once to look inside the first segment while planning, once for the download — never once per segment.
+    assertEquals("the key is fetched once for the whole download", 2, count("/c/key.bin"))
+  }
+
+  @Test fun anExplicitIvAndAKeyBehindAnotherPathAreHonoured() = runBlocking {
+    val iv = ByteArray(16) { (0xA0 + it).toByte() }
+    val hex = "0x" + iv.joinToString("") { "%02X".format(it) }
+    playlist("/x/index.m3u8", mediaPlaylist("s0.ts", "s1.ts", extra = "#EXT-X-KEY:METHOD=AES-128,URI=\"../keys/k1\",IV=$hex\n"))
+    serve("/keys/k1", aesKey)
+    serve("/x/s0.ts", encrypt(seg0, aesKey, iv))
+    serve("/x/s1.ts", encrypt(seg1, aesKey, iv))
+    val engine = engine()
+    val record = engine.enqueue(request("/x/index.m3u8"))
+    engine.awaitIdle()
+    assertEquals(DownloadState.COMPLETED, store.current(record.id)!!.state)
+    assertArrayEquals(TsJoin.of(seg0, seg1), library.items[record.id]!!.file.readBytes())
+  }
+
+  @Test fun aKeyThatIsNotAKeyNeverTurnsIntoAGarbageFile() = runBlocking {
+    playlist("/h/index.m3u8", mediaPlaylist("s0.ts", extra = "#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"\n"))
+    routes["/h/key.bin"] = { MockResponse().setHeader("Content-Type", "text/html").setBody("<html>sign in</html>") }
+    serve("/h/s0.ts", encrypt(seg0, aesKey, sequenceIv(0)))
+    val engine = engine()
+    val record = engine.enqueue(request("/h/index.m3u8"))
+    engine.awaitIdle()
+    assertEquals(DownloadState.FAILED, store.current(record.id)!!.state)
+    assertTrue(library.items.isEmpty())
+  }
+
+  @Test fun aWrongKeyFailsInsteadOfSavingNoise() = runBlocking {
+    playlist("/w/index.m3u8", mediaPlaylist("s0.ts", extra = "#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"\n"))
+    serve("/w/key.bin", ByteArray(16) { 9 })
+    serve("/w/s0.ts", encrypt(seg0, aesKey, sequenceIv(0)))
+    val engine = engine()
+    val record = engine.enqueue(request("/w/index.m3u8"))
+    engine.awaitIdle()
+    assertEquals(DownloadState.FAILED, store.current(record.id)!!.state)
+    assertTrue(library.items.isEmpty())
+  }
+
+  @Test fun anAes128StreamWhoseKeyIsForbiddenIsAnAccessProblemNotDrm() = runBlocking {
+    playlist("/f4/index.m3u8", mediaPlaylist("s0.ts", extra = "#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"\n"))
+    routes["/f4/key.bin"] = { MockResponse().setResponseCode(403) }
+    serve("/f4/s0.ts", encrypt(seg0, aesKey, sequenceIv(0)))
+    val engine = engine()
+    val record = engine.enqueue(request("/f4/index.m3u8"))
+    engine.awaitIdle()
+    val row = store.current(record.id)!!
+    assertEquals(DownloadState.FAILED, row.state)
+    assertTrue("not mislabelled as DRM: ${row.errorCode}", row.errorCode != DownloadErrorCode.DRM_PROTECTED)
+  }
+
+  @Test fun sampleAesHlsFailsAsProtectedWithoutTouchingASegmentOrKey() = runBlocking {
+    playlist("/e/index.m3u8", mediaPlaylist("s0.ts", extra = "#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"skd://key\",KEYFORMAT=\"com.apple.streamingkeydelivery\"\n"))
     val engine = engine()
     val record = engine.enqueue(request("/e/index.m3u8"))
     engine.awaitIdle()
