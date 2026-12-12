@@ -73,6 +73,22 @@ async function fetchJson(url: string, signal?: AbortSignal): Promise<unknown | n
   }
 }
 
+/** Only the site's own resolver (no generic page read): what the Browser's paste path adds to its own extraction. */
+export async function resolveSitePage(input: { url: string; finalUrl: string; signal?: AbortSignal }): Promise<PageMedia | null> {
+  let page: URL;
+  let asked: URL;
+  try {
+    page = new URL(input.finalUrl);
+    asked = new URL(input.url);
+  } catch {
+    return null;
+  }
+  const resolver = resolverFor(page) ?? resolverFor(asked);
+  const resolved = resolver ? await resolver.resolve({ url: page, signal: input.signal, fetchJson }) : null;
+  if (!resolved) return null;
+  return resolved.ok ? { ...resolved, protectedContent: false, extraction: null } : { ok: false, reason: resolved.reason };
+}
+
 /** The page's own video, or null when the page names none (the Browser's WebView is then the only reader left). */
 export async function findPageMedia(input: { url: string; finalUrl: string; signal?: AbortSignal }): Promise<PageMedia | null> {
   let page: URL;

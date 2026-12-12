@@ -8,6 +8,7 @@
  * analyzer does not resolve, the WebView detection pipeline — running for the page anyway — still handles.
  */
 
+import { resolveSitePage } from '@/downloads/analyze/page-media';
 import type { PageFetchRequest } from '@modules/vidorax-media/src/VidoraMedia.types';
 // A namespace import: Node tests' react-native stub has no ToastAndroid; it is only read when a toast is shown.
 import * as ReactNative from 'react-native';
@@ -461,6 +462,7 @@ export function startDirectAnalysis(input: {
     onPageFetched: release,
     onStage: (stage) => logDirect(`stage_${stage.step}`, { sessionId: session.id, mode: stage.mode, ms: stage.ms, candidates: stage.candidates ?? null }),
     ports: {
+      resolvePage: ({ url: asked, finalUrl, signal: resolveSignal }) => resolveSitePage({ url: asked, finalUrl, signal: resolveSignal }),
       fetchPage: async ({ url, mode, commitCookies }) => {
         if (!engine?.fetchPage) {
           return { kind: 'failure', code: 'NETWORK', status: null, redirects: 0, elapsedMs: 0 };
