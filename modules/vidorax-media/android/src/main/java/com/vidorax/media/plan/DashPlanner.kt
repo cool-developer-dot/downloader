@@ -68,6 +68,8 @@ internal data class DashPlan(
   /** The download's audio (its own or the separate track), for the quality sheet. */
   val audio: ProbeAudioTrack?,
   val durationMs: Long?,
+  /** The manifest has no picture: [video] is then the audio track itself (the file the download saves). */
+  val audioOnly: Boolean = false,
 ) {
   /**
    * The one complete file that already is the whole video (audio muxed in, or no audio anywhere in the manifest):
@@ -126,26 +128,35 @@ internal class DashPlanner(
   private fun classify(manifestUrl: String, manifest: DashManifest, choice: VariantChoice?): DashPlanResult {
     if (manifest.dynamic) return refuse(ProbeFailure.LIVE_UNSUPPORTED, "live DASH stream")
     if (manifest.periodCount == 0) return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "DASH manifest has no periods")
-    if (manifest.periodCount > 1) return refuse(ProbeFailure.UNSUPPORTED_FORMAT, MULTI_PERIOD)
+    val periods = manifest.periodCount
 
     val sets = manifest.getPeriod(0).adaptationSets
-    // The text scan normally refuses first; parsed DRM data is protection too.
-    if (sets.any { set -> set.representations.any { it.format.drmInitData != null } }) {
+    // The text scan normally refuses first; parsed DRM data is protection too (in any period).
+    if ((0 until periods).any { p -> manifest.getPeriod(p).adaptationSets.any { set -> set.representations.any { it.format.drmInitData != null } } }) {
       return refuse(ProbeFailure.DRM_PROTECTED, "DRM-protected DASH")
     }
     val audioSets = sets.filter { it.type == C.TRACK_TYPE_AUDIO }
     val videoSets = sets.filter { it.type == C.TRACK_TYPE_VIDEO }
-    if (videoSets.isEmpty()) {
-      return refuse(ProbeFailure.UNSUPPORTED_FORMAT, if (audioSets.isNotEmpty()) "audio-only DASH stream" else "DASH manifest has no video")
-    }
+    if (videoSets.isEmpty() && audioSets.isEmpty()) return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "DASH manifest has no video")
 
     val periodDurationUs = manifest.getPeriodDurationUs(0).takeIf { it != C.TIME_UNSET && it > 0 }
+    // Several periods are one stream when each of them continues the last: the length of all of them is the length.
+    val totalUs = if (periods == 1) periodDurationUs else periodLengthsUs(manifest)?.sum()
+    if (videoSets.isEmpty()) {
+      return planAudioOnly(manifestUrl, manifest, audioSets, choice, periodDurationUs, totalUs)
+    }
+    // With several periods only a representation that every period lists (same id, same codecs) can be followed.
+    val followed = { type: Int, rep: Representation -> periods == 1 || followsThroughPeriods(manifest, type, rep) }
     val candidates = videoSets.flatMapIndexed { setIndex, set ->
-      set.representations.mapIndexed { repIndex, rep ->
+      set.representations.mapIndexedNotNull { repIndex, rep ->
+        if (!followed(C.TRACK_TYPE_VIDEO, rep)) return@mapIndexedNotNull null
         Candidate(rep.format.id ?: "rep-$setIndex-$repIndex", rep, trackSource(manifestUrl, rep, periodDurationUs, "video")).also {
           it.decodable = decoders.canDecode(it.format.codecs, it.width, it.height)
         }
       }
+    }
+    if (candidates.isEmpty() && periods > 1) {
+      return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "the periods do not share a video representation (different ids or codecs)")
     }
     if (candidates.isEmpty()) return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "DASH manifest lists no video representations")
 
@@ -166,8 +177,8 @@ internal class DashPlanner(
       audioTrack = null
       audioInfo = selected.ownAudio()
     } else {
-      val audio = selectAudio(manifestUrl, audioSets, choice, periodDurationUs)
-        ?: return refuse(ProbeFailure.AUDIO_TRACK_MISSING, "no downloadable audio representation for this video")
+      val audio = selectAudio(manifestUrl, audioSets.filterFollowed(manifest, periods), choice, periodDurationUs)
+        ?: return refuse(ProbeFailure.AUDIO_TRACK_MISSING, noAudioMessage(manifest, "no downloadable audio representation for this video"))
       val source = audio.source ?: return refuse(ProbeFailure.AUDIO_TRACK_MISSING, "unusable audio representation URL")
       unusable(source)?.let { return it }
       audioTrack = audio.toTrack(source)
@@ -175,18 +186,178 @@ internal class DashPlanner(
     }
 
     val audioBits = audioTrack?.let { track -> audioSets.flatMap { it.representations }.firstOrNull { it.format.id == track.representationId }?.let { bitrateOf(it.format) } }
-    val variants = candidates.filter { it.eligible }.sortedWith(BEST_FIRST).map { it.toProbeVariant(periodDurationUs, audioBits) }
-    return DashPlanResult.Ready(
-      DashPlan(
-        manifestUrl = manifestUrl,
-        video = selected.toTrack(videoSource),
-        audioTrack = audioTrack,
-        selected = selected.toProbeVariant(periodDurationUs, audioBits),
-        variants = variants,
-        audio = audioInfo,
-        durationMs = periodDurationUs?.let { it / 1000 },
-      ),
+    val variants = candidates.filter { it.eligible }.sortedWith(BEST_FIRST).map { it.toProbeVariant(totalUs, audioBits) }
+    val plan = DashPlan(
+      manifestUrl = manifestUrl,
+      video = selected.toTrack(videoSource),
+      audioTrack = audioTrack,
+      selected = selected.toProbeVariant(totalUs, audioBits),
+      variants = variants,
+      audio = audioInfo,
+      durationMs = totalUs?.let { it / 1000 },
     )
+    return if (periods == 1) DashPlanResult.Ready(plan) else joinPeriods(manifestUrl, manifest, plan, C.TRACK_TYPE_VIDEO)
+  }
+
+  /**
+   * A manifest with no picture: the best audio representation is the download (a single file, or init + segments
+   * that make an M4A). WebM/Ogg audio inside DASH segments is refused by name rather than saved as something else.
+   */
+  private fun planAudioOnly(
+    manifestUrl: String,
+    manifest: DashManifest,
+    audioSets: List<AdaptationSet>,
+    choice: VariantChoice?,
+    periodDurationUs: Long?,
+    totalUs: Long?,
+  ): DashPlanResult {
+    val audio = selectAudio(manifestUrl, audioSets.filterFollowed(manifest, manifest.periodCount), choice, periodDurationUs)
+      ?: return refuse(ProbeFailure.AUDIO_TRACK_MISSING, noAudioMessage(manifest, "no downloadable audio representation"))
+    val source = audio.source ?: return refuse(ProbeFailure.AUDIO_TRACK_MISSING, "unusable audio representation URL")
+    unusable(source)?.let { return it }
+    val track = audio.toTrack(source)
+    if (source is DashTrackSource.Segments && !isMp4Audio(track.containerMimeType)) {
+      return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "audio-only DASH in ${track.containerMimeType ?: "an unknown container"} segments is not supported")
+    }
+    val plan = DashPlan(
+      manifestUrl = manifestUrl,
+      video = track,
+      audioTrack = null,
+      selected = ProbeVariant(
+        id = audio.id, width = null, height = null, bitrate = audio.bitrate, frameRate = null, videoCodec = null,
+        needsAudioMux = false,
+        estimatedBytes = audio.bitrate?.let { bits -> totalUs?.let { HlsPlanner.estimateBytes(bits, it) } },
+        decodable = true,
+      ),
+      variants = emptyList(),
+      audio = audio.info(),
+      durationMs = totalUs?.let { it / 1000 },
+      audioOnly = true,
+    )
+    return if (manifest.periodCount == 1) DashPlanResult.Ready(plan) else joinPeriods(manifestUrl, manifest, plan, C.TRACK_TYPE_AUDIO)
+  }
+
+  private fun noAudioMessage(manifest: DashManifest, single: String) =
+    if (manifest.periodCount > 1) "the periods do not share an audio representation (different ids or codecs)" else single
+
+  private fun isMp4Audio(mime: String?) = mime == MimeTypes.AUDIO_MP4 || mime == "audio/x-m4a"
+
+  private fun List<AdaptationSet>.filterFollowed(manifest: DashManifest, periods: Int): List<AdaptationSet> =
+    if (periods == 1) this else map { set ->
+      AdaptationSet(
+        set.id, set.type, set.representations.filter { followsThroughPeriods(manifest, C.TRACK_TYPE_AUDIO, it) },
+        set.accessibilityDescriptors, set.essentialProperties, set.supplementalProperties,
+      )
+    }
+
+  // --- several periods ---
+
+  /** Every period's length, or null when one of them has none (an open-ended last period of a live-style manifest). */
+  private fun periodLengthsUs(manifest: DashManifest): List<Long>? {
+    val lengths = (0 until manifest.periodCount).map { manifest.getPeriodDurationUs(it) }
+    return if (lengths.any { it == C.TIME_UNSET || it <= 0 }) null else lengths
+  }
+
+  private fun representationIn(manifest: DashManifest, period: Int, type: Int, id: String?): Representation? {
+    if (id == null) return null
+    return manifest.getPeriod(period).adaptationSets.filter { it.type == type }
+      .flatMap { it.representations }.firstOrNull { it.format.id == id }
+  }
+
+  /** The representation exists, with the same codecs and container, in every period. */
+  private fun followsThroughPeriods(manifest: DashManifest, type: Int, rep: Representation): Boolean {
+    val id = rep.format.id ?: return false
+    return (1 until manifest.periodCount).all { p ->
+      val other = representationIn(manifest, p, type, id) ?: return@all false
+      other.format.codecs == rep.format.codecs && other.format.containerMimeType == rep.format.containerMimeType
+    }
+  }
+
+  /**
+   * Joins the periods of the chosen track(s) into one segment list — only when each period provably continues the
+   * one before: same representation and codecs, the very same init section (so one init serves every fragment),
+   * and a media timeline that picks up where the last one ended. Anything else is refused with the reason,
+   * never joined into a file that jumps, repeats or breaks.
+   */
+  private fun joinPeriods(manifestUrl: String, manifest: DashManifest, plan: DashPlan, primaryType: Int): DashPlanResult {
+    val lengths = periodLengthsUs(manifest) ?: return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "multi-period DASH with a period of unknown length cannot be joined")
+    val primary = when (val joined = joinTrack(manifestUrl, manifest, lengths, primaryType, plan.video, if (primaryType == C.TRACK_TYPE_AUDIO) "audio" else "video")) {
+      is Joined.Failed -> return refuse(ProbeFailure.UNSUPPORTED_FORMAT, joined.reason)
+      is Joined.Ok -> joined.track
+    }
+    val audioTrack = plan.audioTrack?.let { track ->
+      when (val joined = joinTrack(manifestUrl, manifest, lengths, C.TRACK_TYPE_AUDIO, track, "audio")) {
+        is Joined.Failed -> return refuse(ProbeFailure.UNSUPPORTED_FORMAT, joined.reason)
+        is Joined.Ok -> joined.track
+      }
+    }
+    unusable(primary.source)?.let { return it }
+    audioTrack?.let { unusable(it.source) }?.let { return it }
+    return DashPlanResult.Ready(plan.copy(video = primary, audioTrack = audioTrack))
+  }
+
+  private sealed interface Joined {
+    class Ok(val track: DashTrack) : Joined
+
+    class Failed(val reason: String) : Joined
+  }
+
+  private fun joinTrack(manifestUrl: String, manifest: DashManifest, lengths: List<Long>, type: Int, first: DashTrack, role: String): Joined {
+    val firstSegments = (first.source as? DashTrackSource.Segments)?.plan
+      ?: return Joined.Failed("multi-period DASH whose representations are single files cannot be joined")
+    val id = first.representationId
+    var previous = representationIn(manifest, 0, type, id) as? Representation.MultiSegmentRepresentation
+      ?: return Joined.Failed("period 1 has no segmented representation '$id'")
+    val segments = ArrayList(firstSegments.segments)
+    var previousEndUs = mediaEndUs(previous, lengths[0])
+    for (p in 1 until manifest.periodCount) {
+      val rep = representationIn(manifest, p, type, id)
+        ?: return Joined.Failed("period ${p + 1} has no $role representation '$id'")
+      if (rep.format.codecs != previous.format.codecs) {
+        return Joined.Failed("period ${p + 1} changes the $role codecs (${previous.format.codecs} -> ${rep.format.codecs})")
+      }
+      val multi = rep as? Representation.MultiSegmentRepresentation
+        ?: return Joined.Failed("period ${p + 1} lists the $role representation '$id' as a single file")
+      if (initOf(multi) != initOf(previous)) {
+        return Joined.Failed("period ${p + 1} has a different $role init section than period $p, so the periods cannot be one file")
+      }
+      val startUs = mediaStartUs(multi)
+      val gapUs = startUs - previousEndUs
+      if (kotlin.math.abs(gapUs) > MAX_PERIOD_JOIN_GAP_US) {
+        val what = if (gapUs > 0) "starts ${gapUs / 1000} ms after the previous one's $role media ended" else "restarts its $role media time ${-gapUs / 1000} ms before the previous one's end"
+        return Joined.Failed("period ${p + 1} $what: the periods were cut separately, not as one continuous timeline")
+      }
+      val source = trackSource(manifestUrl, multi, lengths[p], role) as? DashTrackSource.Segments
+        ?: return Joined.Failed("period ${p + 1} lists no bounded $role segments")
+      segments += source.plan.segments
+      previous = multi
+      previousEndUs = mediaEndUs(multi, lengths[p])
+    }
+    val duration = segments.sumOf { it.durationUs }
+    val rep0 = representationIn(manifest, 0, type, id)!!
+    val joined = firstSegments.copy(
+      segments = segments,
+      durationUs = duration,
+      fingerprint = fingerprint(role, rep0, segments, firstSegments.inits.firstOrNull()),
+      estimatedBytes = firstSegments.estimatedBytes?.let { it * duration / firstSegments.durationUs.coerceAtLeast(1) },
+    )
+    return Joined.Ok(first.copy(source = DashTrackSource.Segments(joined)))
+  }
+
+  /** Where the init section is: a URL plus byte range, so two periods with equal inits compare equal. */
+  private fun initOf(rep: Representation.MultiSegmentRepresentation): Triple<String, Long, Long>? =
+    rep.initializationUri?.let { Triple(it.resolveUriString(rep.baseUrls.firstOrNull()?.url ?: ""), it.start, it.length) }
+
+  /** The media time (as the samples are stamped) of the representation's first segment. */
+  private fun mediaStartUs(rep: Representation.MultiSegmentRepresentation): Long {
+    val index = rep.index ?: return 0
+    return index.getTimeUs(index.firstSegmentNum) + rep.presentationTimeOffsetUs
+  }
+
+  private fun mediaEndUs(rep: Representation.MultiSegmentRepresentation, periodUs: Long): Long {
+    val index = rep.index ?: return 0
+    val last = index.firstSegmentNum + index.getSegmentCount(periodUs) - 1
+    return index.getTimeUs(last) + index.getDurationUs(last, periodUs) + rep.presentationTimeOffsetUs
   }
 
   /** A track whose bytes live on a blocked or private host. */
@@ -453,7 +624,8 @@ internal class DashPlanner(
     /** Same bound as an HLS playlist: even hours of 2 s segments stay well under it. */
     const val MAX_SEGMENTS = HlsPlanner.MAX_SEGMENTS
     const val UNRESOLVABLE_SEGMENTS = "DASH representations list no bounded set of segments"
-    const val MULTI_PERIOD = "multi-period DASH is not supported"
+    /** A period may start this far from where the previous one's media ended (a frame or two of rounding) and still be one stream. */
+    const val MAX_PERIOD_JOIN_GAP_US = 250_000L
 
     private val BEST_FIRST = compareByDescending<Candidate> { it.height != null }
       .thenByDescending { it.height ?: 0 }
@@ -470,7 +642,7 @@ internal class DashPlanner(
       kind = SourceKind.DASH,
       finalUrl = plan.manifestUrl,
       contentType = "application/dash+xml",
-      container = media?.container ?: Container.MP4,
+      container = media?.container ?: if (plan.audioOnly) Container.M4A else Container.MP4,
       sizeBytes = media?.sizeBytes ?: plan.selected.estimatedBytes,
       resumable = media?.resumable ?: true,
       variants = plan.variants,

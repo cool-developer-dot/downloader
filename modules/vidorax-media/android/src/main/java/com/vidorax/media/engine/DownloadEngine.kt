@@ -1044,6 +1044,7 @@ internal class DownloadEngine(
         gen,
         start,
         dashJobs(id, resolved),
+        audioContainer = if (resolved.plan.audioOnly) Container.M4A else null,
         reResolve = {
           when (val again = dashOrFail(id, gen, start, expired = true)) {
             is DashResolution.Tracks -> dashJobs(id, again)
@@ -1062,7 +1063,7 @@ internal class DownloadEngine(
   /** A DASH download's tracks: the video representation and, when separate, its audio — each a file or segments. */
   private fun dashJobs(id: String, resolved: DashResolution.Tracks): List<TrackJob> {
     val plan = resolved.plan
-    val video = dashJob(plan.video, TrackRole.VIDEO, partFileFor(id), checkpointFileFor(id), resolved.video?.sizeBytes)
+    val video = dashJob(plan.video, if (plan.audioOnly) TrackRole.AUDIO else TrackRole.VIDEO, partFileFor(id), checkpointFileFor(id), resolved.video?.sizeBytes)
     val audio = plan.audioTrack?.let { dashJob(it, TrackRole.AUDIO, audioPartFor(id), audioCheckpointFor(id), resolved.audio?.sizeBytes) }
     return listOfNotNull(video, audio)
   }

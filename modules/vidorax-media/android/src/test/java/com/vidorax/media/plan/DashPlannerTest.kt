@@ -243,17 +243,104 @@ class DashPlannerTest {
     assertTrue(video.segments.all { it.initIndex == 0 })
   }
 
-  @Test fun anAudioOnlyManifestIsNotAVideo() {
+  @Test fun anAudioOnlyManifestIsPlannedAsTheAudioFileItIs() {
     manifest("/dash/audio.mpd", mpd("<Period>$audioSet</Period>"))
-    assertEquals("audio-only DASH stream", refused(plan("/dash/audio.mpd"), ProbeFailure.UNSUPPORTED_FORMAT))
+    val plan = ready(plan("/dash/audio.mpd"))
+    assertTrue(plan.audioOnly)
+    assertEquals(url("/dash/a-128.m4a"), plan.mediaUrl)
+    assertNull(plan.audioTrack)
+    assertTrue("no resolutions are offered", plan.variants.isEmpty())
+    assertEquals("a-128", plan.audio?.id)
   }
 
-  @Test fun severalPeriodsWouldNeedJoiningAndAreUnsupported() {
+  @Test fun anAudioOnlyManifestInWebmSegmentsIsRefusedByName() {
+    manifest(
+      "/dash/audio-webm.mpd",
+      mpd(
+        """<Period><AdaptationSet mimeType="audio/webm" contentType="audio"><SegmentTemplate timescale="1000" duration="2000" initialization="i.webm" media="s${'$'}Number${'$'}.webm" startNumber="1"/><Representation id="o" bandwidth="64000" codecs="opus"/></AdaptationSet></Period>""",
+      ),
+    )
+    assertEquals("audio-only DASH in audio/webm segments is not supported", refused(plan("/dash/audio-webm.mpd"), ProbeFailure.UNSUPPORTED_FORMAT))
+  }
+
+  private fun segmentedVideo(id: String, codecs: String = "avc1.64001f", init: String = "init.mp4", pto: Long = 0, start: Int = 1, bandwidth: Int = 800_000) = """
+    <AdaptationSet mimeType="video/mp4" contentType="video">
+      <SegmentTemplate timescale="1000" duration="2000" presentationTimeOffset="$pto" initialization="$init" media="$id-${'$'}Number${'$'}.m4s" startNumber="$start"/>
+      <Representation id="$id" bandwidth="$bandwidth" width="640" height="360" codecs="$codecs"/>
+    </AdaptationSet>
+  """
+
+  @Test fun periodsThatContinueEachOtherAreJoinedIntoOneSegmentList() {
+    // Period 2's media time (PTO 4 s) picks up exactly where period 1's (0..4 s) ended: one stream.
+    manifest(
+      "/dash/joined.mpd",
+      mpd(
+        """<Period id="1" duration="PT4S">${segmentedVideo("v", pto = 0, start = 1)}</Period><Period id="2" duration="PT4S">${segmentedVideo("v", pto = 4000, start = 3)}</Period>""",
+        """type="static" mediaPresentationDuration="PT8S"""",
+      ),
+    )
+    val plan = ready(plan("/dash/joined.mpd"))
+    val segments = (plan.video.source as DashTrackSource.Segments).plan
+    assertEquals(4, segments.segments.size)
+    assertEquals(1, segments.inits.size)
+    assertTrue(segments.segments.all { it.initIndex == 0 })
+    assertEquals(8_000_000L, segments.durationUs)
+    assertEquals(8_000L, plan.durationMs)
+    assertEquals(
+      listOf("v-1.m4s", "v-2.m4s", "v-3.m4s", "v-4.m4s"),
+      segments.segments.map { it.media.url.substringAfterLast('/') },
+    )
+  }
+
+  @Test fun aGapBetweenPeriodsIsRefusedNamingTheGap() {
+    manifest(
+      "/dash/gap.mpd",
+      mpd(
+        """<Period duration="PT4S">${segmentedVideo("v", pto = 0, start = 1)}</Period><Period duration="PT4S">${segmentedVideo("v", pto = 9000, start = 3)}</Period>""",
+        """type="static" mediaPresentationDuration="PT8S"""",
+      ),
+    )
+    val why = refused(plan("/dash/gap.mpd"), ProbeFailure.UNSUPPORTED_FORMAT)!!
+    assertTrue(why, why.startsWith("period 2 starts 5000 ms after the previous one's video media ended"))
+  }
+
+  @Test fun aPeriodWithAnotherInitSectionIsRefusedNamingIt() {
+    manifest(
+      "/dash/init.mpd",
+      mpd(
+        """<Period duration="PT4S">${segmentedVideo("v", init = "a.mp4")}</Period><Period duration="PT4S">${segmentedVideo("v", init = "b.mp4", pto = 4000, start = 3)}</Period>""",
+        """type="static" mediaPresentationDuration="PT8S"""",
+      ),
+    )
+    val why = refused(plan("/dash/init.mpd"), ProbeFailure.UNSUPPORTED_FORMAT)!!
+    assertTrue(why, why.contains("period 2 has a different video init section"))
+  }
+
+  @Test fun aPeriodWithOtherCodecsOrOtherRepresentationsIsRefused() {
+    manifest(
+      "/dash/codecs.mpd",
+      mpd(
+        """<Period duration="PT4S">${segmentedVideo("v", codecs = "avc1.64001f")}</Period><Period duration="PT4S">${segmentedVideo("v", codecs = "hvc1.1.6.L93", pto = 4000, start = 3)}</Period>""",
+        """type="static" mediaPresentationDuration="PT8S"""",
+      ),
+    )
+    assertEquals("the periods do not share a video representation (different ids or codecs)", refused(plan("/dash/codecs.mpd"), ProbeFailure.UNSUPPORTED_FORMAT))
+    manifest(
+      "/dash/ids.mpd",
+      mpd(
+        """<Period duration="PT4S">${segmentedVideo("v")}</Period><Period duration="PT4S">${segmentedVideo("other", pto = 4000, start = 3)}</Period>""",
+        """type="static" mediaPresentationDuration="PT8S"""",
+      ),
+    )
+    assertEquals("the periods do not share a video representation (different ids or codecs)", refused(plan("/dash/ids.mpd"), ProbeFailure.UNSUPPORTED_FORMAT))
+  }
+
+  @Test fun severalPeriodsOfSingleFilesCannotBeJoined() {
     manifest(
       "/dash/periods.mpd",
-      mpd("""<Period id="ad" duration="PT5S">${videoSet(muxed360)}</Period><Period id="main" duration="PT5S">${videoSet(muxed720)}</Period>"""),
+      mpd("""<Period id="ad" duration="PT5S">${videoSet(muxed360)}</Period><Period id="main" duration="PT5S">${videoSet(muxed360)}</Period>"""),
     )
-    assertEquals(DashPlanner.MULTI_PERIOD, refused(plan("/dash/periods.mpd"), ProbeFailure.UNSUPPORTED_FORMAT))
+    assertEquals("multi-period DASH whose representations are single files cannot be joined", refused(plan("/dash/periods.mpd"), ProbeFailure.UNSUPPORTED_FORMAT))
   }
 
   @Test fun aLiveManifestIsLive() {

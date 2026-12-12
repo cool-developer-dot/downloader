@@ -305,7 +305,8 @@ internal class Probe(
         is FileProbe.Classified -> when (val result = file.result) {
           // The manifest names a video: a representation whose bytes are an audio file is not it.
           is ProbeResult.Success ->
-            if (result.container.isAudio) DashResolution.Refused(failure(ProbeFailure.UNSUPPORTED_FORMAT, null, "Audio only: the representation has no video track"))
+            if (result.container.isAudio && plan.audioOnly) DashResolution.Ready(plan, result)
+            else if (result.container.isAudio) DashResolution.Refused(failure(ProbeFailure.UNSUPPORTED_FORMAT, null, "Audio only: the representation has no video track"))
             else DashResolution.Ready(plan, result)
           is ProbeResult.Failure -> DashResolution.Refused(result)
         }
@@ -313,7 +314,7 @@ internal class Probe(
           DashResolution.Refused(failure(ProbeFailure.UNSUPPORTED_FORMAT, null, "DASH representation is not a media file"))
       }
     }
-    val video = when (val checked = checkDashTrack(plan.video, TrackRole.VIDEO, context)) {
+    val video = when (val checked = checkDashTrack(plan.video, if (plan.audioOnly) TrackRole.AUDIO else TrackRole.VIDEO, context)) {
       is ProbeResult.Failure -> return DashResolution.Refused(checked)
       else -> checked as TrackProbe?
     }
