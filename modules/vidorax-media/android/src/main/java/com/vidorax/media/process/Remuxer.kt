@@ -200,6 +200,8 @@ internal class Remuxer {
         throw ProcessingException(DownloadErrorCode.MUX_FAILED, "finishing the file failed: ${e.message}", e)
       }
       muxer = null
+      if (container == OutputContainer.MP4 && audio?.track?.mimeType == "audio/opus") runCatching { OpusMp4Fix.patch(output) }
+      if (container == OutputContainer.WEBM && audio != null) runCatching { OpusMp4Fix.patchWebmBitDepth(output) }
       onProgress(1.0)
       completed = true
       return RemuxOutcome(
