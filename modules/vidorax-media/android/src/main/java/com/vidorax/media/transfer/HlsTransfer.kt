@@ -12,6 +12,7 @@ import com.vidorax.media.net.MediaRefusedException
 import com.vidorax.media.net.MediaRequest
 import com.vidorax.media.net.Redact
 import com.vidorax.media.plan.HlsPlan
+import com.vidorax.media.plan.HlsKeys
 import com.vidorax.media.plan.HlsPlanner
 import com.vidorax.media.plan.HlsSegmentFormat
 import com.vidorax.media.plan.HlsSegmentRef
@@ -140,11 +141,7 @@ internal data class HlsCheckpoint(
         raf.write(json.toString().toByteArray())
         raf.fd.sync()
       }
-      try {
-        Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-      } catch (e: AtomicMoveNotSupportedException) {
-        Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
-      }
+      atomicReplace(tmp, file)
     }
   }
 }
@@ -190,7 +187,7 @@ internal class HlsTransfer(private val http: HttpClient) {
         this@HlsTransfer.append(raf, writeAt, ref, context, tokens, throttle = throttle, onBytes = onBytes)
 
       override suspend fun fetch(ref: HlsSegmentRef, file: File): File =
-        fetchToFile(ref, file, context, tokens, throttle) {}
+        fetchToFile(ref, file, context, tokens, throttle, keys = null) {}
 
       override suspend fun appendFetched(raf: RandomAccessFile, writeAt: Long, file: File, url: String, onBytes: (Long) -> Unit): Long =
         appendFile(raf, writeAt, file, url, stripId3 = false, onTimestamp = {}, onBytes = onBytes)
@@ -224,12 +221,13 @@ internal class HlsTransfer(private val http: HttpClient) {
       for (i in plan.segments.indices) sums[i + 1] = sums[i] + plan.segments[i].durationUs
     }
     val tokenPropagation = TokenPropagation(plan.mediaPlaylistUrl)
+    val keys = KeyCache(http, spec.context)
 
     // Never touch the `.part` once this worker has been superseded (pause, cancel, a newer run).
     currentCoroutineContext().ensureActive()
     // Segments fetched ahead by a run that was paused or died are kept only for the same stream, past the checkpoint.
     SegmentFiles.prepare(spec.partFile, keepFrom = if (saved != null && spec.connections > 1) completed else null)
-    val prefetch = if (spec.connections > 1) Prefetch(this, spec, tokenPropagation) else null
+    val prefetch = if (spec.connections > 1) Prefetch(this, spec, tokenPropagation, keys) else null
     try {
       RandomAccessFile(spec.partFile, "rw").use { raf ->
         // Whatever lies past the checkpoint is a segment that never completed: drop it before writing again.
@@ -265,7 +263,7 @@ internal class HlsTransfer(private val http: HttpClient) {
 
           val initIndex = segment.initIndex
           if (initIndex != null && initIndex != lastInit) {
-            writeAt = append(raf, writeAt, plan.inits[initIndex], spec.context, tokenPropagation, stripId3 = false, throttle = spec.throttle, onBytes = report)
+            writeAt = append(raf, writeAt, plan.inits[initIndex], spec.context, tokenPropagation, stripId3 = false, throttle = spec.throttle, keys = keys, onBytes = report)
             if (container == null) {
               // The init section decides the container; an fMP4 file gets room for its one segment index here.
               container = confirmContainer(raf, plan, spec.role)
@@ -286,7 +284,7 @@ internal class HlsTransfer(private val http: HttpClient) {
             appendFile(raf, writeAt, fetched, segment.media.url, stripId3 = packedAudio, onTimestamp = onTimestamp, onBytes = report)
               .also { fetched.delete() }
           } else {
-            append(raf, writeAt, segment.media, spec.context, tokenPropagation, stripId3 = packedAudio, onTimestamp = onTimestamp, throttle = spec.throttle, onBytes = report)
+            append(raf, writeAt, segment.media, spec.context, tokenPropagation, stripId3 = packedAudio, onTimestamp = onTimestamp, throttle = spec.throttle, keys = keys, onBytes = report)
           }
           if (container == null) container = if (packedAudio) Container.UNKNOWN else confirmContainer(raf, plan, spec.role)
           // A segment's own index describes that segment alone; in one file it would mislead the player.
@@ -338,6 +336,7 @@ internal class HlsTransfer(private val http: HttpClient) {
     private val scope: CoroutineScope,
     private val spec: HlsTransferSpec,
     private val tokens: TokenPropagation,
+    private val keys: KeyCache,
   ) {
     private val window = spec.connections.coerceIn(1, MAX_CONNECTIONS)
     private val pending = HashMap<Int, Deferred<Result<File>>>()
@@ -374,7 +373,7 @@ internal class HlsTransfer(private val http: HttpClient) {
         pending[i] = scope.async(Dispatchers.IO) {
           try {
             Result.success(
-              fetchToFile(ref, done, spec.context, tokens, spec.throttle) { bytes ->
+              fetchToFile(ref, done, spec.context, tokens, spec.throttle, keys) { bytes ->
                 ahead.addAndGet(bytes)
                 onAhead()
               },
@@ -398,6 +397,8 @@ internal class HlsTransfer(private val http: HttpClient) {
 
   /** An audio rendition's first segment is ID3-tagged ADTS/MP3 (packed audio) rather than MPEG-TS or fMP4. */
   private fun startsAsPackedAudio(ref: HlsSegmentRef, context: RequestContext, tokens: TokenPropagation): Boolean {
+    // An encrypted segment's first bytes are not its own: packed audio under AES-128 is not recognised here.
+    if (ref.key != null) return false
     val offset = ref.byteRangeOffset ?: 0L
     val response = try {
       http.execute(
@@ -433,8 +434,20 @@ internal class HlsTransfer(private val http: HttpClient) {
     stripId3: Boolean = false,
     onTimestamp: (Long) -> Unit = {},
     throttle: Throttle = Throttle.NONE,
+    keys: KeyCache? = null,
     onBytes: (Long) -> Unit,
   ): Long {
+    if (ref.key != null) {
+      // CBC cannot be continued from the middle of a segment: it is fetched whole, decrypted, then appended.
+      val clear = File.createTempFile("hls-key-", ".seg")
+      try {
+        fetchToFile(ref, clear, context, tokens, throttle, keys) { }
+        return appendFile(raf, writeAt, clear, ref.url, stripId3, onTimestamp, onBytes)
+      } finally {
+        clear.delete()
+        SegmentFiles.partialFor(clear).delete()
+      }
+    }
     val response = open(ref, context, tokens)
     response.use {
       val (skip, expected) = bodyOf(it, ref)
@@ -489,6 +502,7 @@ internal class HlsTransfer(private val http: HttpClient) {
     context: RequestContext,
     tokens: TokenPropagation,
     throttle: Throttle,
+    keys: KeyCache?,
     onBytes: (Long) -> Unit,
   ): File {
     val partial = SegmentFiles.partialFor(file)
@@ -539,6 +553,16 @@ internal class HlsTransfer(private val http: HttpClient) {
           throw MediaNetworkException("segment transfer of ${Redact.url(ref.url)} interrupted", io)
         } finally {
           onCancel.dispose()
+        }
+      }
+      ref.key?.let { key ->
+        // The ciphertext is whole (its length was checked above); what lands in [file] is the clear segment.
+        val clear = File(partial.path + ".clear")
+        try {
+          HlsKeys.decryptFile(partial, clear, checkNotNull(keys) { "a key cache" }.get(key.url), key.iv)
+          diskWrite { Files.move(clear.toPath(), partial.toPath(), StandardCopyOption.REPLACE_EXISTING) }
+        } finally {
+          clear.delete()
         }
       }
       diskWrite {
@@ -681,6 +705,13 @@ internal class HlsTransfer(private val http: HttpClient) {
   }
 
   /** Remembers whether this stream's children need the playlist's query appended. */
+  /** The keys of one transfer, fetched once each with the transfer's own request context (never shared across downloads). */
+  private class KeyCache(private val http: HttpClient, private val context: RequestContext) {
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
+
+    fun get(url: String): ByteArray = cache[url] ?: HlsKeys.fetchKey(http, url, context).also { cache[url] = it }
+  }
+
   private class TokenPropagation(private val playlistUrl: String) {
     @Volatile var active = false
 

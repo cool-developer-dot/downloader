@@ -98,6 +98,53 @@ describe('pasted link → direct analyzer', () => {
     assert.equal(h.verified[0]!.pageUrl, 'https://cdn.example/files/clip.mov');
   });
 
+  describe('a site resolver (the layer Add Download uses) for pages that name their video through an API', () => {
+    const empty = doc('<html><head><title>x</title></head><body>app shell</body></html>', 'https://www.dailymotion.com/video/x7tgad0');
+    const resolved = {
+      ok: true as const, title: 'Clip', thumbnailUrl: null, durationMs: 87_000, live: false, protectedContent: false, referer: 'https://www.dailymotion.com/',
+      candidates: [{ url: 'https://cdn.example/x7tgad0.m3u8', kind: 'hls' as const, audioUrl: null, evidence: 'declared' as const, origin: 'og_video' as const, mimeType: null, width: null, height: null, bitrate: null, qualityLabel: null, durationMs: null }],
+    };
+    const withResolver = (h: ReturnType<typeof harness>, answer: NonNullable<DirectAnalyzerPorts<string>['resolvePage']>) => {
+      h.ports.resolvePage = answer;
+      return h;
+    };
+
+    test('the resolver\'s video is verified like a page\'s own, with the site as Referer', async () => {
+      const h = withResolver(harness({ tab: empty, desktop: empty }), async () => resolved);
+      const { result } = await run('https://www.dailymotion.com/video/x7tgad0', h);
+      assert.equal(result.status, 'SUPPORTED');
+      assert.equal(h.verified[0]!.candidates[0]!.url, 'https://cdn.example/x7tgad0.m3u8');
+      assert.equal(h.verified[0]!.pageUrl, 'https://www.dailymotion.com/');
+    });
+
+    test('a live stream the resolver names is live, not "no media"', async () => {
+      const h = withResolver(harness({ tab: empty, desktop: empty }), async () => ({ ok: false, reason: 'LIVE_STREAM' }));
+      const { result } = await run('https://www.dailymotion.com/video/x9vbgu4', h);
+      assert.equal(result.status, 'LIVE_UNSUPPORTED');
+    });
+
+    test('without the hook (or when the resolver knows nothing) the page stays unresolved', async () => {
+      const none = await run('https://www.dailymotion.com/video/x7tgad0', harness({ tab: empty, desktop: empty }));
+      assert.equal(none.result.status, 'UNRESOLVED');
+      const nothing = await run('https://www.dailymotion.com/video/x7tgad0', withResolver(harness({ tab: empty, desktop: empty }), async () => null));
+      assert.equal(nothing.result.status, 'UNRESOLVED');
+    });
+  });
+
+  test('a pasted audio file is verified as a file, like any other link (not dropped for being a sound)', async () => {
+    for (const [finalUrl, contentType] of [
+      ['https://cdn.example/files/song.mp3', 'audio/mpeg'],
+      ['https://cdn.example/files/episode', 'audio/mp4'],
+      ['https://cdn.example/files/track.flac', 'application/octet-stream'],
+    ] as const) {
+      const h = harness({ tab: { kind: 'media', finalUrl, status: 200, contentType, contentLength: 1000, redirects: 0, elapsedMs: 3 } });
+      const { result } = await run(finalUrl, h);
+      assert.equal(result.status, 'SUPPORTED', finalUrl);
+      assert.equal(h.verified[0]!.candidates[0]!.kind, 'progressive', finalUrl);
+      assert.equal(h.verified[0]!.candidates[0]!.evidence, 'direct');
+    }
+  });
+
   test('a pasted HLS manifest is verified as HLS', async () => {
     const h = harness({
       tab: { kind: 'media', finalUrl: 'https://cdn.example/live/master.m3u8', status: 200, contentType: 'application/vnd.apple.mpegurl', contentLength: null, redirects: 0, elapsedMs: 3 },

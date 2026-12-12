@@ -264,6 +264,15 @@ class DownloadEngineMergeTest {
     assertEquals(DownloadErrorCode.AUDIO_TRACK_MISSING, row(record.id).errorCode)
   }
 
+  @Test fun anAudioFileOfAnotherFormatIsNeverTheVideoHalf() = runBlocking {
+    serve("/y/v.ogg", fixture("/media/formats/tone.ogg"), type = "video/ogg")
+    serve("/y/a.m4a", fixture("/media/process/split-audio.m4a"), type = "audio/mp4")
+    val engine = engine()
+    val record = engine.enqueue(request("/y/v.ogg", SourceKind.SPLIT, "/y/a.m4a"))
+    engine.awaitIdle()
+    assertEquals(DownloadErrorCode.VIDEO_TRACK_MISSING, row(record.id).errorCode)
+  }
+
   @Test fun aVideoFileWithoutPictureIsRefusedAsAMissingVideoTrack() = runBlocking {
     serve("/x/a1.m4a", fixture("/media/process/split-audio.m4a"), type = "audio/mp4")
     serve("/x/a2.m4a", fixture("/media/process/short-audio.m4a"), type = "audio/mp4")

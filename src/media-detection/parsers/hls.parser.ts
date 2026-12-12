@@ -47,11 +47,17 @@ export function parseHlsManifest(
     line.startsWith('#EXT-X-TARGETDURATION'),
   );
   const hasEndList = lines.some((line) => line.startsWith('#EXT-X-ENDLIST'));
-  const isEncrypted = lines.some(
-    (line) =>
-      (line.trim().startsWith('#EXT-X-KEY:') || line.trim().startsWith('#EXT-X-SESSION-KEY:')) &&
-      /METHOD=(?!NONE\b)/i.test(line),
-  );
+  // Protection the engine does not open: SAMPLE-AES, a non-identity KEYFORMAT (FairPlay, Widevine, PlayReady), any other
+  // method. METHOD=AES-128 with an identity key states where its own key is: the engine decrypts it.
+  const isEncrypted = lines.some((line) => {
+    const tag = line.trim();
+    if (!(tag.startsWith('#EXT-X-KEY:') || tag.startsWith('#EXT-X-SESSION-KEY:')) || !/METHOD=(?!NONE\b)/i.test(tag)) {
+      return false;
+    }
+    const clearKey =
+      /METHOD=AES-128\b/i.test(tag) && !/KEYFORMAT="(?!identity")/i.test(tag);
+    return !clearKey;
+  });
 
   let playlistType: HlsPlaylistType = 'unknown';
   if (isMaster) {

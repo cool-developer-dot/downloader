@@ -166,6 +166,12 @@ internal class Remuxer {
             buffer.limit(read)
             val timeUs = next.sampleTimeUs + entry.offsetUs - origin
             val flags = if (next.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) C.BUFFER_FLAG_KEY_FRAME else 0
+            // Sound in several DASH periods can overlap at the joins (the next period re-sends the frames the last one
+            // ended with): an audio frame that is not after the one before it is that same frame again — written once.
+            if (entry.kind == TrackKind.AUDIO && entry.lastUs?.let { timeUs <= it } == true) {
+              next.advance()
+              continue
+            }
             try {
               built.writeSampleData(entry.muxerTrack, buffer, BufferInfo(timeUs, read, flags))
             } catch (e: MuxerException) {
@@ -200,6 +206,8 @@ internal class Remuxer {
         throw ProcessingException(DownloadErrorCode.MUX_FAILED, "finishing the file failed: ${e.message}", e)
       }
       muxer = null
+      if (container == OutputContainer.MP4 && audio?.track?.mimeType == "audio/opus") runCatching { OpusMp4Fix.patch(output) }
+      if (container == OutputContainer.WEBM && audio != null) runCatching { OpusMp4Fix.patchWebmBitDepth(output) }
       onProgress(1.0)
       completed = true
       return RemuxOutcome(

@@ -285,6 +285,9 @@ export type MediaAnalysisContainer =
   | 'm4a'
   | 'aac'
   | 'ogg'
+  | 'opus'
+  | 'wav'
+  | 'flac'
   | 'hls'
   | 'unknown';
 
@@ -304,6 +307,14 @@ export type AnalysisUnsupportedReason =
   | 'DRM_PROTECTED'
   | 'ENCRYPTED_MEDIA'
   | 'NETWORK_ERROR'
+  /** The server refused the link (HTTP 401/403): expired or signed for another session, or served only on its own site. */
+  | 'ACCESS_DENIED'
+  /** The link is gone (HTTP 404/410): removed or expired. */
+  | 'NOT_FOUND'
+  /** A live stream that cannot be saved as a file here. */
+  | 'LIVE_STREAM'
+  /** The site only answers over plain http, which this build never opens. */
+  | 'INSECURE_SOURCE'
   | 'ANALYSIS_FAILED';
 
 /** One real downloadable variant from Analyze — never fabricated. */

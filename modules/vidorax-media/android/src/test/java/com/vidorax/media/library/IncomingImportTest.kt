@@ -110,7 +110,7 @@ class IncomingImportTest {
     assertEquals(10_000L, item.durationMs)
     assertNull(item.pageUrl)
     assertNull("the file is already on the device: no gallery copy", item.galleryUri)
-    assertTrue(item.file.path.contains("/library/device/"))
+    assertTrue(item.file.path.replace('\\', '/').contains("/library/device/"))
     assertTrue(item.file.readBytes().contentEquals(file.readBytes()))
     assertTrue("the original is never touched", file.exists())
     assertTrue(item.thumbnail!!.exists())

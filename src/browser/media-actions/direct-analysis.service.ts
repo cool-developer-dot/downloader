@@ -8,6 +8,7 @@
  * analyzer does not resolve, the WebView detection pipeline — running for the page anyway — still handles.
  */
 
+import { resolveSitePage } from '@/downloads/analyze/page-media';
 import type { PageFetchRequest } from '@modules/vidorax-media/src/VidoraMedia.types';
 // A namespace import: Node tests' react-native stub has no ToastAndroid; it is only read when a toast is shown.
 import * as ReactNative from 'react-native';
@@ -41,6 +42,7 @@ import { recordPipelineOutcome, type PipelineOutcome } from '@/media-detection/p
 import { resolveSocialPlatform, socialPageContextStore } from '@/media-detection/social';
 import { useMediaDetectionStore } from '@/media-detection/stores';
 import { isSameDocumentUrl } from '@/media-detection/utils';
+import { buildAllowsCleartext, isPlainHttp, secureCounterpart } from '@/downloads/analyze/secure-transport';
 import { translate } from '@/localization/translate';
 import { useDownloadsStore } from '@/store/downloads';
 
@@ -460,12 +462,14 @@ export function startDirectAnalysis(input: {
     onPageFetched: release,
     onStage: (stage) => logDirect(`stage_${stage.step}`, { sessionId: session.id, mode: stage.mode, ms: stage.ms, candidates: stage.candidates ?? null }),
     ports: {
+      resolvePage: ({ url: asked, finalUrl, signal: resolveSignal }) => resolveSitePage({ url: asked, finalUrl, signal: resolveSignal }),
       fetchPage: async ({ url, mode, commitCookies }) => {
         if (!engine?.fetchPage) {
           return { kind: 'failure', code: 'NETWORK', status: null, redirects: 0, elapsedMs: 0 };
         }
         const request: PageFetchRequest = {
-          url,
+          // A release build has no cleartext: a plain-http link is read over https, as the tab opens it.
+          url: !buildAllowsCleartext() && isPlainHttp(url) ? (secureCounterpart(url) ?? url) : url,
           userAgent: userAgentFor(mode, tabDesktop),
           // B11: a link opened from an incognito tab is read without (and never stores) the normal profile's cookies.
           useSessionCookies: !isIncognitoInFront(),
@@ -489,6 +493,8 @@ export function startDirectAnalysis(input: {
             extraction,
             signal,
             mediaIdentity: directOfferIdentity(pageUrl) ?? `direct:${pageUrl}`,
+            // The tab's own address: the Referer a hotlink-protected CDN expects for a link pasted into this tab.
+            contextPageUrl: tabOf(input.tabId)?.url ?? null,
             // The whole files are enough to show the offer; a split pair still being proven only adds a quality.
             onEarlyOffer: (early) => {
               if (signal.aborted || session.finished) return;

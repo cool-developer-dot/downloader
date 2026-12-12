@@ -7,6 +7,7 @@ import com.vidorax.media.library.MediaInfo
 import com.vidorax.media.library.MediaMetadata
 import com.vidorax.media.library.SavedCopy
 import com.vidorax.media.library.SavedVideoIndex
+import com.vidorax.media.model.Container
 import com.vidorax.media.model.LibraryItem
 import com.vidorax.media.model.ProbeFailure
 import com.vidorax.media.model.ProbeRequest
@@ -83,6 +84,9 @@ internal interface HlsDownloads {
   suspend fun plan(url: String, context: RequestContext, choice: VariantChoice?): HlsPlanResult
 
   suspend fun transfer(spec: HlsTransferSpec, onProgress: (bytesDone: Long, totalBytes: Long?) -> Unit): HlsTransferOutcome
+
+  /** The audio container when [plan] is a stream of sound only (an audio file in segments); null for a video. */
+  suspend fun audioOnlyContainer(plan: HlsPlan, context: RequestContext): Container? = null
 
   /** F6: a live stream to record (same choice and refusals as [plan]; a playlist without an end is what is wanted). */
   suspend fun planLive(url: String, context: RequestContext, choice: VariantChoice?): HlsPlanResult =
@@ -256,6 +260,9 @@ internal class RealHlsDownloads(private val planner: HlsPlanner, private val hls
 
   override suspend fun transfer(spec: HlsTransferSpec, onProgress: (Long, Long?) -> Unit): HlsTransferOutcome =
     hls.transfer(spec, onProgress)
+
+  override suspend fun audioOnlyContainer(plan: HlsPlan, context: RequestContext): Container? =
+    planner.audioOnlyContainer(plan, context)
 
   override suspend fun planLive(url: String, context: RequestContext, choice: VariantChoice?): HlsPlanResult =
     planner.planLive(url, context, choice)

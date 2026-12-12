@@ -242,21 +242,30 @@ class ProbeTest {
     assertUnsupported(ProbeFailure.DRM_PROTECTED, probe.probe(request(server.url("/tv/channel.ts").toString())))
   }
 
-  @Test fun mp3AacAndM4aFilesAreAudioNotVideo() = runBlocking {
+  @Test fun audioFilesAreDownloadableWithTheirOwnContainer() = runBlocking {
     val cases = listOf(
-      Triple("/media/formats/with-id3.mp3", "audio/mpeg", "MP3"),
-      Triple("/media/formats/no-id3.mp3", "audio/mpeg", "MP3"),
-      Triple("/media/formats/audio.aac", "audio/aac", "AAC"),
-      Triple("/media/formats/audio.m4a", "audio/mp4", "M4A"),
-      // Its track list is past the 64 KiB the probe reads: the brand alone must refuse it before any download.
-      Triple("/media/formats/audio-moov-at-end.m4a", "audio/mp4", "M4A"),
+      Triple("/media/formats/with-id3.mp3", "audio/mpeg", Container.MP3),
+      Triple("/media/formats/no-id3.mp3", "audio/mpeg", Container.MP3),
+      Triple("/media/formats/audio.aac", "audio/aac", Container.AAC),
+      Triple("/media/formats/audio.m4a", "audio/mp4", Container.M4A),
+      // Its track list is past the 64 KiB the probe reads: the brand alone names it an audio file.
+      Triple("/media/formats/audio-moov-at-end.m4a", "audio/mp4", Container.M4A),
+      Triple("/media/formats/tone.ogg", "application/octet-stream", Container.OGG),
+      Triple("/media/formats/tone.opus", "audio/ogg", Container.OPUS),
+      Triple("/media/formats/tone.flac", "audio/flac", Container.FLAC),
+      Triple("/media/formats/tone.wav", "audio/wav", Container.WAV),
     )
-    for ((path, type, said) in cases) {
+    for ((path, type, container) in cases) {
       server.enqueue(fileResponse(fixture(path), type))
       val result = probe.probe(request(server.url("/a/${path.substringAfterLast('/')}").toString()))
-      assertUnsupported(ProbeFailure.UNSUPPORTED_FORMAT, result)
-      assertTrue("$path: ${(result as ProbeResult.Failure).message}", result.message!!.contains(said))
+      assertTrue("$path: $result", result is ProbeResult.Success)
+      assertEquals(path, container, (result as ProbeResult.Success).container)
     }
+  }
+
+  @Test fun theAudioHalfOfASplitVideoStreamIsStillRefused() = runBlocking {
+    server.enqueue(fileResponse(fixture("/media/formats/audio-only.webm"), "video/webm"))
+    assertUnsupported(ProbeFailure.UNSUPPORTED_FORMAT, probe.probe(request(server.url("/half.webm").toString())))
   }
 
   @Test fun rejectsIsolatedFragment() = runBlocking {

@@ -213,10 +213,35 @@ class HlsPlannerTest {
     refused(plan("/event.m3u8"), ProbeFailure.LIVE_UNSUPPORTED)
   }
 
-  @Test fun aes128IsProtectedAndNothingButThePlaylistIsFetched() {
-    playlist("/aes.m3u8", vod.replace("#EXT-X-MEDIA-SEQUENCE:0", "#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-KEY:METHOD=AES-128,URI=\"https://keys.example/k\""))
-    refused(plan("/aes.m3u8"), ProbeFailure.DRM_PROTECTED)
-    assertEquals("no key, no segment is ever requested", listOf("/aes.m3u8"), requests.map { it.requestUrl!!.encodedPath })
+  @Test fun aClearKeyAes128StreamIsPlannedWithItsKeysAndIvs() {
+    // No IV on the tag: each segment's is its media sequence number (RFC 8216 §5.2), 16 bytes big-endian.
+    playlist("/aes.m3u8", vod.replace("#EXT-X-MEDIA-SEQUENCE:0", "#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-KEY:METHOD=AES-128,URI=\"k.key\""))
+    val planned = ready(plan("/aes.m3u8"))
+    assertEquals(3, planned.segments.size)
+    for ((index, segment) in planned.segments.withIndex()) {
+      val key = segment.media.key!!
+      assertTrue(key.url.endsWith("/k.key"))
+      assertEquals(index.toByte(), key.iv[15])
+      assertEquals(16, key.iv.size)
+    }
+    assertEquals("nothing but the playlist is fetched while planning", listOf("/aes.m3u8"), requests.map { it.requestUrl!!.encodedPath })
+  }
+
+  @Test fun anExplicitIvIsUsedWhateverItsWritten() {
+    playlist("/iv.m3u8", vod.replace("#EXT-X-MEDIA-SEQUENCE:0", "#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-KEY:METHOD=AES-128,URI=\"k.key\",IV=0x000102030405060708090A0B0C0D0E0F"))
+    val iv = ready(plan("/iv.m3u8")).segments[0].media.key!!.iv
+    assertEquals((0..15).map { it.toByte() }, iv.toList())
+    assertEquals(listOf<Byte>(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x1, 0x2), HlsKeys.parseIv("0x102")!!.toList())
+    assertEquals(null, HlsKeys.parseIv("0xZZ"))
+    assertEquals(null, HlsKeys.parseIv("0x" + "11".repeat(17)))
+  }
+
+  @Test fun anAes128KeyOfAnotherKeyFormatIsStillProtected() {
+    playlist(
+      "/fmt.m3u8",
+      vod.replace("#EXT-X-MEDIA-SEQUENCE:0", "#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-KEY:METHOD=AES-128,URI=\"k.key\",KEYFORMAT=\"com.example.drm\",KEYFORMATVERSIONS=\"1\""),
+    )
+    refused(plan("/fmt.m3u8"), ProbeFailure.DRM_PROTECTED)
   }
 
   @Test fun sampleAesAndDrmKeyFormatsAreProtected() {
@@ -264,7 +289,9 @@ class HlsPlannerTest {
       #EXT-X-ENDLIST
       """,
     )
-    refused(plan("/late.m3u8"), ProbeFailure.DRM_PROTECTED)
+    val planned = ready(plan("/late.m3u8"))
+    assertEquals(null, planned.segments[0].media.key)
+    assertTrue("the key applies from the segment after its tag", planned.segments[1].media.key != null)
   }
 
   @Test fun methodNoneIsNotEncryption() {
@@ -338,6 +365,24 @@ class HlsPlannerTest {
     assertEquals(url("/m/hi/seg0.ts?token=abc"), plan.segments[0].media.url)
     // 4 Mbit/s average over 10.5 s.
     assertEquals(5_250_000L, plan.estimatedBytes)
+  }
+
+  @Test fun anIFramePlaylistIsNeverOfferedAsAQuality() {
+    // Dolby's sample master lists key-frame-only playlists beside the real ones; picking 1080p must not land on one.
+    playlist(
+      "/m/master.m3u8",
+      """
+      #EXTM3U
+      #EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1280x720,CODECS="avc1.64001f,mp4a.40.2"
+      real/index.m3u8
+      #EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=300000,RESOLUTION=1920x1080,CODECS="avc1.640028",URI="trick/iframes.m3u8"
+      """,
+    )
+    playlist("/m/real/index.m3u8", vod)
+    val plan = ready(plan("/m/master.m3u8"))
+
+    assertEquals(listOf(720), plan.variants.map { it.height })
+    assertEquals(url("/m/real/index.m3u8"), plan.selected!!.id)
   }
 
   @Test fun maxHeightPicksTheBestVariantThatFits() {
@@ -433,7 +478,7 @@ class HlsPlannerTest {
     playlist("/lv/v.m3u8", vod)
     playlist("/lv/a.m3u8", vod.replace("#EXT-X-ENDLIST", ""))
     refused(plan("/lv/master.m3u8"), ProbeFailure.LIVE_UNSUPPORTED)
-    playlist("/lv/a.m3u8", vod.replace("#EXT-X-MEDIA-SEQUENCE:0", "#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\""))
+    playlist("/lv/a.m3u8", vod.replace("#EXT-X-MEDIA-SEQUENCE:0", "#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"k\",KEYFORMAT=\"com.apple.streamingkeydelivery\""))
     refused(plan("/lv/master.m3u8"), ProbeFailure.DRM_PROTECTED)
   }
 
@@ -451,7 +496,7 @@ class HlsPlannerTest {
     assertEquals(1080, ready(plan("/mux/master.m3u8")).selected!!.height)
   }
 
-  @Test fun audioOnlyStreamsAreUnsupported() {
+  @Test fun aMultivariantOfSoundOnlyVariantsIsPlannedAsAnAudioStream() {
     playlist(
       "/ao/master.m3u8",
       """
@@ -460,7 +505,25 @@ class HlsPlannerTest {
       a.m3u8
       """,
     )
-    refused(plan("/ao/master.m3u8"), ProbeFailure.UNSUPPORTED_FORMAT)
+    playlist("/ao/a.m3u8", "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4.0,\ns0.aac\n#EXT-X-ENDLIST\n")
+    val planned = plan("/ao/master.m3u8")
+    assertTrue(planned is HlsPlanResult.Ready && planned.plan.audioOnly)
+  }
+
+  @Test fun aMixedMultivariantStaysAVideoAndItsAudioOnlyVariantIsNotOffered() {
+    playlist(
+      "/mx/master.m3u8",
+      """
+      #EXTM3U
+      #EXT-X-STREAM-INF:BANDWIDTH=64000,CODECS="mp4a.40.5"
+      a.m3u8
+      #EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2"
+      v.m3u8
+      """,
+    )
+    playlist("/mx/v.m3u8", "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4.0,\ns0.ts\n#EXT-X-ENDLIST\n")
+    val planned = plan("/mx/master.m3u8")
+    assertTrue(planned is HlsPlanResult.Ready && !planned.plan.audioOnly && planned.plan.selected?.height == 360)
   }
 
   @Test fun aVariantThisDeviceCannotDecodeIsSkipped() {
@@ -494,10 +557,16 @@ class HlsPlannerTest {
     refused(plan("/sk/master.m3u8"), ProbeFailure.DRM_PROTECTED)
   }
 
-  @Test fun anEncryptedVariantPlaylistIsProtectedEvenWhenTheMasterLooksClean() {
+  @Test fun aProtectedVariantPlaylistIsProtectedEvenWhenTheMasterLooksClean() {
     playlist("/ev/master.m3u8", "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360\nv.m3u8")
-    playlist("/ev/v.m3u8", vod.replace("#EXT-X-MEDIA-SEQUENCE:0", "#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\""))
+    playlist("/ev/v.m3u8", vod.replace("#EXT-X-MEDIA-SEQUENCE:0", "#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-KEY:METHOD=SAMPLE-AES,URI=\"skd://k\",KEYFORMAT=\"com.apple.streamingkeydelivery\""))
     refused(plan("/ev/master.m3u8"), ProbeFailure.DRM_PROTECTED)
+  }
+
+  @Test fun anAes128VariantPlaylistIsPlanned() {
+    playlist("/ea/master.m3u8", "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360\nv.m3u8")
+    playlist("/ea/v.m3u8", vod.replace("#EXT-X-MEDIA-SEQUENCE:0", "#EXT-X-MEDIA-SEQUENCE:0\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\""))
+    assertTrue(ready(plan("/ea/master.m3u8")).segments.all { it.media.key != null })
   }
 
   @Test fun aVariantThatIsItselfAMultivariantPlaylistIsRefused() {
@@ -732,14 +801,15 @@ class HlsPlannerTest {
   @Test fun anEncryptedLiveStreamIsRefusedWhenPlannedAndWhenItTurnsEncrypted() {
     val encrypted = live.replace("#EXT-X-DISCONTINUITY-SEQUENCE:7", "#EXT-X-DISCONTINUITY-SEQUENCE:7\n#EXT-X-KEY:METHOD=AES-128,URI=\"k\"")
     playlist("/enc/index.m3u8", encrypted)
-    refused(planLive("/enc/index.m3u8"), ProbeFailure.DRM_PROTECTED)
+    // A live AES-128 stream is not recorded, and is not called DRM either.
+    refused(planLive("/enc/index.m3u8"), ProbeFailure.UNSUPPORTED_FORMAT)
 
     playlist("/turn/index.m3u8", encrypted)
     try {
       window("/turn/index.m3u8")
       fail("expected a refusal")
     } catch (e: com.vidorax.media.net.MediaRefusedException) {
-      assertEquals(ProbeFailure.DRM_PROTECTED, e.reason)
+      assertEquals(ProbeFailure.UNSUPPORTED_FORMAT, e.reason)
     }
   }
 

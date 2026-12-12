@@ -1,6 +1,7 @@
 package com.vidorax.media.plan
 
 import com.vidorax.media.model.Container
+import com.vidorax.media.model.isAudio
 import com.vidorax.media.model.ProbeAudioTrack
 import com.vidorax.media.model.ProbeVariant
 import com.vidorax.media.model.ProbeFailure
@@ -199,7 +200,7 @@ internal class Probe(
     val verdict = MediaSniffer.sniff(prefix, first.contentType, first.finalUrl, first.totalSize)
     // Pages that split a stream into separate audio and video files expose the audio file on its own. After
     // the sniff, so an encrypted one is still reported as protected.
-    if (verdict is SniffResult.Supported && MediaSniffer.isAudioOnly(prefix)) {
+    if (verdict is SniffResult.Supported && !verdict.container.isAudio && MediaSniffer.isAudioOnly(prefix)) {
       return FileProbe.Classified(failure(ProbeFailure.UNSUPPORTED_FORMAT, null, "Audio only: the file has no video track"))
     }
     // MPEG-TS and FLV are also how live channels are sent (IPTV `.ts`, HTTP-FLV): a response with no length is a stream
@@ -277,7 +278,8 @@ internal class Probe(
   private suspend fun planHls(url: String, context: RequestContext, choice: VariantChoice?): ProbeResult =
     when (val result = hls.plan(url, context, choice)) {
       // Before anything is enqueued, the bytes must agree that this playlist is a video (not subtitles or audio).
-      is HlsPlanResult.Ready -> hls.confirmMedia(result.plan, context) ?: HlsPlanner.toProbeResult(result.plan)
+      is HlsPlanResult.Ready -> hls.audioOnlyContainer(result.plan, context)?.let { HlsPlanner.toProbeResult(result.plan).copy(container = it) }
+        ?: hls.confirmMedia(result.plan, context) ?: HlsPlanner.toProbeResult(result.plan)
       is HlsPlanResult.Refused -> result.failure
     }
 
@@ -301,14 +303,18 @@ internal class Probe(
     plan.mediaUrl?.let { single ->
       return when (val file = probeFile(single, context)) {
         is FileProbe.Classified -> when (val result = file.result) {
-          is ProbeResult.Success -> DashResolution.Ready(plan, result)
+          // The manifest names a video: a representation whose bytes are an audio file is not it.
+          is ProbeResult.Success ->
+            if (result.container.isAudio && plan.audioOnly) DashResolution.Ready(plan, result)
+            else if (result.container.isAudio) DashResolution.Refused(failure(ProbeFailure.UNSUPPORTED_FORMAT, null, "Audio only: the representation has no video track"))
+            else DashResolution.Ready(plan, result)
           is ProbeResult.Failure -> DashResolution.Refused(result)
         }
         FileProbe.HlsPlaylist, FileProbe.DashManifest ->
           DashResolution.Refused(failure(ProbeFailure.UNSUPPORTED_FORMAT, null, "DASH representation is not a media file"))
       }
     }
-    val video = when (val checked = checkDashTrack(plan.video, TrackRole.VIDEO, context)) {
+    val video = when (val checked = checkDashTrack(plan.video, if (plan.audioOnly) TrackRole.AUDIO else TrackRole.VIDEO, context)) {
       is ProbeResult.Failure -> return DashResolution.Refused(checked)
       else -> checked as TrackProbe?
     }
@@ -349,7 +355,7 @@ internal class Probe(
     when (role) {
       TrackRole.VIDEO -> {
         if (verdict !is SniffResult.Supported) return failure(ProbeFailure.VIDEO_TRACK_MISSING, null, "The video file is not a video: ${(verdict as SniffResult.Unsupported).detail}")
-        if (summary.hasVideo == false) return failure(ProbeFailure.VIDEO_TRACK_MISSING, null, "The video file has no video track")
+        if (summary.hasVideo == false || verdict.container.isAudio) return failure(ProbeFailure.VIDEO_TRACK_MISSING, null, "The video file has no video track")
       }
       TrackRole.AUDIO -> {
         // An audio file's own classification is "audio only": that is exactly what this half must be.

@@ -331,6 +331,38 @@ describe('Phase 12B — DASH is classified by the native engine, never by a Java
     assert.deepEqual(request?.variant, { videoId: 'av-720', maxHeight: 720 });
   });
 
+  test('an audio-only manifest is offered as the audio file it is: a format label, no resolution, enqueued as dash', async () => {
+    const audioOnly: ProbeResult = {
+      ok: true,
+      kind: 'dash',
+      finalUrl: manifestUrl,
+      contentType: 'application/dash+xml',
+      container: 'm4a',
+      sizeBytes: 5_976_819,
+      resumable: true,
+      variants: [],
+      audioTracks: [{ id: '15', language: 'en', label: null, bitrate: 131_351, codec: 'mp4a.40.29', isDefault: true }],
+      durationMs: 734_000,
+    };
+    fakeClassifier(audioOnly);
+    serveRoutes({ 'https://edge7.cdnhost.net/v/clip/manifest.mpd': { type: 'application/dash+xml', body: '<MPD xmlns="urn:mpeg:dash:schema:mpd:2011"/>' } });
+    const result = await verifyDash();
+    assert.equal(result.ok, true);
+    const variants = result.ok ? result.variants : [];
+    assert.equal(variants.length, 1);
+    assert.equal(variants[0]!.container, 'm4a');
+    assert.ok(variants[0]!.height == null, 'no resolution');
+    const analysis = generalOfferToAnalysis({ variants } as unknown as VerifiedGeneralMediaOffer, variants[0]!, dashMedia);
+    assert.equal(analysis.mediaType, 'audio');
+    const picked = normalizeAnalysisToSelection(analysis).options[0]!;
+    assert.equal(picked.container, 'm4a');
+    assert.equal(picked.label, 'M4A · 131 kbps', 'the format and its bitrate, never a resolution');
+    const decision = buildV2EnqueueRequest({ option: picked, title: 'Radio', pageUrl: media.pageUrl, thumbnailUrl: null, requestContext });
+    assert.equal(decision.ok, true);
+    assert.equal(decision.ok ? decision.request.kind : null, 'dash');
+    assert.equal(decision.ok ? decision.request.url : null, manifestUrl);
+  });
+
   const verdicts: { answer: ProbeResult; reason: string; outcome: string }[] = [
     { answer: { ok: false, reason: 'DRM_PROTECTED', httpStatus: null, message: null }, reason: 'DRM_UNSUPPORTED', outcome: 'PROVEN_UNSUPPORTED' },
     { answer: { ok: false, reason: 'LIVE_UNSUPPORTED', httpStatus: null, message: null }, reason: 'LIVE_UNSUPPORTED', outcome: 'PROVEN_UNSUPPORTED' },
@@ -395,6 +427,53 @@ describe('Phase 12B — the engine’s classifier has the last word before a fil
     assert.deepEqual(asked.map((r) => [r.kind, r.url]), [['progressive', fileUrl]]);
     const outcome = classifyMediaResolutionOutcome({ rejectionReason: 'UNSUPPORTED_FORMAT', hasCandidates: true, allBoundedCandidatesRejected: true });
     assert.equal(outcome.kind, 'PROVEN_UNSUPPORTED');
+  });
+
+  test('an audio file the user pasted, or a page\'s own audio player, is offered as that file and downloaded as one', async () => {
+    const songUrl = 'https://edge7.cdnhost.net/o/9f3a1c/song';
+    const pasted = {
+      ...media, url: songUrl, finalUrl: songUrl, sourceUrl: songUrl, extension: null, mimeType: 'audio/mpeg',
+      category: 'audio', userRequested: true, detectedAt: Date.now(),
+    } as unknown as DetectedMedia;
+    const asked = fakeClassifier({
+      ok: true, kind: 'progressive', finalUrl: songUrl, contentType: 'audio/mpeg', container: 'mp3', sizeBytes: 3_400_000, resumable: true,
+      variants: [], audioTracks: [], durationMs: 210_000, mergesAudio: false, redirects: 0,
+    });
+    const result = await verifyGeneralSourceCandidate(pasted, { pageUrl: media.pageUrl, requestContext, mediaIdentity: 'general:song', sourceGeneration: 1 });
+
+    assert.equal(result.ok, true);
+    assert.deepEqual(asked.map((r) => [r.kind, r.url]), [['progressive', songUrl]], 'no JavaScript signature probe: the engine decides');
+    const variants = result.ok ? result.variants : [];
+    assert.equal(variants.length, 1);
+    assert.equal(variants[0]!.transport, 'audio_only');
+    assert.equal(variants[0]!.container, 'mp3');
+    assert.ok(variants[0]!.height == null);
+    const analysis = generalOfferToAnalysis({ variants } as unknown as VerifiedGeneralMediaOffer, variants[0]!, pasted);
+    assert.equal(analysis.mediaType, 'audio');
+    const picked = normalizeAnalysisToSelection(analysis).options[0]!;
+    assert.equal(picked.label, 'MP3', 'the format, not a resolution');
+    const decision = buildV2EnqueueRequest({ option: picked, title: 'Song', pageUrl: media.pageUrl, thumbnailUrl: null, requestContext });
+    assert.equal(decision.ok, true);
+    assert.equal(decision.ok ? decision.request.kind : null, 'progressive');
+    assert.equal(decision.ok ? decision.request.url : null, songUrl);
+
+    // Not asked for (a sound the page merely loads): still never a video offer.
+    const background = { ...pasted, userRequested: false, category: 'video' } as unknown as DetectedMedia;
+    serveRoutes({ [songUrl]: { type: 'audio/mpeg', body: 'ID3' } });
+    const refused = await verifyGeneralSourceCandidate(background, { pageUrl: media.pageUrl, requestContext, mediaIdentity: 'general:song2', sourceGeneration: 1 });
+    assert.equal(refused.ok, false);
+  });
+
+  test('a file the engine accepts as an audio file is not a video offer either', async () => {
+    serveRoutes({ [fileUrl]: { type: 'video/mp4', body: completeMp4() } });
+    for (const container of ['mp3', 'm4a', 'aac', 'ogg', 'opus', 'flac', 'wav'] as const) {
+      fakeClassifier({
+        ok: true, kind: 'progressive', finalUrl: fileUrl, contentType: 'audio/mpeg', container, sizeBytes: 1000, resumable: true,
+        variants: [], audioTracks: [], durationMs: null, mergesAudio: false, redirects: 0,
+      });
+      const result = await verifyFile();
+      assert.equal(!result.ok && result.reason, 'UNSUPPORTED_FORMAT', container);
+    }
   });
 
   test('a temporary engine answer, or a build without the engine, leaves the verified file offered', async () => {

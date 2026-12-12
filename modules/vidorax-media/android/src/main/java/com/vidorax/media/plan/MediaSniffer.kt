@@ -332,7 +332,7 @@ internal object MediaSniffer {
     val boxes = topLevelBoxes(data)
     if (hasDrmEvidence(data, boxes)) return SniffResult.Unsupported(ProbeFailure.DRM_PROTECTED, "encrypted (DRM) media")
     // An audio brand names an audio file even when its track list is stored at the end, out of the probe's reach.
-    if (ascii(data, 8, 4)?.trim() in AUDIO_BRANDS) return unsupported("audio-only file (M4A), not a video")
+    if (ascii(data, 8, 4)?.trim() in AUDIO_BRANDS) return SniffResult.Supported(Container.M4A)
 
     val mediaPresent = boxes.types.any { it in MEDIA_BOXES }
     val coversWholeFile = totalSize != null && data.size.toLong() >= totalSize && !boxes.extendsBeyondPrefix
@@ -563,14 +563,36 @@ internal object MediaSniffer {
   // --- audio-only files ---
 
   /**
-   * MP3 (an ID3v2 tag or an MPEG audio frame) and raw AAC (ADTS) are audio files, never a video: said by name so the
-   * refusal is truthful rather than "unrecognized".
+   * The audio files a download saves as they are: MP3 (an ID3v2 tag or an MPEG audio frame), raw AAC (ADTS), Ogg
+   * (Vorbis, FLAC-in-Ogg) and Opus, FLAC and WAVE. An M4A is recognised from its `ftyp` brand ([isoBmff]).
    */
   private fun audioFileVerdict(data: ByteArray): SniffResult? = when {
-    matchesAscii(data, 0, "ID3") -> unsupported("audio-only file (MP3), not a video")
-    isAdts(data) -> unsupported("audio-only file (AAC), not a video")
-    isMpegAudioFrame(data) -> unsupported("audio-only file (MP3), not a video")
+    matchesAscii(data, 0, "OggS") -> oggVerdict(data)
+    matchesAscii(data, 0, "fLaC") -> SniffResult.Supported(Container.FLAC)
+    matchesAscii(data, 0, "RIFF") && matchesAscii(data, 8, "WAVE") -> SniffResult.Supported(Container.WAV)
+    matchesAscii(data, 0, "ID3") -> SniffResult.Supported(if (isAdts(afterId3(data))) Container.AAC else Container.MP3)
+    isAdts(data) -> SniffResult.Supported(Container.AAC)
+    isMpegAudioFrame(data) -> SniffResult.Supported(Container.MP3)
     else -> null
+  }
+
+  /** An Ogg file's first page names its codec: Opus has its own extension, Theora is a video this app cannot read. */
+  private fun oggVerdict(data: ByteArray): SniffResult {
+    val head = String(data, 0, minOf(data.size, 128), Charsets.ISO_8859_1)
+    return when {
+      head.contains("OpusHead") -> SniffResult.Supported(Container.OPUS)
+      head.contains("theora") -> unsupported("Ogg video (Theora)")
+      else -> SniffResult.Supported(Container.OGG)
+    }
+  }
+
+  /** What follows an ID3v2 tag (its size is four 7-bit bytes after a 10-byte header). */
+  private fun afterId3(data: ByteArray): ByteArray {
+    if (data.size < 10) return ByteArray(0)
+    val size = ((data[6].toInt() and 0x7F) shl 21) or ((data[7].toInt() and 0x7F) shl 14) or
+      ((data[8].toInt() and 0x7F) shl 7) or (data[9].toInt() and 0x7F)
+    val start = 10 + size
+    return if (start < data.size) data.copyOfRange(start, minOf(data.size, start + 16)) else ByteArray(0)
   }
 
   /** ADTS sync (12 bits set), layer 00 — the raw AAC framing used by `.aac` files and HLS packed audio. */

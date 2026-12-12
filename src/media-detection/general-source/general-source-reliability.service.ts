@@ -62,6 +62,7 @@ import {
 } from '../social-source/verification-session';
 import { selectPreferredVariant, dedupeVariants } from '../social-source/variant-policy';
 import type { VerifiedSocialMediaVariant } from '../social-source/types';
+import { mimeForContainer } from '@/downloads/analyze/classify-source';
 import { hashIdentity as diagHash, logGeneralSource } from './general-source-diagnostics';
 import { offerMetadataSeed } from './offer-metadata-seed';
 import {
@@ -484,10 +485,93 @@ async function nativeProgressiveRefusal(
     if (!result) {
       return null;
     }
+    // The engine downloads audio files now, but a page's offer is a video: the music a player loads, or the audio half
+    // of a split stream, is never offered as one (a link the user pastes is analysed on its own path).
+    if (result.ok && AUDIO_FILE_CONTAINERS.has(result.container)) {
+      return 'UNSUPPORTED_FORMAT';
+    }
     return result.ok ? null : progressiveRefusalFor(result.reason);
   } catch {
     return null;
   }
+}
+
+const AUDIO_FILE_CONTAINERS = new Set<string>(['mp3', 'm4a', 'aac', 'ogg', 'opus', 'flac', 'wav']);
+
+/** The URL, the page's declared type or the extracted category say it is a sound, not a picture. */
+function looksLikeAudioFile(media: DetectedMedia, url: string): boolean {
+  if (media.category === 'audio' || media.mimeType?.toLowerCase().startsWith('audio/')) {
+    return true;
+  }
+  return /\.(?:mp3|m4a|aac|ogg|oga|opus|wav|flac)(?:[?#]|$)/i.test(url);
+}
+
+/**
+ * An audio file offered as itself: classified by the native engine (the classifier the download uses), listed with its
+ * format as the label — never a resolution. Null when the engine says it is not an audio file (the video path then
+ * decides), or has no answer.
+ */
+async function nativeAudioFile(
+  media: DetectedMedia,
+  url: string,
+  input: {
+    pageUrl: string;
+    requestContext: MediaRequestContext;
+    mediaIdentity: string;
+    sourceGeneration: number;
+  },
+): Promise<CandidateVerification | null> {
+  const engine = getV2Engine();
+  if (!engine) {
+    return null;
+  }
+  let result: ProbeResult | null;
+  try {
+    result = await probeWithTimeout(engine, { url, kind: 'progressive', request: toV2RequestContext(input.requestContext, input.pageUrl) });
+  } catch {
+    return null;
+  }
+  if (!result) {
+    return null;
+  }
+  if (!result.ok) {
+    const reason = progressiveRefusalFor(result.reason);
+    return reason ? { ok: false, reason } : null;
+  }
+  if (!AUDIO_FILE_CONTAINERS.has(result.container)) {
+    return null;
+  }
+  const variant = buildProgressiveVariant({
+    media,
+    executableUrl: preserveExecutableUrl(result.finalUrl),
+    mimeType: result.contentType ?? mimeForContainer(result.container as MediaAnalysisContainer) ?? 'audio/mpeg',
+    contentLength: result.sizeBytes,
+    acceptRanges: result.resumable,
+    status: 200,
+    redirectCount: 0,
+    signatureKind: 'audio_file',
+    usedRangeProbe: true,
+    requestContext: input.requestContext,
+    mediaIdentity: input.mediaIdentity,
+    sourceGeneration: input.sourceGeneration,
+    audioStateOverride: 'INCLUDED',
+    transport: 'audio_only',
+    container: result.container,
+    sizeBytes: result.sizeBytes,
+    downloadableOverride: true,
+  });
+  logGeneralSource('audio_file_classified', { mediaIdentityHash: diagHash(input.mediaIdentity), transport: 'audio_only', quality: result.container });
+  return { ok: true, variants: [variant] };
+}
+
+/**
+ * A stream that is sound only (a radio or podcast playlist, an audio-only manifest) comes back from the engine with the
+ * audio container it would be saved as. It is offered as that audio file — a format label, never a resolution.
+ */
+const AUDIO_STREAM_CONTAINERS = new Set<string>(['aac', 'mp3', 'm4a']);
+
+function audioStreamContainer(container: string): MediaAnalysisContainer | null {
+  return AUDIO_STREAM_CONTAINERS.has(container) ? (container as MediaAnalysisContainer) : null;
 }
 
 function dashMimeType(container: string): string {
@@ -544,15 +628,30 @@ async function classifyDashSource(
   }
 
   const audioState = result.audioTracks.length > 0 ? 'INCLUDED' : 'UNKNOWN';
+  const audioContainer = audioStreamContainer(result.container);
+  // An audio-only manifest has no picture to list: its one audio representation is the download.
+  const reps: Pick<(typeof result.variants)[number], 'id' | 'width' | 'height' | 'bitrate' | 'estimatedBytes' | 'needsAudioMux'>[] =
+    audioContainer && result.variants.length === 0
+      ? [
+          {
+            id: result.audioTracks[0]?.id ?? 'audio',
+            width: null,
+            height: null,
+            bitrate: result.audioTracks[0]?.bitrate ?? null,
+            estimatedBytes: result.sizeBytes,
+            needsAudioMux: false,
+          },
+        ]
+      : result.variants;
   // The probe classified (and measured) the representation enqueue would pick; with one quality that is exact.
-  const exactSize = result.variants.length === 1 ? result.sizeBytes : null;
-  const variants = result.variants
+  const exactSize = reps.length === 1 ? result.sizeBytes : null;
+  const variants = reps
     .filter((rep) => !rep.needsAudioMux)
     .map((rep) => {
       const built = buildProgressiveVariant({
         media,
         executableUrl: result.finalUrl,
-        mimeType: dashMimeType(result.container),
+        mimeType: audioContainer ? (mimeForContainer(audioContainer) ?? 'audio/mp4') : dashMimeType(result.container),
         contentLength: exactSize,
         acceptRanges: result.resumable,
         status: 200,
@@ -722,7 +821,7 @@ async function classifyHlsSource(
       bitrate: variant?.bitrate ?? null,
       qualityLabel: variant?.height ? `${Math.min(variant.height, variant.width ?? variant.height)}p` : null,
       transport: 'hls',
-      container: 'hls',
+      container: audioStreamContainer(result.container) ?? 'hls',
       sizeBytes: variant?.estimatedBytes ?? hlsSizeBytesAlwaysOmitted(),
       downloadableOverride: true,
     });
@@ -930,6 +1029,15 @@ export async function verifyGeneralSourceCandidate(
     }
 
     return { ok: false, reason: 'MANIFEST_INVALID' };
+  }
+
+  // An audio file the user pasted, or a page's own audio player: the engine's classifier decides it (the same one Add
+  // Download uses) — the JavaScript signature probe below only knows pictures, and would never recognise a song.
+  if ((media.userRequested === true || media.category === 'audio') && looksLikeAudioFile(media, url)) {
+    const audio = await nativeAudioFile(media, url, input);
+    if (audio) {
+      return audio;
+    }
   }
 
   // Progressive / WebM / MP4 — reuse Phase 4B hardened verifier. The engine's classification (its veto) runs at the
@@ -1371,7 +1479,9 @@ export function generalOfferToAnalysis(
     // A DASH option's URL is the manifest; its container is that of the representation file it downloads.
     const container = isDash
       ? ((v.container ?? 'mp4') as MediaAnalysisContainer)
-      : resolveContainer(resolveExtension(v.executableUrl, v.mimeType), v.mimeType);
+      : (v.transport === 'hls' || v.transport === 'audio_only') && v.container && AUDIO_FILE_CONTAINERS.has(v.container)
+        ? (v.container as MediaAnalysisContainer)
+        : resolveContainer(resolveExtension(v.executableUrl, v.mimeType), v.mimeType);
     const streamType =
       v.transport === 'hls'
         ? ('HLS' as const)

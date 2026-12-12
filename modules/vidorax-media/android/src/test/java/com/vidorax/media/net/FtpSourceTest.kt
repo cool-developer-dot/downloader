@@ -165,10 +165,11 @@ class FtpSourceTest {
     assertTrue(result.toString(), result is ProbeResult.Success)
   }
 
-  @Test fun onlyVideoIsAccepted() {
+  @Test fun onlyMediaIsAccepted() {
     start()
-    val audio = FtpProbe(connector).probe(url("song.m4a"), context) as ProbeResult.Failure
-    assertEquals(ProbeFailure.UNSUPPORTED_FORMAT, audio.reason)
+    // An audio file is a download of its own now, kept as it is.
+    val audio = FtpProbe(connector).probe(url("song.m4a"), context) as ProbeResult.Success
+    assertEquals(Container.M4A, audio.container)
     val text = FtpProbe(connector).probe(url("notes.txt"), context) as ProbeResult.Failure
     assertTrue(text.reason == ProbeFailure.NOT_MEDIA || text.reason == ProbeFailure.UNSUPPORTED_FORMAT)
     // Its encryption boxes are after the media data: read with a REST offset, and refused as protected.

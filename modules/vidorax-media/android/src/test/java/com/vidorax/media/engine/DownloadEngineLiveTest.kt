@@ -315,7 +315,7 @@ class DownloadEngineLiveTest {
     assertEquals("a stream that ended is a download again", SourceKind.HLS, (engine().probe(probe) as com.vidorax.media.model.ProbeResult.Success).kind)
   }
 
-  @Test fun anEncryptedLiveStreamIsRefusedAsProtected() = runBlocking {
+  @Test fun anEncryptedLiveStreamIsRefusedAsNotRecordedAndNotAsDrm() = runBlocking {
     listed = listOf("s0.ts")
     segments["/live/key.bin"] = ByteArray(16)
     val engine = engine()
@@ -332,10 +332,10 @@ class DownloadEngineLiveTest {
     val record = engine.enqueue(request())
     engine.awaitIdle()
 
-    assertEquals(DownloadErrorCode.DRM_PROTECTED, store.current(record.id)!!.errorCode)
+    assertEquals(DownloadErrorCode.UNSUPPORTED_FORMAT, store.current(record.id)!!.errorCode)
     val probe = com.vidorax.media.model.ProbeRequest(record.let { server.url("/live/index.m3u8").toString() }, SourceKind.HLS, null, request().request)
     val verdict = engine.probe(probe) as com.vidorax.media.model.ProbeResult.Failure
-    assertEquals("an encrypted live stream is never offered for recording", com.vidorax.media.model.ProbeFailure.DRM_PROTECTED, verdict.reason)
+    assertEquals("an encrypted live stream is never offered for recording", com.vidorax.media.model.ProbeFailure.UNSUPPORTED_FORMAT, verdict.reason)
     assertEquals(0, count("/live/s0.ts"))
     assertEquals(0, count("/live/key.bin"))
   }

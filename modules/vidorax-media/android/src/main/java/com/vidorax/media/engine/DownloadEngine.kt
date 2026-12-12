@@ -8,6 +8,7 @@ import com.vidorax.media.library.MediaMetadata
 import com.vidorax.media.library.MediaTypes
 import com.vidorax.media.library.StoragePaths
 import com.vidorax.media.model.Container
+import com.vidorax.media.model.isAudio
 import com.vidorax.media.model.DownloadBandwidth
 import com.vidorax.media.model.DownloadErrorCode
 import com.vidorax.media.model.DownloadProgress
@@ -991,6 +992,11 @@ internal class DownloadEngine(
 
     val expectation = VerifyExpectation(container = probe.container, expectedBytes = probe.sizeBytes ?: outcome.totalBytes)
     if (!verifiedOrFail(id, gen, partFile, expectation)) return
+    // An audio file (a song, a podcast) is saved exactly as it is: nothing to remux, and no picture to look for.
+    if (probe.container.isAudio) {
+      finalizeAndComplete(id, gen, start, partFile, probe.container, probe.contentType)
+      return
+    }
     // An AVI whose own header declares a video stream is a video even when Android cannot decode its picture (DivX 3):
     // it is kept for "Open with" (MediaProcessor), never refused as an audio file.
     val declaredAviVideo = probe.container == Container.AVI && AviHeader.declaresVideoStream(partFile)
@@ -1038,6 +1044,7 @@ internal class DownloadEngine(
         gen,
         start,
         dashJobs(id, resolved),
+        audioContainer = if (resolved.plan.audioOnly) Container.M4A else null,
         reResolve = {
           when (val again = dashOrFail(id, gen, start, expired = true)) {
             is DashResolution.Tracks -> dashJobs(id, again)
@@ -1056,7 +1063,7 @@ internal class DownloadEngine(
   /** A DASH download's tracks: the video representation and, when separate, its audio — each a file or segments. */
   private fun dashJobs(id: String, resolved: DashResolution.Tracks): List<TrackJob> {
     val plan = resolved.plan
-    val video = dashJob(plan.video, TrackRole.VIDEO, partFileFor(id), checkpointFileFor(id), resolved.video?.sizeBytes)
+    val video = dashJob(plan.video, if (plan.audioOnly) TrackRole.AUDIO else TrackRole.VIDEO, partFileFor(id), checkpointFileFor(id), resolved.video?.sizeBytes)
     val audio = plan.audioTrack?.let { dashJob(it, TrackRole.AUDIO, audioPartFor(id), audioCheckpointFor(id), resolved.audio?.sizeBytes) }
     return listOfNotNull(video, audio)
   }
@@ -1103,6 +1110,19 @@ internal class DownloadEngine(
    */
   private suspend fun runHls(id: String, gen: Long, start: DownloadRow) {
     val plan = planOrFail(id, gen, start) ?: return
+    // A stream that is sound only (a radio or podcast playlist) is saved as the audio file it is, not as a video.
+    val audioContainer = hls.audioOnlyContainer(plan, currentRequest(id, start))
+    if (audioContainer != null) {
+      runTracks(
+        id,
+        gen,
+        start,
+        listOf(TrackJob.Segmented(TrackRole.AUDIO, plan, partFileFor(id), checkpointFileFor(id))),
+        reResolve = { planOrFail(id, gen, start, expired = true)?.let { listOf(TrackJob.Segmented(TrackRole.AUDIO, it, partFileFor(id), checkpointFileFor(id))) } },
+        audioContainer = audioContainer,
+      )
+      return
+    }
     runTracks(
       id,
       gen,
@@ -1388,6 +1408,7 @@ internal class DownloadEngine(
     first: List<TrackJob>,
     reResolve: suspend () -> List<TrackJob>?,
     keepAsDownloaded: Boolean = false,
+    audioContainer: Container? = null,
   ) {
     var jobs = first
     val estimate = jobs.mapNotNull { it.expectedBytes }.takeIf { it.size == jobs.size }?.sum()
@@ -1436,6 +1457,15 @@ internal class DownloadEngine(
     persistProgress(id, gen, bytes, bytes)
     if (setState(id, gen, DownloadState.PROCESSING) == null) return
 
+    if (audioContainer != null) {
+      // A sound-only stream: the segments, joined, are the audio file (packed audio already without its ID3 tags).
+      val track = results.first()
+      // Fragmented MP4 audio is sniffed as MP4 (it has no M4A brand): any clean container with no encryption passes.
+      val expected = audioContainer.takeIf { it != Container.M4A }
+      if (!verifiedOrFail(id, gen, track.job.partFile, VerifyExpectation(container = expected, expectedBytes = track.bytes))) return
+      finalizeAndComplete(id, gen, start, track.job.partFile, audioContainer, null)
+      return
+    }
     val video = results.first { it.job.role == TrackRole.VIDEO }
     val audio = results.firstOrNull { it.job.role == TrackRole.AUDIO }
     // The video track is checked like any finished download (clean container, no encrypted track, a picture).

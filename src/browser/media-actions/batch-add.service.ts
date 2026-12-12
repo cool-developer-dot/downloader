@@ -25,6 +25,7 @@ import {
   verifyDirectCandidates,
   type DirectOffer,
 } from '@/media-detection/direct-analyzer/direct-verifier';
+import { resolveSitePage } from '@/downloads/analyze/page-media';
 import { analyzePastedLink } from '@/media-detection/direct-analyzer/resolve-direct-page';
 
 import { enqueueBrowserMediaDownload } from './browser-media-download.service';
@@ -123,6 +124,7 @@ async function addPageLink(url: string, signal: AbortSignal, options: BatchLinkO
     url,
     signal,
     ports: {
+      resolvePage: ({ url: asked, finalUrl, signal: resolveSignal }) => resolveSitePage({ url: asked, finalUrl, signal: resolveSignal }),
       fetchPage: async ({ url: pageUrl, mode, commitCookies }) => {
         const request: PageFetchRequest = {
           url: pageUrl,

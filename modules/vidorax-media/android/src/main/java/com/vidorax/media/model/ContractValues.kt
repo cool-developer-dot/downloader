@@ -75,8 +75,23 @@ enum class Container(override val wire: String) : WireEnum {
    * → H.264, MP2/AC-3 → AAC); kept as `.mpg` / `video/mpeg` only when this device cannot decode a track.
    */
   MPEG_PS("mpg"),
+  /** Audio files (a link to a song or a podcast): saved as they are, with their own extension and an audio MIME type. */
+  MP3("mp3"),
+  M4A("m4a"),
+  AAC("aac"),
+  OGG("ogg"),
+  OPUS("opus"),
+  FLAC("flac"),
+  WAV("wav"),
   UNKNOWN("unknown"),
 }
+
+/** The container holds sound only: nothing to decode a picture from, nothing to remux. */
+val Container.isAudio: Boolean
+  get() = when (this) {
+    Container.MP3, Container.M4A, Container.AAC, Container.OGG, Container.OPUS, Container.FLAC, Container.WAV -> true
+    else -> false
+  }
 
 enum class DownloadState(override val wire: String) : WireEnum {
   QUEUED("queued"),

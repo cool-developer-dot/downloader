@@ -50,6 +50,15 @@ export type DirectAnalyzerPorts<TOffer> = {
     extraction: PageMediaExtraction | null;
     signal: AbortSignal;
   }): Promise<DirectVerification<TOffer>>;
+  /**
+   * A site whose page names its video only through an API (the resolvers Add Download uses): asked once, when the page's
+   * own bytes named nothing. Null: the site has no resolver or it found nothing; `refused`: it knows why (live, protected).
+   */
+  resolvePage?(input: { url: string; finalUrl: string; signal: AbortSignal }): Promise<
+    | { ok: true; title: string | null; thumbnailUrl: string | null; durationMs: number | null; live: boolean; protectedContent: boolean; candidates: DirectMediaCandidate[]; referer: string | null }
+    | { ok: false; reason: string }
+    | null
+  >;
   now?: () => number;
 };
 
@@ -127,7 +136,12 @@ function kindOfMedia(contentType: string | null, url: string): DirectSourceKind 
   if (/dash\+xml|mpeg\.dash/.test(type)) return 'dash';
   const hint = classifyMediaUrl(url);
   if (hint?.kind) return hint.kind;
-  return type.startsWith('video/') ? 'progressive' : null;
+  // A song or a podcast is a file like any other: the engine's classifier says whether it can be saved.
+  return type.startsWith('video/') || type.startsWith('audio/') || isAudioFileUrl(url) ? 'progressive' : null;
+}
+
+function isAudioFileUrl(url: string): boolean {
+  return /\.(?:mp3|m4a|aac|ogg|oga|opus|wav|flac)(?:[?#]|$)/i.test(url);
 }
 
 export async function analyzePastedLink<TOffer>(input: {
@@ -345,6 +359,39 @@ export async function analyzePastedLink<TOffer>(input: {
           thumbnailUrl: fromDesktop.thumbnailUrl ?? pageMeta.thumbnailUrl,
         };
       }
+    }
+  }
+
+  // The site's own resolver (the same layer Add Download uses): a page that names its video through an API only.
+  if (extraction.candidates.length === 0 && input.ports.resolvePage && !extraction.live && !extraction.protected) {
+    let resolved: Awaited<ReturnType<NonNullable<typeof input.ports.resolvePage>>> = null;
+    try {
+      resolved = await input.ports.resolvePage({ url: requestedUrl, finalUrl: pageUrl, signal: input.signal });
+    } catch {
+      resolved = null;
+    }
+    if (input.signal.aborted) {
+      return stale();
+    }
+    if (resolved && !resolved.ok) {
+      const common = { finalUrl: pageUrl, extraction };
+      if (resolved.reason === 'LIVE_STREAM') return result('LIVE_UNSUPPORTED', 'LIVE_PAGE', common);
+      if (resolved.reason === 'DRM_PROTECTED' || resolved.reason === 'ENCRYPTED_MEDIA') return result('PROTECTED', 'PROTECTED_PAGE', common);
+    } else if (resolved && resolved.candidates.length > 0) {
+      extraction = {
+        title: resolved.title ?? extraction.title,
+        thumbnailUrl: resolved.thumbnailUrl ?? extraction.thumbnailUrl,
+        durationMs: resolved.durationMs ?? extraction.durationMs,
+        canonicalUrl: extraction.canonicalUrl,
+        candidates: resolved.candidates,
+        ambiguous: false,
+        playerPageUrls: [],
+        live: resolved.live,
+        protected: resolved.protectedContent,
+        mediaUrlCount: resolved.candidates.length,
+      };
+      fetches[fetches.length - 1]!.candidates = resolved.candidates.length;
+      return verify(extraction.candidates, resolved.referer ?? pageUrl, extraction);
     }
   }
 
