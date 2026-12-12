@@ -354,6 +354,8 @@ internal class HlsPlanner(
   private fun namedLikeTransportStream(plan: HlsPlan): Boolean {
     val first = plan.segments.firstOrNull() ?: return true
     val name = first.media.url.substringBefore('?').substringAfterLast('/').lowercase()
+    // Subtitle playlists are refused by confirmMedia from the same first bytes: not read twice.
+    if (name.endsWith(".vtt") || name.endsWith(".webvtt") || name.endsWith(".srt") || name.endsWith(".ttml")) return true
     return name.endsWith(".ts") && first.initIndex == null
   }
 

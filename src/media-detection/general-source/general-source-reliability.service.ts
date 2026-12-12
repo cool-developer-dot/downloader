@@ -630,7 +630,7 @@ async function classifyDashSource(
   const audioState = result.audioTracks.length > 0 ? 'INCLUDED' : 'UNKNOWN';
   const audioContainer = audioStreamContainer(result.container);
   // An audio-only manifest has no picture to list: its one audio representation is the download.
-  const reps: Array<Pick<(typeof result.variants)[number], 'id' | 'width' | 'height' | 'bitrate' | 'estimatedBytes' | 'needsAudioMux'>> =
+  const reps: Pick<(typeof result.variants)[number], 'id' | 'width' | 'height' | 'bitrate' | 'estimatedBytes' | 'needsAudioMux'>[] =
     audioContainer && result.variants.length === 0
       ? [
           {
