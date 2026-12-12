@@ -56,6 +56,47 @@ class RemuxerTest {
     }
   }
 
+  /** [file] with its last `moof` + `mdat` repeated: the next DASH period re-sending the frames the last one ended with. */
+  private fun withLastFragmentRepeated(file: File): File {
+    val bytes = file.readBytes()
+    val boxes = ArrayList<Pair<Int, Int>>() // offset, size of each top-level box
+    var at = 0
+    while (at + 8 <= bytes.size) {
+      val size = ByteBuffer.wrap(bytes, at, 4).int
+      boxes += at to size
+      at += size
+    }
+    val last = boxes.indexOfLast { String(bytes, it.first + 4, 4) == "moof" }
+    val moof = boxes[last]
+    val mdat = boxes[last + 1]
+    check(String(bytes, mdat.first + 4, 4) == "mdat")
+    return File(tmp.root, "repeated-" + file.name).apply {
+      writeBytes(bytes + bytes.copyOfRange(moof.first, mdat.first + mdat.second))
+    }
+  }
+
+  @Test
+  fun `an audio frame repeated where two DASH periods overlap is written once`() {
+    val clean = fixture("split-audio.m4a")
+    val repeated = withLastFragmentRepeated(clean)
+    fun merged(audio: File): List<Long> {
+      val out = File(tmp.root, "out-${audio.name}.mp4")
+      Remuxer().remux(
+        listOf(
+          RemuxSource(fixture("split-video.mp4"), TrackContainer.MP4, takeAudio = false),
+          RemuxSource(audio, TrackContainer.MP4, takeVideo = false),
+        ),
+        out,
+        OutputContainer.MP4,
+      )
+      return sampleTimes(out).getValue(TrackKind.AUDIO)
+    }
+    val expected = merged(clean)
+    val actual = merged(repeated)
+    assertEquals("the repeated fragment adds no samples", expected, actual)
+    assertTrue("strictly increasing", actual.zipWithNext().all { (a, b) -> b > a })
+  }
+
   @Test
   fun `merges a video-only and an audio-only fragmented file into one progressive MP4`() {
     val out = File(tmp.root, "out.mp4")
