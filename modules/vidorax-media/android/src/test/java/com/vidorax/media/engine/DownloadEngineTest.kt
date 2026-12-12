@@ -981,7 +981,11 @@ class DownloadEngineTest {
       delay(120) // plenty of time for a second transfer to start if the limit were not honoured
 
       assertEquals("one at a time is one at a time", 1, maxActive.get())
-      assertEquals("the one waiting is queued, not failed", DownloadState.QUEUED, store.current(second.id)!!.state)
+      // Both are enqueued at once on a pool of threads: which of the two gets the single slot is not decided by
+      // the order of the calls, so the test asserts the shape (one running, one queued), not the names.
+      val states = listOf(first, second).map { store.current(it.id)!!.state }
+      assertEquals("one of the two waits its turn, queued and not failed", 1, states.count { it == DownloadState.QUEUED })
+      assertEquals("and the other one holds the slot", 1, states.count { it == DownloadState.DOWNLOADING })
 
       release.complete(Unit)
       engine.awaitIdle()
