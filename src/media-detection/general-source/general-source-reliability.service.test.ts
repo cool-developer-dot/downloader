@@ -397,6 +397,18 @@ describe('Phase 12B — the engine’s classifier has the last word before a fil
     assert.equal(outcome.kind, 'PROVEN_UNSUPPORTED');
   });
 
+  test('a file the engine accepts as an audio file is not a video offer either', async () => {
+    serveRoutes({ [fileUrl]: { type: 'video/mp4', body: completeMp4() } });
+    for (const container of ['mp3', 'm4a', 'aac', 'ogg', 'opus', 'flac', 'wav'] as const) {
+      fakeClassifier({
+        ok: true, kind: 'progressive', finalUrl: fileUrl, contentType: 'audio/mpeg', container, sizeBytes: 1000, resumable: true,
+        variants: [], audioTracks: [], durationMs: null, mergesAudio: false, redirects: 0,
+      });
+      const result = await verifyFile();
+      assert.equal(!result.ok && result.reason, 'UNSUPPORTED_FORMAT', container);
+    }
+  });
+
   test('a temporary engine answer, or a build without the engine, leaves the verified file offered', async () => {
     serveRoutes({ [fileUrl]: { type: 'video/mp4', body: completeMp4() } });
     fakeClassifier({ ok: false, reason: 'HTTP_ERROR', httpStatus: 503, message: null });

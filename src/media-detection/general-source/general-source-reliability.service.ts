@@ -484,11 +484,18 @@ async function nativeProgressiveRefusal(
     if (!result) {
       return null;
     }
+    // The engine downloads audio files now, but a page's offer is a video: the music a player loads, or the audio half
+    // of a split stream, is never offered as one (a link the user pastes is analysed on its own path).
+    if (result.ok && AUDIO_FILE_CONTAINERS.has(result.container)) {
+      return 'UNSUPPORTED_FORMAT';
+    }
     return result.ok ? null : progressiveRefusalFor(result.reason);
   } catch {
     return null;
   }
 }
+
+const AUDIO_FILE_CONTAINERS = new Set<string>(['mp3', 'm4a', 'aac', 'ogg', 'opus', 'flac', 'wav']);
 
 function dashMimeType(container: string): string {
   switch (container) {
