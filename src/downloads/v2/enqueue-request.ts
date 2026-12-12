@@ -168,10 +168,24 @@ function rejectionForUnavailable(option: DownloadQualityOption): V2HandoffReject
   }
 }
 
+/**
+ * The audio files the native engine downloads as they are (MediaTypes.kt): a link to a song or a podcast. `unknown`
+ * is an audio file of a type this app does not name; the engine sniffs the bytes and refuses what is not audio.
+ */
+const AUDIO_FILE_CONTAINERS = new Set(['mp3', 'm4a', 'aac', 'ogg', 'opus', 'flac', 'wav', 'unknown']);
+
+function isAudioFile(option: DownloadQualityOption): boolean {
+  return option.mediaType === 'audio' && AUDIO_FILE_CONTAINERS.has(option.container);
+}
+
 function classifyProgressive(option: DownloadQualityOption, source: URL): V2HandoffRejection | null {
   const ext = pathExtension(source);
   if (ext === 'mpd' || option.mimeType?.toLowerCase().includes('dash')) {
     return 'UNSUPPORTED_SOURCE';
+  }
+  // An audio file is a download of its own, not the audio half of a video: it is saved as it is.
+  if (isAudioFile(option) && !isLikelyMediaSegment(source.toString(), ext)) {
+    return null;
   }
   if (option.isAudioOnly || option.streamType === 'AUDIO' || option.mediaType === 'audio' || option.hasVideo === false) {
     return 'UNSUPPORTED_SOURCE';

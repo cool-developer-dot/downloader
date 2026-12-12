@@ -176,7 +176,7 @@ export function unsupportedReasonCopy(
   mediaType?: string | null,
 ): string {
   if (mediaType === 'audio' && (reason === 'UNSUPPORTED_FORMAT' || reason === 'UNSUPPORTED_STREAM')) {
-    return 'This link is an audio file. VidoraX downloads videos only.';
+    return 'This audio file can’t be downloaded.';
   }
   switch (reason) {
     case 'UNSUPPORTED_STREAM':

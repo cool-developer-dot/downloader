@@ -84,6 +84,7 @@ function mergeSignals(
 function buildRequestHeaders(
   extra?: {
     referer?: string | null;
+    origin?: string | null;
     userAgent?: string | null;
     requestContext?: import('@/downloads/types/request-context').MediaRequestContext | null;
   },
@@ -97,6 +98,10 @@ function buildRequestHeaders(
     extra?.requestContext?.referer?.trim() || extra?.referer?.trim() || null;
   if (referer && isSafeHttpUrl(referer)) {
     headers.Referer = referer;
+  }
+  const origin = extra?.origin?.trim();
+  if (origin && isSafeHttpUrl(origin)) {
+    headers.Origin = origin;
   }
   const userAgent =
     extra?.requestContext?.userAgent?.trim() || extra?.userAgent?.trim() || null;
@@ -138,6 +143,7 @@ export async function inspectSource(
   signal?: AbortSignal,
   options?: {
     referer?: string | null;
+    origin?: string | null;
     userAgent?: string | null;
     requestContext?: import('@/downloads/types/request-context').MediaRequestContext | null;
   },

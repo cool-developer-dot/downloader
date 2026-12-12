@@ -20,7 +20,7 @@ import { isSafeMediaUrl } from '@/media-detection/utils';
 
 import { LOCAL_ANALYZE } from './constants';
 import { classifySource, mimeForContainer, type SourceClass } from './classify-source';
-import { analyzeWithEngine } from './engine-analysis';
+import { analyzeWithEngine, probeAudioWithEngine } from './engine-analysis';
 import {
   applyPrimarySummary,
   contentLengthToEstimatedSize,
@@ -38,6 +38,8 @@ import {
   LocalAnalyzeNetworkError,
   type HttpProbeResult,
 } from './probe';
+import { findPageMedia } from './page-media';
+import { isRefusedStatus, refererAttempts, type RefererAttempt } from './referer-fallback';
 import { buildAllowsCleartext, isPlainHttp, secureCounterpart } from './secure-transport';
 
 export type AnalyzeUrlOptions = {
@@ -48,6 +50,8 @@ export type AnalyzeUrlOptions = {
   requestContext?: import('@/downloads/types/request-context').MediaRequestContext | null;
   /** Tests: whether this build may open plain http (default: asked of the native web module). */
   cleartextAllowed?: boolean;
+  /** The page the link came from: the second Referer tried when a link answers 403. */
+  pageUrl?: string | null;
 };
 
 /** What a non-success answer means: the link is refused, gone, or the server is in trouble. null for a success. */
@@ -256,6 +260,14 @@ function analyzeLocalFile(
   );
 }
 
+function originOf(url: string | null): string | null {
+  try {
+    return url ? new URL(url).origin : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Analyze a media URL on-device. Does not create downloads.
  * Returns a MediaAnalysisResult compatible with quality-selection UI.
@@ -279,12 +291,28 @@ export async function analyzeMediaUrl(
 
   try {
     let probe: HttpProbeResult;
+    // What a 403 was lifted by, passed on so the engine (and the download) send the same Referer/Origin.
+    let lifted: RefererAttempt | null = null;
+    const inspectOptions = {
+      referer: options?.referer,
+      userAgent: options?.userAgent,
+      requestContext: options?.requestContext,
+    };
     try {
-      probe = await inspectSource(probeUrl, options?.signal, {
-        referer: options?.referer,
-        userAgent: options?.userAgent,
-        requestContext: options?.requestContext,
-      });
+      probe = await inspectSource(probeUrl, options?.signal, inspectOptions);
+      if (isRefusedStatus(probe.status) && !options?.requestContext?.referer) {
+        for (const attempt of refererAttempts(probeUrl, options?.pageUrl ?? options?.referer)) {
+          if (options?.signal?.aborted) break;
+          const retried = await inspectSource(probeUrl, options?.signal, { ...inspectOptions, referer: attempt.referer, origin: attempt.origin }).catch(
+            () => null,
+          );
+          if (retried && !isRefusedStatus(retried.status)) {
+            probe = retried;
+            lifted = attempt;
+            break;
+          }
+        }
+      }
     } catch (error) {
       // No answer over https from a link that was only given over http: there is no secure version of it.
       if (
@@ -327,22 +355,93 @@ export async function analyzeMediaUrl(
     });
 
     if (cls.type === 'page') {
+      // The last layer: the page's own video, found from its bytes (or its site's resolver) and verified like a link.
+      const page = await findPageMedia({ url: sourceUrl, finalUrl, signal: options?.signal });
+      if (page && !page.ok) {
+        return refusal(sourceUrl, finalUrl, cls, page.reason, cls.mimeType, { filename });
+      }
+      if (page) {
+        const found = await analyzeWithEngine({
+          sourceUrl,
+          finalUrl,
+          kind: null,
+          mimeType: null,
+          candidates: page.candidates,
+          extraction: page.extraction,
+          pageUrl: finalUrl,
+          referer: page.referer,
+          origin: originOf(page.referer),
+          signal: options?.signal,
+          userAgent: options?.userAgent,
+        });
+        if (found?.ok) {
+          const analysis = found.analysis;
+          return { ...analysis, title: analysis.title ?? page.title, thumbnailUrl: analysis.thumbnailUrl ?? page.thumbnailUrl };
+        }
+        if (found && !found.ok && found.reason !== 'NO_MEDIA') {
+          return refusal(sourceUrl, finalUrl, cls, page.live && found.reason !== 'ACCESS_DENIED' ? 'LIVE_STREAM' : found.reason, cls.mimeType, { filename });
+        }
+      }
       return refusal(sourceUrl, finalUrl, cls, 'NO_MEDIA', cls.mimeType, { filename });
     }
 
     // The engine's classifier decides files, HLS and DASH; a link nothing could name is still put to it, because it
     // reads more of the file than the first bytes seen here.
-    const engine = await analyzeWithEngine({
+    const engineInput = {
       sourceUrl,
       finalUrl,
-      kind: cls.type === 'hls' ? 'hls' : cls.type === 'dash' ? 'dash' : cls.type === 'media' ? 'progressive' : null,
+      kind: (cls.type === 'hls' ? 'hls' : cls.type === 'dash' ? 'dash' : cls.type === 'media' ? 'progressive' : null) as
+        | 'hls'
+        | 'dash'
+        | 'progressive'
+        | null,
       mimeType: cls.type === 'media' ? (cls.mimeType ?? headerMime) : headerMime,
       container: cls.type === 'media' ? cls.container : null,
       signal: options?.signal,
-      referer: options?.referer,
       userAgent: options?.userAgent,
       requestContext: options?.requestContext,
+    };
+    // An audio file is the engine's to accept or refuse like any file; the video pipeline below would offer pictures.
+    if (cls.type === 'media' && cls.mediaType === 'audio') {
+      const audioInput = {
+        finalUrl,
+        signal: options?.signal,
+        userAgent: options?.userAgent,
+        requestContext: options?.requestContext,
+      };
+      let audio = await probeAudioWithEngine({ ...audioInput, referer: lifted?.referer ?? options?.referer, origin: lifted?.origin });
+      if (audio && !audio.ok && audio.reason === 'ACCESS_DENIED' && !lifted && !options?.requestContext?.referer) {
+        for (const attempt of refererAttempts(finalUrl, options?.pageUrl ?? options?.referer)) {
+          const retried = await probeAudioWithEngine({ ...audioInput, referer: attempt.referer, origin: attempt.origin });
+          if (retried?.ok) {
+            audio = retried;
+            break;
+          }
+        }
+      }
+      if (audio) {
+        if (!audio.ok) {
+          return refusal(sourceUrl, finalUrl, cls, audio.reason, headerMime, { filename });
+        }
+        const proved = { ...cls, container: audio.container as typeof cls.container, mimeType: mimeForContainer(audio.container as typeof cls.container) ?? cls.mimeType };
+        return analyzeLocalFile(sourceUrl, finalUrl, proved, probe, filename);
+      }
+    }
+    let engine = await analyzeWithEngine({
+      ...engineInput,
+      referer: lifted?.referer ?? options?.referer,
+      origin: lifted?.origin,
     });
+    // The engine's own request can be the one the server refuses: the same Referer/Origin retries, once each.
+    if (engine && !engine.ok && engine.reason === 'ACCESS_DENIED' && !lifted && !options?.requestContext?.referer) {
+      for (const attempt of refererAttempts(finalUrl, options?.pageUrl ?? options?.referer)) {
+        const retried = await analyzeWithEngine({ ...engineInput, referer: attempt.referer, origin: attempt.origin });
+        if (retried?.ok) {
+          engine = retried;
+          break;
+        }
+      }
+    }
     if (engine) {
       if (engine.ok) {
         return engine.analysis;

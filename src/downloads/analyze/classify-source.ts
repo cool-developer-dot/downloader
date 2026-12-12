@@ -26,7 +26,7 @@ const AUDIO_EXTENSIONS: Record<string, MediaAnalysisContainer> = {
   aac: 'aac',
   ogg: 'ogg',
   oga: 'ogg',
-  opus: 'ogg',
+  opus: 'opus',
   wav: 'wav',
   flac: 'flac',
 };
@@ -40,7 +40,7 @@ const AUDIO_MIME: Record<string, MediaAnalysisContainer> = {
   'audio/aacp': 'aac',
   'audio/ogg': 'ogg',
   'application/ogg': 'ogg',
-  'audio/opus': 'ogg',
+  'audio/opus': 'opus',
   'audio/wav': 'wav',
   'audio/x-wav': 'wav',
   'audio/wave': 'wav',
@@ -104,6 +104,7 @@ const CONTAINER_MIME: Partial<Record<MediaAnalysisContainer, string>> = {
   m4a: 'audio/mp4',
   aac: 'audio/aac',
   ogg: 'audio/ogg',
+  opus: 'audio/opus',
   wav: 'audio/wav',
   flac: 'audio/flac',
 };
@@ -144,7 +145,7 @@ function looksLikeText(bytes: Uint8Array): boolean {
 function audioContainerOfBytes(bytes: Uint8Array): MediaAnalysisContainer | null {
   if (bytes.length < 4) return null;
   const head = ascii(bytes, 0, 4);
-  if (head === 'OggS') return 'ogg';
+  if (head === 'OggS') return ascii(bytes, 0, 128).includes('OpusHead') ? 'opus' : 'ogg';
   if (head === 'fLaC') return 'flac';
   if (head === 'RIFF' && ascii(bytes, 8, 4) === 'WAVE') return 'wav';
   if (ascii(bytes, 4, 4) === 'ftyp') {

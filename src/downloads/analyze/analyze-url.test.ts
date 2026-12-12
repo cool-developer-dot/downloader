@@ -220,6 +220,44 @@ describe('analyzeMediaUrl: the engine\'s classifier decides files, HLS and DASH'
     assert.equal(result.variants?.[0]?.container, 'flv');
   });
 
+  test('an audio file the engine accepts is offered as audio, in its own container, never as a video', async () => {
+    const cases: [string, Uint8Array, string, string][] = [
+      ['https://cdn.example/song.mp3', MP3, 'mp3', 'audio/mpeg'],
+      ['https://cdn.example/clip.ogg', bytes(0x4f, 0x67, 0x67, 0x53), 'ogg', 'audio/ogg'],
+      ['https://cdn.example/voice.opus', bytes(0x4f, 0x67, 0x67, 0x53, ...new Array(24).fill(0), 0x4f, 0x70, 0x75, 0x73, 0x48, 0x65, 0x61, 0x64), 'opus', 'audio/opus'],
+      ['https://cdn.example/lossless.flac', bytes(0x66, 0x4c, 0x61, 0x43), 'flac', 'audio/flac'],
+      ['https://cdn.example/raw.wav', bytes(0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x41, 0x56, 0x45), 'wav', 'audio/wav'],
+    ];
+    for (const [url, body, container, mime] of cases) {
+      install(() => reply(body, 200, 'application/octet-stream'));
+      engineAnswering((u) => ({
+        ok: true, kind: 'progressive', finalUrl: u, contentType: mime, container, sizeBytes: 5000, resumable: true,
+        variants: [], audioTracks: [], durationMs: null, mergesAudio: false, redirects: 0,
+      }));
+      const result = await analyzeMediaUrl(url);
+      assert.equal(result.downloadable, true, url);
+      assert.equal(result.mediaType, 'audio', url);
+      assert.equal(result.container, container, url);
+      assert.equal(result.variants?.[0]?.streamType, 'AUDIO', url);
+      assert.equal(result.height, null, `${url}: an audio file has no resolution`);
+    }
+  });
+
+  test('an audio link the engine refuses is told why, and one it says is a video is not offered as audio', async () => {
+    install(() => reply(MP3, 200, 'audio/mpeg'));
+    engineAnswering(() => failure('HTTP_403', 403, 'denied'));
+    const denied = await analyzeMediaUrl('https://cdn.example/locked.mp3');
+    assert.equal(denied.downloadable, false);
+    assert.equal(denied.unsupportedReason, 'ACCESS_DENIED');
+
+    engineAnswering((u) => ({
+      ok: true, kind: 'progressive', finalUrl: u, contentType: 'video/mp4', container: 'mp4', sizeBytes: 5000, resumable: true,
+      variants: [], audioTracks: [], durationMs: null, mergesAudio: false, redirects: 0,
+    }));
+    const mislabelled = await analyzeMediaUrl('https://cdn.example/not-really.mp3');
+    assert.equal(mislabelled.downloadable, false);
+  });
+
   test('the engine\'s refusals are told as what they are', async () => {
     const cases: [ReturnType<typeof failure>, string][] = [
       [failure('HTTP_403', 403, 'Access denied'), 'ACCESS_DENIED'],
@@ -271,5 +309,96 @@ describe('analyzeMediaUrl: plain http in a build that cannot open it (release)',
     const result = await analyzeMediaUrl('http://cdn.example/clip.flv', { cleartextAllowed: true });
     assert.equal(result.downloadable, true);
     assert.equal(calls[0]!.url, 'http://cdn.example/clip.flv');
+  });
+});
+
+describe('analyzeMediaUrl: a 403 is retried with the Referer a browser would have sent', () => {
+  const hostile = (call: Call) => (call.headers.Referer ? reply(FLV, 206, 'video/x-flv') : reply('', 403, null));
+
+  test('the link\'s own origin lifts hotlink protection, and the Origin goes with it', async () => {
+    install(hostile);
+    const result = await analyzeMediaUrl('https://cdn.example/media/clip.flv');
+    assert.equal(result.downloadable, true);
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0]!.headers.Referer, undefined);
+    assert.equal(calls[1]!.headers.Referer, 'https://cdn.example/');
+    assert.equal(calls[1]!.headers.Origin, 'https://cdn.example');
+  });
+
+  test('then the page the link came from', async () => {
+    install((call) => (call.headers.Referer === 'https://site.example/watch?v=1' ? reply(FLV, 206, 'video/x-flv') : reply('', 403, null)));
+    const result = await analyzeMediaUrl('https://cdn.example/media/clip.flv', { pageUrl: 'https://site.example/watch?v=1' });
+    assert.equal(result.downloadable, true);
+    assert.deepEqual(calls.map((c) => c.headers.Referer ?? null), [null, 'https://cdn.example/', 'https://site.example/watch?v=1']);
+  });
+
+  test('access denied is reported only after the retries, never before', async () => {
+    install(() => reply('', 403, null));
+    const result = await analyzeMediaUrl('https://cdn.example/media/clip.flv', { pageUrl: 'https://site.example/p' });
+    assert.equal(result.unsupportedReason, 'ACCESS_DENIED');
+    assert.equal(calls.length, 3);
+  });
+
+  test('a link that is not refused is not retried, and a given Referer is not overridden', async () => {
+    install(() => reply(FLV, 206, 'video/x-flv'));
+    await analyzeMediaUrl('https://cdn.example/clip.flv');
+    assert.equal(calls.length, 1);
+    install(() => reply('', 403, null));
+    await analyzeMediaUrl('https://cdn.example/clip.flv', {
+      requestContext: { referer: 'https://given.example/' } as never,
+    });
+    assert.equal(calls.length, 1);
+  });
+});
+
+describe('analyzeMediaUrl: a web page is searched for its video (the last layer)', () => {
+  const page = (body: string) => reply(body, 200, 'text/html; charset=utf-8');
+  const WIRE_PROGRESSIVE = (url: string) => ({
+    ok: true, kind: 'progressive', finalUrl: url, contentType: 'video/mp4', container: 'mp4', sizeBytes: 1000, resumable: true,
+    variants: [], audioTracks: [], durationMs: null, mergesAudio: false, redirects: 0,
+  });
+
+  test('og:video on a page leads to the file, verified by the engine like any link', async () => {
+    install((call) => (call.url.endsWith('/clip.flv') ? reply(FLV, 200, 'video/x-flv') : page('<html><head><meta property="og:video" content="https://cdn.example/clip.flv"><meta property="og:title" content="A clip"></head></html>')));
+    engineAnswering((url) => WIRE_PROGRESSIVE(url));
+    const result = await analyzeMediaUrl('https://site.example/watch/1');
+    assert.equal(result.downloadable, true);
+    assert.equal(result.title, 'A clip');
+  });
+
+  test('a page that names no video stays NO_MEDIA with its page type (the Browser then reads it)', async () => {
+    install(() => page('<html><body>hello</body></html>'));
+    const result = await analyzeMediaUrl('https://site.example/about');
+    assert.equal(result.unsupportedReason, 'NO_MEDIA');
+    assert.equal(result.mimeType, 'text/html');
+  });
+
+  const dmMeta = (extra: object) => JSON.stringify({
+    title: 'Midnight Sun', duration: 87, posters: { '240': 'https://s1.dmcdn.net/a/240', '720': 'https://s1.dmcdn.net/a/720' },
+    qualities: { auto: [{ type: 'application/x-mpegURL', url: 'https://cdndirector.dailymotion.com/cdn/manifest/video/x7tgad0.m3u8?sec=abc' }] },
+    ...extra,
+  });
+  const dmFetch = (meta: string) => (call: Call) =>
+    call.url.includes('/player/metadata/video/') ? reply(meta, 200, 'application/json') : page('<html><head><title>Dailymotion</title></head><body></body></html>');
+
+  test('Dailymotion: the page has no video URL, its public metadata names the HLS stream', async () => {
+    install(dmFetch(dmMeta({})));
+    engineAnswering(() => WIRE_HLS_DOLBY);
+    const result = await analyzeMediaUrl('https://www.dailymotion.com/video/x7tgad0');
+    assert.equal(result.downloadable, true);
+    assert.equal(result.title, 'Midnight Sun');
+    assert.equal(result.thumbnailUrl, 'https://s1.dmcdn.net/a/720');
+    assert.ok(calls.some((c) => c.url === 'https://www.dailymotion.com/player/metadata/video/x7tgad0'));
+  });
+
+  test('Dailymotion: a removed video is NOT_FOUND, not "no media"', async () => {
+    install(dmFetch(JSON.stringify({ error: { type: 'not_found', code: '404' } })));
+    assert.equal((await analyzeMediaUrl('https://www.dailymotion.com/video/x2ohmde')).unsupportedReason, 'NOT_FOUND');
+  });
+
+  test('Dailymotion: a live stream the engine cannot record says LIVE_STREAM', async () => {
+    install(dmFetch(dmMeta({ live_public_status: 'on_air', duration: 0 })));
+    engineAnswering(() => failure('LIVE_UNSUPPORTED', null, 'live HLS stream'));
+    assert.equal((await analyzeMediaUrl('https://www.dailymotion.com/video/x9vbgu4')).unsupportedReason, 'LIVE_STREAM');
   });
 });

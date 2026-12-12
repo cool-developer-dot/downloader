@@ -285,6 +285,7 @@ export type MediaAnalysisContainer =
   | 'm4a'
   | 'aac'
   | 'ogg'
+  | 'opus'
   | 'wav'
   | 'flac'
   | 'hls'
