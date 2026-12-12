@@ -451,6 +451,56 @@ class DownloadEngineHlsTest {
     assertTrue(library.items.isEmpty())
   }
 
+  // ---------- audio-only streams ----------
+
+  /** A packed-audio HLS segment: an (empty) ID3 tag in front of ADTS frames, as an audio-only packager writes it. */
+  private fun packed(adts: ByteArray) = byteArrayOf(0x49, 0x44, 0x33, 4, 0, 0, 0, 0, 0, 0) + adts
+
+  @Test fun aMultivariantOfSoundOnlyVariantsIsAnAudioFileWithTheBestBitrateInIt() = runBlocking {
+    val aac = fixture("/media/formats/audio.aac")
+    playlist(
+      "/ao/master.m3u8",
+      """
+      #EXTM3U
+      #EXT-X-STREAM-INF:BANDWIDTH=64000,CODECS="mp4a.40.2"
+      lo/index.m3u8
+      #EXT-X-STREAM-INF:BANDWIDTH=128000,CODECS="mp4a.40.2"
+      hi/index.m3u8
+      """,
+    )
+    playlist("/ao/lo/index.m3u8", mediaPlaylist("s0.aac"))
+    playlist("/ao/hi/index.m3u8", mediaPlaylist("s0.aac", "s1.aac"))
+    serve("/ao/lo/s0.aac", packed(aac))
+    serve("/ao/hi/s0.aac", packed(aac))
+    serve("/ao/hi/s1.aac", packed(aac))
+
+    val context = RequestContext("VidoraX-Test-UA", null, null, emptyMap(), useCookies = false)
+    val probed = engine().probe(ProbeRequest(server.url("/ao/master.m3u8").toString(), SourceKind.HLS, null, context))
+    val success = probed as ProbeResult.Success
+    assertEquals("offered as an audio file", Container.AAC, success.container)
+    assertTrue("with its qualities", success.variants.size == 2)
+
+    val engine = engine()
+    val record = engine.enqueue(request("/ao/master.m3u8"))
+    engine.awaitIdle()
+    val done = store.current(record.id)!!
+    assertEquals(done.errorMessage, DownloadState.COMPLETED, done.state)
+    val saved = library.items[record.id]!!.file
+    assertTrue("saved as .aac: ${saved.name}", saved.name.endsWith(".aac"))
+    assertArrayEquals("the ID3 tags are gone, the sound is the two ADTS runs in order", aac + aac, saved.readBytes())
+  }
+
+  @Test fun aSoundOnlyMediaPlaylistEnqueuedDirectlyIsSavedAsAudioToo() = runBlocking {
+    val aac = fixture("/media/formats/audio.aac")
+    playlist("/ap/index.m3u8", mediaPlaylist("s0.aac"))
+    serve("/ap/s0.aac", packed(aac))
+    val engine = engine()
+    val record = engine.enqueue(request("/ap/index.m3u8"))
+    engine.awaitIdle()
+    assertEquals(store.current(record.id)!!.errorMessage, DownloadState.COMPLETED, store.current(record.id)!!.state)
+    assertArrayEquals(aac, library.items[record.id]!!.file.readBytes())
+  }
+
   // ---------- transient failures ----------
 
   @Test fun aPlaylistServerErrorIsWaitedOutNotReported() = runBlocking {

@@ -87,6 +87,8 @@ internal data class HlsPlan(
   val audioInfo: ProbeAudioTrack? = null,
   /** F6: a live playlist planned for recording (`planLive`); null for every VOD plan. */
   val live: HlsLiveInfo? = null,
+  /** The stream is sound only (every variant of its multivariant playlist, or its first bytes, say so): an audio file. */
+  val audioOnly: Boolean = false,
 )
 
 /** F6: what a live media playlist says about its pace. */
@@ -330,6 +332,46 @@ internal class HlsPlanner(
   suspend fun confirmTrack(plan: HlsPlan, context: RequestContext, role: TrackRole): ProbeResult.Failure? =
     withContext(Dispatchers.IO) { confirmTrackBlocking(plan, context, role) }
 
+  /**
+   * What an audio-only stream saves as, read from its own first bytes: packed audio (ID3 + ADTS / MPEG audio) is the
+   * raw AAC or MP3 stream; fragmented MP4 whose init has a sound track and no picture is an M4A. Null for anything
+   * with a picture, and for audio inside MPEG-TS (not saved as audio). A read that fails is no verdict (null).
+   */
+  suspend fun audioOnlyKind(plan: HlsPlan, context: RequestContext): Container? =
+    withContext(Dispatchers.IO) { audioOnlyKindBlocking(plan, context) }
+
+  /**
+   * The audio container of a stream that is sound only, null for everything else. Only plans that can be audio are
+   * read: every variant sound only, or a media playlist enqueued directly whose segments are not named like MPEG-TS
+   * video (`.ts`) — so a plain video download makes no request beyond the ones it always made.
+   */
+  suspend fun audioOnlyContainer(plan: HlsPlan, context: RequestContext): Container? {
+    if (plan.live != null || plan.audio != null) return null
+    val maybeAudio = plan.audioOnly || (plan.variants.isEmpty() && !namedLikeTransportStream(plan))
+    return if (maybeAudio) audioOnlyKind(plan, context) else null
+  }
+
+  private fun namedLikeTransportStream(plan: HlsPlan): Boolean {
+    val first = plan.segments.firstOrNull() ?: return true
+    val name = first.media.url.substringBefore('?').substringAfterLast('/').lowercase()
+    return name.endsWith(".ts") && first.initIndex == null
+  }
+
+  private fun audioOnlyKindBlocking(plan: HlsPlan, context: RequestContext): Container? {
+    val first = plan.segments.firstOrNull() ?: return null
+    val init = first.initIndex?.let { plan.inits.getOrNull(it) }
+    val head = peek(init ?: first.media, plan.mediaPlaylistUrl, context, if (init != null) INIT_PEEK_BYTES else SEGMENT_PEEK_BYTES)
+      ?: return null
+    if (init == null) {
+      if (!HlsSegmentFormat.isPackedAudio(head)) return null
+      return (MediaSniffer.sniff(head, null, first.media.url, null) as? SniffResult.Supported)?.container
+        ?.takeIf { it == Container.AAC || it == Container.MP3 }
+    }
+    if (MediaSniffer.hasEncryptionEvidence(head)) return null
+    val handlers = MediaSniffer.trackHandlers(head)
+    return if (!handlers.isNullOrEmpty() && "soun" in handlers && "vide" !in handlers) Container.M4A else null
+  }
+
   private fun confirmTrackBlocking(plan: HlsPlan, context: RequestContext, role: TrackRole): ProbeResult.Failure? {
     val first = plan.segments.firstOrNull() ?: return null
     val init = first.initIndex?.let { plan.inits.getOrNull(it) }
@@ -451,6 +493,9 @@ internal class HlsPlanner(
       }
     }
     if (candidates.isEmpty()) return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "multivariant playlist lists no variants")
+    // A playlist whose every variant is sound only (a radio stream, a podcast) is an audio file with several bitrates.
+    val audioStream = candidates.all { it.audioOnly }
+    if (audioStream) candidates.forEach { it.audioStream = true }
 
     // The quality the user picked is downloaded exactly, or refused with the reason — never swapped for another.
     choice?.videoId?.let { wanted ->
@@ -478,6 +523,10 @@ internal class HlsPlanner(
       ?: return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "variant is not a media playlist")
     val variants = pool.sortedWith(BEST_FIRST).map { it.toProbeVariant(playlist.durationUs) }
     val video = classify(sourceUrl, media.finalUrl, playlist, selected.toProbeVariant(playlist.durationUs), variants, live)
+    if (audioStream && video is HlsPlanResult.Ready) {
+      if (live) return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "a live audio stream is not recorded")
+      return HlsPlanResult.Ready(video.plan.copy(audioOnly = true))
+    }
     if (video !is HlsPlanResult.Ready || !selected.needsAudioMux) return video
     if (live) return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "a live stream with its sound in a separate rendition cannot be recorded")
     return withSeparateAudio(video.plan, sourceUrl, master, selected, context, choice)
@@ -661,8 +710,11 @@ internal class HlsPlanner(
       }
     var decodable: Boolean = true
 
+    /** Every variant of the playlist is sound only: the stream is an audio file and these are its qualities. */
+    var audioStream: Boolean = false
+
     /** Separate audio no longer disqualifies a variant: its rendition is downloaded and merged in. */
-    val eligible: Boolean get() = !audioOnly && decodable
+    val eligible: Boolean get() = (!audioOnly || audioStream) && decodable
 
     fun toProbeVariant(durationUs: Long): ProbeVariant = ProbeVariant(
       id = url,
@@ -673,7 +725,7 @@ internal class HlsPlanner(
       videoCodec = HlsCodecs.videoTokens(format.codecs).joinToString(",").ifBlank { null },
       needsAudioMux = needsAudioMux,
       estimatedBytes = bitrate?.let { estimateBytes(it, durationUs) },
-      decodable = decodable && !audioOnly,
+      decodable = decodable && (!audioOnly || audioStream),
     )
   }
 

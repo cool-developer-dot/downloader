@@ -496,7 +496,7 @@ class HlsPlannerTest {
     assertEquals(1080, ready(plan("/mux/master.m3u8")).selected!!.height)
   }
 
-  @Test fun audioOnlyStreamsAreUnsupported() {
+  @Test fun aMultivariantOfSoundOnlyVariantsIsPlannedAsAnAudioStream() {
     playlist(
       "/ao/master.m3u8",
       """
@@ -505,7 +505,25 @@ class HlsPlannerTest {
       a.m3u8
       """,
     )
-    refused(plan("/ao/master.m3u8"), ProbeFailure.UNSUPPORTED_FORMAT)
+    playlist("/ao/a.m3u8", "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4.0,\ns0.aac\n#EXT-X-ENDLIST\n")
+    val planned = plan("/ao/master.m3u8")
+    assertTrue(planned is HlsPlanResult.Ready && planned.plan.audioOnly)
+  }
+
+  @Test fun aMixedMultivariantStaysAVideoAndItsAudioOnlyVariantIsNotOffered() {
+    playlist(
+      "/mx/master.m3u8",
+      """
+      #EXTM3U
+      #EXT-X-STREAM-INF:BANDWIDTH=64000,CODECS="mp4a.40.5"
+      a.m3u8
+      #EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360,CODECS="avc1.4d401e,mp4a.40.2"
+      v.m3u8
+      """,
+    )
+    playlist("/mx/v.m3u8", "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4.0,\ns0.ts\n#EXT-X-ENDLIST\n")
+    val planned = plan("/mx/master.m3u8")
+    assertTrue(planned is HlsPlanResult.Ready && !planned.plan.audioOnly && planned.plan.selected?.height == 360)
   }
 
   @Test fun aVariantThisDeviceCannotDecodeIsSkipped() {

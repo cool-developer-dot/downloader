@@ -278,7 +278,8 @@ internal class Probe(
   private suspend fun planHls(url: String, context: RequestContext, choice: VariantChoice?): ProbeResult =
     when (val result = hls.plan(url, context, choice)) {
       // Before anything is enqueued, the bytes must agree that this playlist is a video (not subtitles or audio).
-      is HlsPlanResult.Ready -> hls.confirmMedia(result.plan, context) ?: HlsPlanner.toProbeResult(result.plan)
+      is HlsPlanResult.Ready -> hls.audioOnlyContainer(result.plan, context)?.let { HlsPlanner.toProbeResult(result.plan).copy(container = it) }
+        ?: hls.confirmMedia(result.plan, context) ?: HlsPlanner.toProbeResult(result.plan)
       is HlsPlanResult.Refused -> result.failure
     }
 
