@@ -353,7 +353,7 @@ internal class Probe(
     when (role) {
       TrackRole.VIDEO -> {
         if (verdict !is SniffResult.Supported) return failure(ProbeFailure.VIDEO_TRACK_MISSING, null, "The video file is not a video: ${(verdict as SniffResult.Unsupported).detail}")
-        if (summary.hasVideo == false) return failure(ProbeFailure.VIDEO_TRACK_MISSING, null, "The video file has no video track")
+        if (summary.hasVideo == false || verdict.container.isAudio) return failure(ProbeFailure.VIDEO_TRACK_MISSING, null, "The video file has no video track")
       }
       TrackRole.AUDIO -> {
         // An audio file's own classification is "audio only": that is exactly what this half must be.
