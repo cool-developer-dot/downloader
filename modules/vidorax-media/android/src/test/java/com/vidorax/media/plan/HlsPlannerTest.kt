@@ -340,6 +340,24 @@ class HlsPlannerTest {
     assertEquals(5_250_000L, plan.estimatedBytes)
   }
 
+  @Test fun anIFramePlaylistIsNeverOfferedAsAQuality() {
+    // Dolby's sample master lists key-frame-only playlists beside the real ones; picking 1080p must not land on one.
+    playlist(
+      "/m/master.m3u8",
+      """
+      #EXTM3U
+      #EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1280x720,CODECS="avc1.64001f,mp4a.40.2"
+      real/index.m3u8
+      #EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=300000,RESOLUTION=1920x1080,CODECS="avc1.640028",URI="trick/iframes.m3u8"
+      """,
+    )
+    playlist("/m/real/index.m3u8", vod)
+    val plan = ready(plan("/m/master.m3u8"))
+
+    assertEquals(listOf(720), plan.variants.map { it.height })
+    assertEquals(url("/m/real/index.m3u8"), plan.selected!!.id)
+  }
+
   @Test fun maxHeightPicksTheBestVariantThatFits() {
     serveVariants()
     val plan = ready(plan("/m/master.m3u8", VariantChoice(videoId = null, audioId = null, maxHeight = 480)))

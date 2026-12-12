@@ -363,6 +363,8 @@ internal class HlsPlanner(
       return refuse(ProbeFailure.DRM_PROTECTED, "stream declares a session key (DRM)")
     }
     val candidates = master.variants.mapNotNull { variant ->
+      // EXT-X-I-FRAME-STREAM-INF lists a trick-play track (key frames only, no sound), never the film itself.
+      if (variant.format.roleFlags and C.ROLE_FLAG_TRICK_PLAY != 0) return@mapNotNull null
       val absolute = resolve(sourceUrl, variant.url.toString()) ?: return@mapNotNull null
       Candidate(absolute, variant.format, needsAudioMux(master, variant), variant.audioGroupId).also {
         it.decodable = decoders.canDecode(it.format.codecs, it.width, it.height)
