@@ -2,6 +2,7 @@ package com.vidorax.media.plan
 
 import com.vidorax.media.model.Container
 import com.vidorax.media.model.ProbeFailure
+import com.vidorax.media.model.isAudio
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -259,23 +260,41 @@ class MediaSnifferTest {
     assertFalse(MediaSniffer.isDashManifest(fixture("/media/progressive/av.mp4")))
   }
 
-  // --- audio files are named as what they are ---
+  // --- audio files are audio downloads, each with its own container ---
 
-  @Test fun mp3AndAacAreAudioFilesNotUnrecognized() {
-    for ((path, name) in listOf("/media/formats/with-id3.mp3" to "MP3", "/media/formats/no-id3.mp3" to "MP3", "/media/formats/audio.aac" to "AAC")) {
-      val result = sniff(fixture(path), contentType = "audio/mpeg")
-      assertUnsupported(ProbeFailure.UNSUPPORTED_FORMAT, result)
-      assertTrue("$path → ${(result as SniffResult.Unsupported).detail}", result.detail.contains(name))
+  @Test fun audioFilesAreSupportedWithTheirOwnContainer() {
+    val cases = listOf(
+      "/media/formats/with-id3.mp3" to Container.MP3,
+      "/media/formats/no-id3.mp3" to Container.MP3,
+      "/media/formats/audio.aac" to Container.AAC,
+      "/media/formats/tone.ogg" to Container.OGG,
+      "/media/formats/tone.opus" to Container.OPUS,
+      "/media/formats/tone.flac" to Container.FLAC,
+      "/media/formats/tone.wav" to Container.WAV,
+    )
+    for ((path, container) in cases) {
+      // The label is wrong or generic on purpose: the bytes decide.
+      assertSupported(container, sniff(fixture(path), contentType = "application/octet-stream"))
     }
+  }
+
+  @Test fun anAudioFileIsNeverTakenForAVideoContainer() {
+    for (path in listOf("/media/formats/tone.ogg", "/media/formats/tone.opus", "/media/formats/tone.flac", "/media/formats/tone.wav")) {
+      val result = sniff(fixture(path), contentType = "video/mp4")
+      assertTrue(path, (result as SniffResult.Supported).container.isAudio)
+    }
+  }
+
+  @Test fun oggVideoIsStillRefused() {
+    val theora = "OggS".toByteArray() + ByteArray(24) + byteArrayOf(0x80.toByte()) + "theora".toByteArray() + ByteArray(40)
+    assertUnsupported(ProbeFailure.UNSUPPORTED_FORMAT, sniff(theora, contentType = "video/ogg"))
   }
 
   @Test fun anM4aIsAudioEvenWhenItsTrackListIsStoredAtTheEnd() {
     val file = fixture("/media/formats/audio-moov-at-end.m4a") // ftyp M4A, free, mdat, then moov at 72680
     val prefix = file.copyOf(4096)
     assertFalse("the track list is not in the prefix", MediaSniffer.isAudioOnly(prefix))
-    val result = sniff(prefix, contentType = "audio/mp4", total = file.size.toLong())
-    assertUnsupported(ProbeFailure.UNSUPPORTED_FORMAT, result)
-    assertTrue((result as SniffResult.Unsupported).detail.contains("M4A"))
+    assertSupported(Container.M4A, sniff(prefix, contentType = "audio/mp4", total = file.size.toLong()))
   }
 
   @Test fun realMovAndWebmFixturesAreSupported() {

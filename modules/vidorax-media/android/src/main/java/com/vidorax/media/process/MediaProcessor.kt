@@ -431,6 +431,7 @@ internal class MediaProcessor(
       Container.THREE_GP, Container.THREE_G2 -> TrackContainer.THREE_GP
       Container.MPEG_PS -> TrackContainer.MPEG_PS
       Container.WMV, Container.UNKNOWN -> TrackContainer.UNKNOWN
+      Container.MP3, Container.M4A, Container.AAC, Container.OGG, Container.OPUS, Container.FLAC, Container.WAV -> TrackContainer.UNKNOWN
     }
   }
 }

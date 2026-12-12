@@ -93,6 +93,34 @@ class DownloadEngineTest {
     assertFalse("work dir must be cleaned", paths.workDir(record.id).exists())
   }
 
+  @Test fun anAudioFileCompletesAsAudioWithItsOwnExtensionAndType() = runBlocking {
+    val cases = listOf(
+      Triple(Container.MP3, "mp3", "audio/mpeg"),
+      Triple(Container.OGG, "ogg", "audio/ogg"),
+      Triple(Container.OPUS, "opus", "audio/opus"),
+      Triple(Container.FLAC, "flac", "audio/flac"),
+      Triple(Container.WAV, "wav", "audio/wav"),
+      Triple(Container.M4A, "m4a", "audio/mp4"),
+      Triple(Container.AAC, "aac", "audio/aac"),
+    )
+    for ((container, extension, mime) in cases) {
+      library.items.clear()
+      val engine = engine(
+        prober = probeSuccess(container = container, size = 1000),
+        transfers = writes(1000),
+        verification = { _, _ -> VerifyResult.Valid },
+      )
+      val record = engine.enqueue(request("https://cdn.example/track-${container.wire}"))
+      engine.awaitIdle()
+
+      assertEquals(container.wire, DownloadState.COMPLETED, store.current(record.id)!!.state)
+      val item = library.items.values.single()
+      assertEquals(container.wire, extension, item.file.extension)
+      assertEquals(container.wire, mime, item.mimeType)
+      assertEquals(container.wire, container, item.container)
+    }
+  }
+
   @Test fun aCompletionIsReportedOnceForCountingEvenWithoutAnyListener() = runBlocking {
     val engine = engine(
       prober = probeSuccess(container = Container.MP4, size = 1000),

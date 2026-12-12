@@ -8,6 +8,7 @@ import com.vidorax.media.library.MediaMetadata
 import com.vidorax.media.library.MediaTypes
 import com.vidorax.media.library.StoragePaths
 import com.vidorax.media.model.Container
+import com.vidorax.media.model.isAudio
 import com.vidorax.media.model.DownloadBandwidth
 import com.vidorax.media.model.DownloadErrorCode
 import com.vidorax.media.model.DownloadProgress
@@ -991,6 +992,11 @@ internal class DownloadEngine(
 
     val expectation = VerifyExpectation(container = probe.container, expectedBytes = probe.sizeBytes ?: outcome.totalBytes)
     if (!verifiedOrFail(id, gen, partFile, expectation)) return
+    // An audio file (a song, a podcast) is saved exactly as it is: nothing to remux, and no picture to look for.
+    if (probe.container.isAudio) {
+      finalizeAndComplete(id, gen, start, partFile, probe.container, probe.contentType)
+      return
+    }
     // An AVI whose own header declares a video stream is a video even when Android cannot decode its picture (DivX 3):
     // it is kept for "Open with" (MediaProcessor), never refused as an audio file.
     val declaredAviVideo = probe.container == Container.AVI && AviHeader.declaresVideoStream(partFile)
