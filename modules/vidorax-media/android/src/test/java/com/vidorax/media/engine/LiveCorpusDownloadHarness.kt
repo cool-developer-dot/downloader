@@ -10,6 +10,7 @@ import com.vidorax.media.model.SourceKind
 import com.vidorax.media.model.VariantChoice
 import com.vidorax.media.net.HttpClient
 import com.vidorax.media.net.UrlPolicy
+import com.vidorax.media.process.MediaProcessor
 import com.vidorax.media.plan.DashPlanner
 import com.vidorax.media.plan.HlsPlanner
 import com.vidorax.media.plan.Probe
@@ -73,11 +74,12 @@ class LiveCorpusDownloadHarness {
           scope = CoroutineScope(dispatcher),
           hls = RealHlsDownloads(HlsPlanner(http), HlsTransfer(http)),
           dash = RealDashDownloads(probe),
+          processing = RealMediaProcessing(MediaProcessor()),
           initialSettings = DownloadSettings.DEFAULT,
           idFactory = { "live-$index" },
         )
         val started = System.currentTimeMillis()
-        val outcome = withTimeoutOrNull(240_000) {
+        val outcome = withTimeoutOrNull(((System.getenv("VIDORAX_DL_TIMEOUT_S")?.toLongOrNull() ?: 1500L) * 1000L)) {
           val record = engine.enqueue(
             EnqueueRequest(
               url = url, kind = kind, manifestText = null, audioUrl = null,
