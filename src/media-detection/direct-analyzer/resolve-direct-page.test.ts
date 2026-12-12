@@ -98,6 +98,20 @@ describe('pasted link → direct analyzer', () => {
     assert.equal(h.verified[0]!.pageUrl, 'https://cdn.example/files/clip.mov');
   });
 
+  test('a pasted audio file is verified as a file, like any other link (not dropped for being a sound)', async () => {
+    for (const [finalUrl, contentType] of [
+      ['https://cdn.example/files/song.mp3', 'audio/mpeg'],
+      ['https://cdn.example/files/episode', 'audio/mp4'],
+      ['https://cdn.example/files/track.flac', 'application/octet-stream'],
+    ] as const) {
+      const h = harness({ tab: { kind: 'media', finalUrl, status: 200, contentType, contentLength: 1000, redirects: 0, elapsedMs: 3 } });
+      const { result } = await run(finalUrl, h);
+      assert.equal(result.status, 'SUPPORTED', finalUrl);
+      assert.equal(h.verified[0]!.candidates[0]!.kind, 'progressive', finalUrl);
+      assert.equal(h.verified[0]!.candidates[0]!.evidence, 'direct');
+    }
+  });
+
   test('a pasted HLS manifest is verified as HLS', async () => {
     const h = harness({
       tab: { kind: 'media', finalUrl: 'https://cdn.example/live/master.m3u8', status: 200, contentType: 'application/vnd.apple.mpegurl', contentLength: null, redirects: 0, elapsedMs: 3 },

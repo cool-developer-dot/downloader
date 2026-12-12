@@ -491,6 +491,8 @@ export function startDirectAnalysis(input: {
             extraction,
             signal,
             mediaIdentity: directOfferIdentity(pageUrl) ?? `direct:${pageUrl}`,
+            // The tab's own address: the Referer a hotlink-protected CDN expects for a link pasted into this tab.
+            contextPageUrl: tabOf(input.tabId)?.url ?? null,
             // The whole files are enough to show the offer; a split pair still being proven only adds a quality.
             onEarlyOffer: (early) => {
               if (signal.aborted || session.finished) return;

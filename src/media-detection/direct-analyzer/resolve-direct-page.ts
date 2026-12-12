@@ -127,7 +127,12 @@ function kindOfMedia(contentType: string | null, url: string): DirectSourceKind 
   if (/dash\+xml|mpeg\.dash/.test(type)) return 'dash';
   const hint = classifyMediaUrl(url);
   if (hint?.kind) return hint.kind;
-  return type.startsWith('video/') ? 'progressive' : null;
+  // A song or a podcast is a file like any other: the engine's classifier says whether it can be saved.
+  return type.startsWith('video/') || type.startsWith('audio/') || isAudioFileUrl(url) ? 'progressive' : null;
+}
+
+function isAudioFileUrl(url: string): boolean {
+  return /\.(?:mp3|m4a|aac|ogg|oga|opus|wav|flac)(?:[?#]|$)/i.test(url);
 }
 
 export async function analyzePastedLink<TOffer>(input: {

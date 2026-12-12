@@ -45,6 +45,7 @@ export type DirectOrigin =
   | 'embedded_json'
   | 'inline_manifest'
   | 'page_text'
+  | 'audio_element'
   | 'direct_link';
 
 export type DirectMediaCandidate = {
@@ -792,6 +793,11 @@ export function extractPageMedia(input: {
     }
   }
 
+  // A page that names no video but plays a sound (a podcast episode, a track): its own audio element is the media.
+  if (candidates.length === 0 && !ambiguous && !live && !isProtected) {
+    candidates.push(...audioCandidates(html, pageUrl, meta, durationMs));
+  }
+
   return {
     title,
     thumbnailUrl,
@@ -804,6 +810,36 @@ export function extractPageMedia(input: {
     protected: isProtected,
     mediaUrlCount: allUrls.size,
   };
+}
+
+/** `og:audio` and `<audio>`/`<audio><source>` of the page, at most three: used only when the page has no video. */
+function audioCandidates(html: string, pageUrl: string, meta: Map<string, string[]>, durationMs: number | null): DirectMediaCandidate[] {
+  const urls = new Map<string, string | null>();
+  const add = (raw: string | undefined, type: string | null) => {
+    const url = raw ? resolvePageUrl(raw, pageUrl) : null;
+    if (url && !urls.has(url) && urls.size < 3) urls.set(url, type);
+  };
+  for (const name of ['og:audio:secure_url', 'og:audio:url', 'og:audio']) {
+    for (const value of meta.get(name) ?? []) add(value, meta.get('og:audio:type')?.[0] ?? null);
+  }
+  for (const tag of scanTags(html, ['audio'], 10)) {
+    add(tag.attrs.src, tag.attrs.type ?? null);
+    const body = elementText(html, tag, 64 * 1024);
+    for (const source of body ? scanTags(body.text, ['source'], 5) : []) add(source.attrs.src, source.attrs.type ?? null);
+  }
+  return [...urls].map(([url, type]) => ({
+    url,
+    kind: 'progressive',
+    audioUrl: null,
+    evidence: 'declared',
+    origin: 'audio_element',
+    mimeType: type && /^audio\//i.test(type) ? type : null,
+    width: null,
+    height: null,
+    bitrate: null,
+    qualityLabel: null,
+    durationMs,
+  }));
 }
 
 /** One entry per URL (pair), keeping the strongest evidence and the richest metadata. */
