@@ -370,6 +370,44 @@ class DownloadEngineHlsTest {
     assertEquals("the key is fetched once for the whole download", 2, count("/c/key.bin"))
   }
 
+  @Test fun anAes128DownloadInterruptedInsideASegmentResumesToTheSameBytesAnUninterruptedOneGives() = runBlocking {
+    val big = other + other + other + other
+    fun serveStream(prefix: String, throttleSecond: Boolean) {
+      playlist("$prefix/index.m3u8", mediaPlaylist("s0.ts", "s1.ts", "s2.ts", extra = "#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"\n"))
+      serve("$prefix/key.bin", aesKey)
+      serve("$prefix/s0.ts", encrypt(seg0, aesKey, sequenceIv(0)))
+      serve("$prefix/s1.ts", encrypt(big, aesKey, sequenceIv(1)), throttle = throttleSecond)
+      serve("$prefix/s2.ts", encrypt(seg1, aesKey, sequenceIv(2)))
+    }
+
+    // The reference: the same stream downloaded without being touched.
+    serveStream("/ref", throttleSecond = false)
+    val reference = engine().let { e ->
+      val r = e.enqueue(request("/ref/index.m3u8"))
+      e.awaitIdle()
+      assertEquals(store.current(r.id)!!.errorMessage, DownloadState.COMPLETED, store.current(r.id)!!.state)
+      library.items[r.id]!!.file.readBytes()
+    }
+    assertArrayEquals("the reference is the clear stream", TsJoin.of(seg0, big, seg1), reference)
+
+    // The interrupted one: paused while the second (large, slow) segment is still arriving.
+    serveStream("/cut", throttleSecond = true)
+    val engine = engine(settings = DownloadSettings.DEFAULT.copy(connectionsPerFile = 1))
+    val record = engine.enqueue(request("/cut/index.m3u8"))
+    val checkpoint = File(paths.workDir(record.id), DownloadEngine.HLS_CHECKPOINT_NAME)
+    waitFor { HlsCheckpoint.read(checkpoint)?.completed == 1 }
+    engine.pause(record.id)
+    assertEquals(DownloadState.PAUSED, store.current(record.id)!!.state)
+
+    serveStream("/cut", throttleSecond = false)
+    engine.resume(record.id)
+    engine.awaitIdle()
+
+    assertEquals(store.current(record.id)!!.errorMessage, DownloadState.COMPLETED, store.current(record.id)!!.state)
+    assertArrayEquals("resumed == uninterrupted, byte for byte", reference, library.items[record.id]!!.file.readBytes())
+    assertEquals("the segment finished before the interruption is not fetched again", 1, count("/cut/s0.ts"))
+  }
+
   @Test fun anExplicitIvAndAKeyBehindAnotherPathAreHonoured() = runBlocking {
     val iv = ByteArray(16) { (0xA0 + it).toByte() }
     val hex = "0x" + iv.joinToString("") { "%02X".format(it) }
