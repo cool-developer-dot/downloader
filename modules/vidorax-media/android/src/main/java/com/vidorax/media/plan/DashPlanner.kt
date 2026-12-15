@@ -147,8 +147,11 @@ internal class DashPlanner(
     }
     // With several periods only a representation that every period lists (same id, same codecs) can be followed.
     val followed = { type: Int, rep: Representation -> periods == 1 || followsThroughPeriods(manifest, type, rep) }
+    // A trick-mode set (dashif trickmode property; Media3 flags it trick-play) holds only keyframes for fast seeking:
+    // never a quality to download.
     val candidates = videoSets.flatMapIndexed { setIndex, set ->
       set.representations.mapIndexedNotNull { repIndex, rep ->
+        if (rep.format.roleFlags and C.ROLE_FLAG_TRICK_PLAY != 0) return@mapIndexedNotNull null
         if (!followed(C.TRACK_TYPE_VIDEO, rep)) return@mapIndexedNotNull null
         Candidate(rep.format.id ?: "rep-$setIndex-$repIndex", rep, trackSource(manifestUrl, rep, periodDurationUs, "video")).also {
           it.decodable = decoders.canDecode(it.format.codecs, it.width, it.height)

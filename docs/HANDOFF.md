@@ -2937,6 +2937,47 @@ the same address from history and bookmarks shows once, and two pages with one t
 that cannot load says so. Gates: tsc 0, eslint 0 errors (2 old warnings), JS 3,012/3,012. Package
 `~/Downloads/VidoraX-1.3.3-Play-Release/` — upload 1.3.3, not 1.3.1/1.3.2.
 
+### 4.55 Live streams whose sound is a separate track are recorded; release 1.3.4 (versionCode 10) (branch `release/1.3.4`, 2026-12-11)
+
+Client video (WhatsApp 2026-12-11 20.49): a Dailymotion live stream (Freedom 106.5, `x9vbgu4`) played, the bar said
+"Detecting video…" for ~15 s, then "This video can't be downloaded". **Cause (native, not detection):** Dailymotion
+live is CMAF — every variant (`live-h264-240/480/720.m3u8`) is a video-only fMP4 playlist and the sound is its own
+live playlist (`EXT-X-MEDIA TYPE=AUDIO … URI="live-aac-64/128.m3u8"`). `HlsPlanner.planLive` refused any live variant
+whose sound is a separate rendition ("a live stream with its sound in a separate rendition cannot be recorded" →
+UNSUPPORTED_FORMAT → PROVEN_UNSUPPORTED → the bar's verdict). **Fix:** `planLive` still prefers a variant that carries
+its own sound, but when there is none (or the quality picked has none) it keeps the variant plus its audio group's
+rendition, classified live (`HlsPlan.audio`); window discontinuities don't refuse a live merge (the recording starts
+now). `RealHlsDownloads.record` records both playlists at once (`recordTrack` ×2; `audio.part` +
+`audio.live.checkpoint`), with `SharedLiveStop` — Stop stops both, and either track stopping (max length, stall, low
+storage, format change) stops the other so they cover the same stretch; when the stream itself ENDED the other track
+still records to its own playlist end, for at most 30 s; a 401/403 re-plan keeps the same variant AND audio
+rendition. `finalizeRecording` merges the two with `ProcessingInput.Split(…, sameTimeline = true)`: each fMP4 keeps
+the stream clock, so A/V stay in sync, and because the two playlists start and stop at their own segment edges the
+remux (`trimAudioToVideo`) starts the file at the first picture and drops sound before/after the picture instead of
+refusing the lengths as "two different videos" (downloads keep that guard). A recording cut by a process death is
+merged from both checkpoints on the next start. Packed-audio
+(ID3/ADTS) sound in a live stream is refused at probe and in the recorder (no per-segment clock to place it by). The
+app needed no change: an engine live result with `mergesAudio` is already offered as "Live stream" + REC.
+Not changed on purpose: §4.28's 30 s cap ("silence is not an answer") — on dailymotion.com the verdict was the
+engine's refusal above, now gone. On a third-party page embedding Dailymotion's player (freedom1065.com) the playlists
+stay WEAK_OWNERSHIP, so no offer there; open the video on dailymotion.com. Public test stream with the same shape:
+`https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8?hls_fmp4` (in `hlsjs.video-dev.org/demo/?src=`).
+Tests: `HlsPlannerTest` (CMAF live master → video + live audio plan; picked quality with separate sound),
+`DownloadEngineLiveTest` (recorded with both + merged MP4 with picture and sound; Stop stops both; process death →
+merged on restart). `:vidorax-media:testDebugUnitTest` 1,266/1,266.
+**Found by recording the real public CMAF stream above through the engine on the host (a throwaway Robolectric test,
+not committed), fixed the same day:** (1) Media3 lists `EXT-X-I-FRAME-STREAM-INF` (keyframes-only, seek thumbnails)
+among the variants, flagged `ROLE_FLAG_TRICK_PLAY`; the planner treated it as a quality, and live preferred it (the one
+variant with no separate sound) → 13 frames in 25 s, no sound. `HlsPlanner` now drops trick-play variants (they also
+showed as a fake low-bitrate quality on VOD); `DashPlanner` likewise drops dashif `trickmode` sets. (2) The merge
+refused the real recording: "audio (24938 ms) does not belong to this video (23000 ms)" → the `sameTimeline` trim
+above. (3) Full-suite race: the video track's ENDED stopped the sound before its last segment → the ENDED grace above.
+After the fixes the real stream records as one MP4: 720p25 H.264 19.2 s (480 frames) + AAC 48 kHz 19.18 s, both from
+0, clean decode, real sound level. Tests: `HlsPlannerTest`/`DashPlannerTest` (I-frame/trick-mode never a quality),
+`RemuxerTest` (live sound trimmed at the end and at the start; a download with the same lengths still refused;
+fixture `media/process/live-audio-8s.mp4`, 8.5 s fragmented AAC from ffmpeg `sine`), `SharedLiveStopTest`.
+`:vidorax-media:testDebugUnitTest` 1,272/1,272.
+
 ## 5. How to resume
 
 1. **Read `docs/ARCHITECTURE.md` in full** if you haven't. It is the spec. Then `docs/ROADMAP.md` for what comes next.

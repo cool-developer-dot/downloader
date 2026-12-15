@@ -3,6 +3,7 @@ package com.vidorax.media.plan
 import com.vidorax.media.model.Container
 import com.vidorax.media.model.ProbeFailure
 import com.vidorax.media.model.RequestContext
+import com.vidorax.media.model.SourceKind
 import com.vidorax.media.model.VariantChoice
 import com.vidorax.media.net.HttpClient
 import com.vidorax.media.net.UrlPolicy
@@ -17,6 +18,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -343,6 +345,7 @@ class HlsPlannerTest {
     hi/index.m3u8?t=hi
     #EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1280x720,CODECS="avc1.64001f,mp4a.40.2"
     https://cdn.example.org/mid/index.m3u8
+    #EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=90000,RESOLUTION=1920x1080,CODECS="avc1.640028",URI="hi/keyframes.m3u8"
   """
 
   private fun serveVariants() {
@@ -357,6 +360,7 @@ class HlsPlannerTest {
 
     assertEquals(url("/m/hi/index.m3u8?t=hi"), plan.selected!!.id)
     assertEquals(1080, plan.selected!!.height)
+    // The keyframes-only (I-frame) playlist is a seek aid, not a quality.
     assertEquals(listOf(1080, 720, 360), plan.variants.map { it.height })
     assertEquals(listOf(5_000_000L, 2_500_000L, 800_000L), plan.variants.map { it.bitrate })
     assertEquals(30.0, plan.variants[0].frameRate!!, 0.01)
@@ -779,23 +783,64 @@ class HlsPlannerTest {
     playlist("/lm/low.m3u8", live)
     playlist("/lm/a.m3u8", live)
     val plan = ready(planLive("/lm/master.m3u8"))
-    assertEquals(url("/lm/low.m3u8"), plan.mediaPlaylistUrl)
+    assertEquals("one track to record is preferred", url("/lm/low.m3u8"), plan.mediaPlaylistUrl)
     assertNull(plan.audio)
+    // The quality picked is recorded exactly: with its separate sound.
     val hi = VariantChoice(videoId = url("/lm/hi.m3u8"), audioId = null, maxHeight = null)
-    refused(planLive("/lm/master.m3u8", hi), ProbeFailure.UNSUPPORTED_FORMAT)
+    val picked = ready(planLive("/lm/master.m3u8", hi))
+    assertEquals(url("/lm/hi.m3u8"), picked.mediaPlaylistUrl)
+    assertEquals(url("/lm/a.m3u8"), picked.audio?.mediaPlaylistUrl)
+  }
 
+  /** CMAF live (Dailymotion): every variant is video-only fMP4 and the sound is its own live playlist. */
+  @Test fun aLiveStreamWhoseSoundIsOnlyASeparateRenditionRecordsBothPlaylists() {
     playlist(
       "/ls/master.m3u8",
       """
       #EXTM3U
-      #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",NAME="en",DEFAULT=YES,URI="a.m3u8"
-      #EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080,CODECS="avc1.640028,mp4a.40.2",AUDIO="aud"
-      hi.m3u8
+      #EXT-X-INDEPENDENT-SEGMENTS
+      #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="group_A1",NAME="audio",DEFAULT=YES,AUTOSELECT=YES,URI="aac-64.m3u8"
+      #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="group_A2",NAME="audio",DEFAULT=YES,AUTOSELECT=YES,URI="aac-128.m3u8"
+      #EXT-X-STREAM-INF:BANDWIDTH=1359872,RESOLUTION=768x480,CODECS="avc1.42001f,mp4a.40.2",AUDIO="group_A2"
+      h264-480.m3u8
+      #EXT-X-STREAM-INF:BANDWIDTH=400000,RESOLUTION=384x240,CODECS="avc1.42000d,mp4a.40.2",AUDIO="group_A1"
+      h264-240.m3u8
+      #EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=69000,RESOLUTION=768x480,CODECS="avc1.42001f",URI="keyframes/h264-480.m3u8"
       """,
     )
-    playlist("/ls/hi.m3u8", live)
-    playlist("/ls/a.m3u8", live)
-    refused(planLive("/ls/master.m3u8"), ProbeFailure.UNSUPPORTED_FORMAT)
+    val cmaf = { name: String ->
+      """
+      #EXTM3U
+      #EXT-X-VERSION:6
+      #EXT-X-TARGETDURATION:3
+      #EXT-X-MEDIA-SEQUENCE:9601
+      #EXT-X-MAP:URI="init-$name.mp4"
+      #EXTINF:2.0,
+      media-$name-9601.m4s
+      #EXTINF:2.0,
+      media-$name-9602.m4s
+      """
+    }
+    playlist("/ls/h264-480.m3u8", cmaf("h264-480"))
+    playlist("/ls/h264-240.m3u8", cmaf("h264-240"))
+    playlist("/ls/aac-128.m3u8", cmaf("aac-128"))
+    playlist("/ls/aac-64.m3u8", cmaf("aac-64"))
+
+    val plan = ready(planLive("/ls/master.m3u8"))
+    // Not the keyframes-only (I-frame) playlist, although it is the one variant without a separate sound.
+    assertEquals(url("/ls/h264-480.m3u8"), plan.mediaPlaylistUrl)
+    assertEquals(listOf(480, 240), plan.variants.map { it.height })
+    val audio = plan.audio ?: error("the separate sound is recorded too")
+    assertEquals("the variant's own audio group", url("/ls/aac-128.m3u8"), audio.mediaPlaylistUrl)
+    assertNotNull("the sound is recorded live, like the video", audio.live)
+    assertEquals(3_000_000L, audio.live!!.targetDurationUs)
+    assertEquals(url("/ls/aac-128.m3u8"), plan.audioInfo?.id)
+    val offer = HlsPlanner.toProbeResult(plan)
+    assertEquals(SourceKind.LIVE, offer.kind)
+    assertTrue("two tracks are merged into one MP4", offer.mergesAudio)
+
+    // A download of the same stream is still refused as live (it is recorded instead).
+    refused(plan("/ls/master.m3u8"), ProbeFailure.LIVE_UNSUPPORTED)
   }
 
   @Test fun anEncryptedLiveStreamIsRefusedWhenPlannedAndWhenItTurnsEncrypted() {

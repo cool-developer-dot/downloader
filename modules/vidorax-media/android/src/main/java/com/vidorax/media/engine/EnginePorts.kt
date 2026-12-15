@@ -38,6 +38,7 @@ import com.vidorax.media.transfer.LiveRecordHost
 import com.vidorax.media.transfer.LiveRecordOutcome
 import com.vidorax.media.transfer.LiveRecordSpec
 import com.vidorax.media.transfer.LiveSegmentIo
+import com.vidorax.media.transfer.LiveStopReason
 import com.vidorax.media.transfer.FtpTransfer
 import com.vidorax.media.transfer.ProgressiveTransfer
 import com.vidorax.media.transfer.TransferOutcome
@@ -48,6 +49,10 @@ import com.vidorax.media.verify.VerifyResult
 import com.vidorax.media.verify.Verifier
 import java.io.File
 import java.io.RandomAccessFile
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 
 /**
  * The download engine orchestrates side effects through these narrow ports rather than the concrete components
@@ -275,7 +280,53 @@ internal class RealHlsDownloads(private val planner: HlsPlanner, private val hls
     control: LiveRecordControl,
     onProgress: (Long, Long) -> Unit,
   ): LiveRecordOutcome {
-    var playlistUrl = plan.mediaPlaylistUrl
+    val audioPlan = plan.audio
+    val audioSpec = spec.audio
+    if (audioPlan == null || audioSpec == null) {
+      return recordTrack(plan, { it }, plan, context, spec.copy(audio = null), throttle, control, onProgress)
+    }
+    // The sound is its own live playlist: both are recorded at once and end together — whichever stops first (Stop,
+    // its end, the maximum length, a stall, low storage) stops the other within a moment — then merged when finalized.
+    val shared = SharedLiveStop(control)
+    val videoBytes = AtomicLong(0)
+    val audioBytes = AtomicLong(0)
+    val videoUs = AtomicLong(0)
+    val report = { onProgress(videoBytes.get() + audioBytes.get(), videoUs.get()) }
+    return coroutineScope {
+      val video = async {
+        recordTrack(plan, { it }, plan, context, spec.copy(audio = null), throttle, shared) { bytes, us ->
+          videoBytes.set(bytes)
+          videoUs.set(us)
+          report()
+        }.also { shared.ended(it.reason) }
+      }
+      val audio = async {
+        recordTrack(audioPlan, { it.audio }, plan, context, audioSpec.copy(audio = null, audioOnly = true), throttle, shared) { bytes, _ ->
+          audioBytes.set(bytes)
+          report()
+        }.also { shared.ended(it.reason) }
+      }
+      val videoOutcome = video.await()
+      val audioOutcome = audio.await()
+      videoOutcome.copy(reason = shared.firstReason ?: videoOutcome.reason, audio = audioOutcome)
+    }
+  }
+
+  /**
+   * Records one live media playlist ([track]: the video, or the separate audio rendition) into [spec]'s `.part`.
+   * [pick] finds the same track in a fresh plan of [whole] when the signed playlist link expires.
+   */
+  private suspend fun recordTrack(
+    track: HlsPlan,
+    pick: (HlsPlan) -> HlsPlan?,
+    whole: HlsPlan,
+    context: RequestContext,
+    spec: LiveRecordSpec,
+    throttle: Throttle,
+    control: LiveRecordControl,
+    onProgress: (Long, Long) -> Unit,
+  ): LiveRecordOutcome {
+    var playlistUrl = track.mediaPlaylistUrl
     // Segments without a token of their own get the playlist's: after a re-plan, the fresh playlist's.
     var io = hls.liveIo(playlistUrl, context, throttle)
     var replanned = false
@@ -284,11 +335,11 @@ internal class RealHlsDownloads(private val planner: HlsPlanner, private val hls
         planner.liveWindow(playlistUrl, context)
       } catch (e: MediaHttpException) {
         // A signed playlist link that expired during a long recording: ask the source for a fresh one, once — the
-        // same variant, never another quality.
+        // same variant (and the same audio rendition), never another quality.
         if (e.statusCode !in setOf(401, 403) || replanned) throw e
         replanned = true
-        val same = plan.selected?.let { VariantChoice(videoId = it.id, audioId = null, maxHeight = null) }
-        val fresh = (planner.planLive(plan.sourceUrl, context, same) as? HlsPlanResult.Ready)?.plan ?: throw e
+        val same = whole.selected?.let { VariantChoice(videoId = it.id, audioId = whole.audioInfo?.id, maxHeight = null) }
+        val fresh = (planner.planLive(whole.sourceUrl, context, same) as? HlsPlanResult.Ready)?.plan?.let(pick) ?: throw e
         playlistUrl = fresh.mediaPlaylistUrl
         io = hls.liveIo(playlistUrl, context, throttle)
         planner.liveWindow(playlistUrl, context)
@@ -325,6 +376,55 @@ internal interface LiveRecordControl {
 
   /** Waits [ms] or until Stop; true when stopped. */
   suspend fun pause(ms: Long): Boolean
+}
+
+/**
+ * F6: the control two tracks of one recording (a video and its separate audio rendition) share: Stop for both, and
+ * once either track has stopped (Stop, maximum length, low storage, a stall, a format change), a stop for the other,
+ * so they cover the same stretch of the stream. When the stream itself ended, the other track still records up to its
+ * own playlist's end (its last segment is the stream's too), for at most [ENDED_GRACE_MS].
+ * [firstReason] is why the first one ended (the recording's reason).
+ */
+internal class SharedLiveStop(private val control: LiveRecordControl) : LiveRecordControl {
+  private class First(val reason: LiveStopReason, val atMs: Long)
+
+  private val first = AtomicReference<First?>(null)
+
+  val firstReason: LiveStopReason? get() = first.get()?.reason
+
+  fun ended(reason: LiveStopReason) {
+    first.compareAndSet(null, First(reason, control.now()))
+  }
+
+  override fun now(): Long = control.now()
+
+  override fun freeBytes(): Long = control.freeBytes()
+
+  override val stopRequested: Boolean
+    get() {
+      if (control.stopRequested) return true
+      val ended = first.get() ?: return false
+      return ended.reason != LiveStopReason.ENDED || control.now() - ended.atMs >= ENDED_GRACE_MS
+    }
+
+  override suspend fun pause(ms: Long): Boolean {
+    // In slices, so the other track ending is noticed within one of them.
+    var left = ms.coerceAtLeast(0)
+    while (true) {
+      if (stopRequested) return true
+      if (left <= 0) return false
+      val step = minOf(left, PAUSE_SLICE_MS)
+      if (control.pause(step)) return true
+      left -= step
+    }
+  }
+
+  internal companion object {
+    const val PAUSE_SLICE_MS = 250L
+
+    /** How long the other track may still record after one track saw the stream end (its playlist's next reload). */
+    const val ENDED_GRACE_MS = 30_000L
+  }
 }
 
 internal class RealDashDownloads(private val probe: Probe) : DashDownloads {

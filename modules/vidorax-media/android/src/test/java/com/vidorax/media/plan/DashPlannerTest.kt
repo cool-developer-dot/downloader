@@ -135,6 +135,20 @@ class DashPlannerTest {
     assertEquals("below every quality: the smallest", "av-360", ready(plan("/dash/multi.mpd", VariantChoice(null, null, 144))).selected.id)
   }
 
+  @Test fun aTrickModeSetIsASeekAidNotAQuality() {
+    val trick = """
+      <AdaptationSet id="9" mimeType="video/mp4" contentType="video">
+        <EssentialProperty schemeIdUri="http://dashif.org/guidelines/trickmode" value="1"/>
+        ${rep("trick-1080", 1920, 1080, 90_000, "avc1.640028")}
+      </AdaptationSet>
+    """
+    manifest("/dash/trick.mpd", mpd("<Period>${videoSet(muxed360, muxed720, attrs = "id=\"1\" mimeType=\"video/mp4\" contentType=\"video\"")}$trick</Period>"))
+
+    val plan = ready(plan("/dash/trick.mpd"))
+    assertEquals("keyframes only: never listed or picked", listOf("av-720", "av-360"), plan.variants.map { it.id })
+    assertEquals("av-720", plan.selected.id)
+  }
+
   @Test fun videoInAManifestWithoutAnyAudioIsDownloadableAsIs() {
     val silent = rep("v-720", 1280, 720, 2_000_000, "avc1.64001f")
     manifest("/dash/silent.mpd", mpd("<Period>${videoSet(silent)}</Period>"))
