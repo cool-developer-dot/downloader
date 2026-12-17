@@ -21,6 +21,8 @@ import {
   streamUnavailableReason,
   streamUsesCookies,
   type StreamableOption,
+  streamOpenWithHeaders,
+  streamOpenWithMimeType,
 } from './remote-stream';
 import { resolvePlaybackSource, type ResolvePlaybackSourceDeps } from './resolve-playback-source';
 import { PlaybackError } from './errors';
@@ -343,4 +345,21 @@ test('HLS: a media playlist plays as it is; a separate audio rendition keeps the
     url: null,
     reason: 'not_master',
   });
+});
+
+test('another player app is told what the stream is and gets the page headers, never the cookies', () => {
+  assert.equal(streamOpenWithMimeType('hls'), 'application/x-mpegURL');
+  assert.equal(streamOpenWithMimeType('dash'), 'application/dash+xml');
+  assert.equal(streamOpenWithMimeType('progressive'), 'video/*');
+  assert.deepEqual(
+    streamOpenWithHeaders({
+      Referer: 'https://page.example/watch',
+      'user-agent': 'Mozilla/5.0',
+      Origin: 'https://page.example',
+      Cookie: 'session=secret',
+      Authorization: 'Bearer x',
+      Range: 'bytes=0-',
+    }),
+    { Referer: 'https://page.example/watch', 'user-agent': 'Mozilla/5.0', Origin: 'https://page.example' },
+  );
 });

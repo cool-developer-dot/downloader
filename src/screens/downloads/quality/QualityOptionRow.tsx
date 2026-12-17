@@ -38,13 +38,15 @@ export function qualityRowTitle(option: DownloadQualityOption, kbps: (value: num
 /** "Best · 120 MB", "54 MB", or the size alone; the unsupported badge for a quality that can't be downloaded. */
 export function qualityRowSubtitle(
   option: DownloadQualityOption,
-  input: { best: boolean; bestLabel: string; unsupportedLabel: string },
+  input: { best: boolean; bestLabel: string; unsupportedLabel: string; notPlayableLabel?: string },
 ): string | undefined {
   if (!option.downloadable) {
     return input.unsupportedLabel;
   }
   const size = formatQualityFileSize(option.estimatedFileSize ?? option.fileSize)?.replace(/^≈\s*/, '') ?? null;
-  const parts = [input.best ? input.bestLabel : null, size].filter((part): part is string => Boolean(part));
+  // A quality this phone cannot decode is saved as it is: never "Best", and its row says it may not play here.
+  const notPlayable = option.notPlayableHere === true ? (input.notPlayableLabel ?? null) : null;
+  const parts = [input.best && !notPlayable ? input.bestLabel : null, size, notPlayable].filter((part): part is string => Boolean(part));
   return parts.length > 0 ? parts.join(' · ') : undefined;
 }
 
@@ -71,6 +73,7 @@ export const QualityOptionRow = memo(function QualityOptionRow({
     best,
     bestLabel: t('lightVideoSheet.best'),
     unsupportedLabel: t('downloads.unsupportedBadge'),
+    notPlayableLabel: t('lightVideoSheet.notPlayableHere'),
   });
   const canPlay = Boolean(onPlay) && !unsupported;
 

@@ -385,7 +385,10 @@ export function buildBrowserChromeInjectedScript(): string {
   wrapHistory('replaceState');
   window.addEventListener('popstate', emitSpaNavigation, { passive: true });
 
-  post('ready', {});
+  // The document's own type: a .txt, a .json or an image shown as it is gets "Download file" in the app.
+  var readyInfo = { url: '', contentType: '' };
+  try { readyInfo = { url: String(window.location.href || ''), contentType: String(document.contentType || '') }; } catch (e) {}
+  post('ready', readyInfo);
   true;
 })();`;
 }

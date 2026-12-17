@@ -75,6 +75,11 @@ export type VerifiedGeneralMediaVariant = {
   representationId?: string | null;
   /** F6: a live HLS stream offered for recording ("Live recording (beta)" on): Record, not Download. */
   isLive?: boolean;
+  /**
+   * The engine found no decoder on this phone for this quality's video (Dolby Vision, 10-bit HEVC at 4K60, …). It is
+   * still offered and saved as it is (it plays on a device or player that has one); the row says so.
+   */
+  notPlayableHere?: boolean;
 };
 
 export type VerifiedGeneralMediaOffer = {

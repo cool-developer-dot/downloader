@@ -1562,7 +1562,7 @@ export const en = {
       },
       UNSUPPORTED_MEDIA: {
         title: 'Unsupported format',
-        message: "This video's format or codec isn't supported on this device.",
+        message: "This video's format or codec isn't supported on this device. Use Open with to play it in another video app, such as VLC.",
       },
       CORRUPT_MEDIA: {
         title: 'Unreadable video',

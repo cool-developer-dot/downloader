@@ -67,3 +67,16 @@ describe('B6 page messages', () => {
     assert.equal(parseBrowserChromeMessage(envelope('media_state', { playing: 'yes' })), null);
   });
 });
+
+test('ready carries the page address and document type, so a plain file shown as a page can be offered as a file', () => {
+  assert.deepEqual(
+    parseBrowserChromeMessage(message('ready', { url: 'https://x.org/sample1.txt', contentType: 'text/plain' })),
+    { type: 'ready', payload: { url: 'https://x.org/sample1.txt', contentType: 'text/plain' } },
+  );
+  // An older page script (or one that could not read them) sends nothing; a non-web address is dropped.
+  assert.deepEqual(parseBrowserChromeMessage(message('ready', {})), { type: 'ready', payload: { url: '', contentType: '' } });
+  assert.deepEqual(parseBrowserChromeMessage(message('ready', { url: 'javascript:alert(1)', contentType: 'text/html' })), {
+    type: 'ready',
+    payload: { url: '', contentType: 'text/html' },
+  });
+});

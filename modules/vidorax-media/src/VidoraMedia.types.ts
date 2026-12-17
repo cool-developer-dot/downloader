@@ -1333,6 +1333,11 @@ export interface VidoraMediaModuleApi {
   /** System chooser to open the incoming file in another app. Rejects with ERR_NO_APP / ERR_NOT_FOUND. */
   openIncomingWith?(token: string): Promise<void>;
   /**
+   * System chooser to play an online stream (http/https) in another player app, VidoraX left out. Only Referer,
+   * User-Agent and Origin of [headers] are passed on. Rejects with ERR_INVALID_REQUEST / ERR_NO_APP.
+   */
+  openStreamWith?(url: string, mimeType: string | null, title: string | null, headers: Record<string, string> | null): Promise<void>;
+  /**
    * P8 #407: copies an incoming archive into the app's no-backup folder (once) and lists it under the zip guards.
    * Rejects with ERR_NOT_FOUND / ERR_NO_SPACE / ERR_STORAGE.
    */

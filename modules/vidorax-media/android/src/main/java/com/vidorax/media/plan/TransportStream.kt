@@ -33,9 +33,30 @@ internal object TransportStream {
 
   private class Packet(val pid: Int, val payloadStart: Boolean, val scrambled: Boolean, val payloadFrom: Int, val end: Int)
 
-  /** A packet with a payload whose scrambling bits are set. Null packets are padding and say nothing. */
-  fun isScrambled(data: ByteArray, length: Int = data.size): Boolean =
-    packets(data, length).any { it.pid != NULL_PID && it.scrambled && it.payloadFrom < it.end }
+  /**
+   * A track whose packets are scrambled: [SCRAMBLED_RUN] of its payload packets in a row, or all of them. Conditional
+   * access scrambles every packet of a track; a scrambled bit here and there is a transmission error in a clear
+   * stream (a damaged recording still plays). Null packets are padding and say nothing.
+   */
+  fun isScrambled(data: ByteArray, length: Int = data.size): Boolean {
+    val run = HashMap<Int, Int>()
+    val seen = HashMap<Int, Int>()
+    val scrambled = HashMap<Int, Int>()
+    for (packet in packets(data, length)) {
+      if (packet.pid == NULL_PID || packet.payloadFrom >= packet.end) continue
+      seen.merge(packet.pid, 1, Int::plus)
+      if (packet.scrambled) {
+        scrambled.merge(packet.pid, 1, Int::plus)
+        if (run.merge(packet.pid, 1, Int::plus)!! >= SCRAMBLED_RUN) return true
+      } else {
+        run[packet.pid] = 0
+      }
+    }
+    return scrambled.any { (pid, count) -> count == seen[pid] }
+  }
+
+  /** Scrambled packets in a row that prove a track is scrambled. */
+  private const val SCRAMBLED_RUN = 8
 
   /** [isScrambled] over the first [maxBytes] of a finished file; false when the file cannot be read. */
   fun isScrambled(file: File, maxBytes: Int = SCRAMBLING_SCAN_BYTES): Boolean = runCatching {

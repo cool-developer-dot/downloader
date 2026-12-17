@@ -27,6 +27,9 @@ import com.vidorax.media.process.ProcessingResult
 import com.vidorax.media.plan.HlsPlan
 import com.vidorax.media.plan.HlsPlanResult
 import com.vidorax.media.plan.HlsPlanner
+import com.vidorax.media.plan.LivePlans
+import com.vidorax.media.plan.DashLiveNumbering
+import com.vidorax.media.plan.DashPlanner
 import com.vidorax.media.plan.HlsSegmentRef
 import com.vidorax.media.plan.LiveWindow
 import com.vidorax.media.plan.Probe
@@ -259,7 +262,12 @@ internal object RealVerification : Verification {
   override fun verify(file: File, expectation: VerifyExpectation): VerifyResult = Verifier.verify(file, expectation)
 }
 
-internal class RealHlsDownloads(private val planner: HlsPlanner, private val hls: HlsTransfer) : HlsDownloads {
+internal class RealHlsDownloads(
+  private val planner: HlsPlanner,
+  private val hls: HlsTransfer,
+  /** F6: live DASH streams are planned and windowed here; null records live HLS only. */
+  private val dash: DashPlanner? = null,
+) : HlsDownloads {
   override suspend fun plan(url: String, context: RequestContext, choice: VariantChoice?): HlsPlanResult =
     planner.plan(url, context, choice)
 
@@ -270,7 +278,7 @@ internal class RealHlsDownloads(private val planner: HlsPlanner, private val hls
     planner.audioOnlyContainer(plan, context)
 
   override suspend fun planLive(url: String, context: RequestContext, choice: VariantChoice?): HlsPlanResult =
-    planner.planLive(url, context, choice)
+    LivePlans.plan(planner, dash, url, context, choice)
 
   override suspend fun record(
     plan: HlsPlan,
@@ -330,8 +338,13 @@ internal class RealHlsDownloads(private val planner: HlsPlanner, private val hls
     // Segments without a token of their own get the playlist's: after a re-plan, the fresh playlist's.
     var io = hls.liveIo(playlistUrl, context, throttle)
     var replanned = false
+    // A live DASH track's window is worked out from its manifest each time, numbered the same way on every reload.
+    val dashTrack = track.dashLive
+    val numbering = DashLiveNumbering()
     val host = object : LiveRecordHost {
-      override suspend fun window(): LiveWindow = try {
+      override suspend fun window(): LiveWindow = if (dashTrack != null) {
+        checkNotNull(dash) { "live DASH without a DASH planner" }.liveWindow(dashTrack, context, numbering)
+      } else try {
         planner.liveWindow(playlistUrl, context)
       } catch (e: MediaHttpException) {
         // A signed playlist link that expired during a long recording: ask the source for a fresh one, once — the

@@ -289,8 +289,8 @@ export function buildV2EnqueueRequest(input: V2HandoffInput): V2EnqueueDecision 
   const estimatedBytes = positiveBytes(option);
   const qualityLabel = option.label?.trim();
   const stream = hls || dash;
-  // F6: a live HLS offer is recorded, not downloaded.
-  const live = hls && option.isLive === true;
+  // F6: a live HLS or DASH offer is recorded, not downloaded.
+  const live = (hls || dash) && option.isLive === true;
   const maxHeight = stream && typeof option.height === 'number' && option.height > 0 ? Math.trunc(option.height) : null;
   // The exact DASH representation / HLS variant the user picked: downloaded as chosen, or refused — never swapped.
   const videoId = stream ? option.representationId?.trim() || null : null;

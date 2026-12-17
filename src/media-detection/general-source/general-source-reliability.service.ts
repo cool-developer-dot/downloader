@@ -628,9 +628,11 @@ async function classifyDashSource(
   }
 
   const audioState = result.audioTracks.length > 0 ? 'INCLUDED' : 'UNKNOWN';
-  const audioContainer = audioStreamContainer(result.container);
+  // F6: the engine offers a live DASH stream for recording only while "Live recording (beta)" is on.
+  const live = result.kind === 'live';
+  const audioContainer = live ? null : audioStreamContainer(result.container);
   // An audio-only manifest has no picture to list: its one audio representation is the download.
-  const reps: Pick<(typeof result.variants)[number], 'id' | 'width' | 'height' | 'bitrate' | 'estimatedBytes' | 'needsAudioMux'>[] =
+  const reps: Pick<(typeof result.variants)[number], 'id' | 'width' | 'height' | 'bitrate' | 'estimatedBytes' | 'needsAudioMux' | 'decodable'>[] =
     audioContainer && result.variants.length === 0
       ? [
           {
@@ -640,6 +642,7 @@ async function classifyDashSource(
             bitrate: result.audioTracks[0]?.bitrate ?? null,
             estimatedBytes: result.sizeBytes,
             needsAudioMux: false,
+            decodable: true,
           },
         ]
       : result.variants;
@@ -678,6 +681,8 @@ async function classifyDashSource(
         resourceIdentity,
         variantId: `gvar_${hashIdentity(resourceIdentity)}`,
         representationId: rep.id,
+        ...(rep.decodable === false ? { notPlayableHere: true } : {}),
+        ...(live ? { isLive: true } : {}),
       };
     });
   if (variants.length === 0) {
@@ -794,7 +799,9 @@ async function classifyHlsSource(
     return { ok: false, reason, claimedFiles: refused ? await hlsPlaylistFiles(playlistUrl, input) : [] };
   }
   const audioState = result.mergesAudio || result.audioTracks.length > 0 ? 'INCLUDED' : 'UNKNOWN';
-  const qualities = result.variants.filter((variant) => variant.decodable);
+  // Every quality the engine can save is offered; one this phone cannot decode is marked, never dropped (the engine
+  // lists the playable ones first).
+  const qualities = result.variants;
   // F6: the engine offers a live stream for recording only while "Live recording (beta)" is on.
   const live = result.kind === 'live';
   const build = (variant: (typeof qualities)[number] | null) => {
@@ -830,7 +837,13 @@ async function classifyHlsSource(
     }
     // Every quality shares the master URL: the variant is what makes each one a distinct download.
     const resourceIdentity = `${built.resourceIdentity}#variant:${stableResourcePath(variant.id) ?? variant.id}`;
-    return { ...built, resourceIdentity, variantId: `gvar_${hashIdentity(resourceIdentity)}`, representationId: variant.id };
+    return {
+      ...built,
+      resourceIdentity,
+      variantId: `gvar_${hashIdentity(resourceIdentity)}`,
+      representationId: variant.id,
+      ...(variant.decodable === false ? { notPlayableHere: true } : {}),
+    };
   };
   const variants = qualities.length > 0 ? qualities.map(build) : [build(null)];
   logGeneralSource(live ? 'hls_live_classified' : 'hls_classified', {
@@ -1505,6 +1518,7 @@ export function generalOfferToAnalysis(
       originalIndex: index,
       representationId: v.representationId ?? null,
       isLive: v.isLive === true,
+      notPlayableHere: v.notPlayableHere === true,
     });
     if (v.audioState !== 'INCLUDED') {
       return { ...created, codecs: null, audioCodec: null };

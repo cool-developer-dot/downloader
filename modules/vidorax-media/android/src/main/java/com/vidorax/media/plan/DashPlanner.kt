@@ -6,6 +6,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.dash.DashSegmentIndex
 import androidx.media3.exoplayer.dash.manifest.AdaptationSet
 import androidx.media3.exoplayer.dash.manifest.DashManifest
@@ -21,6 +22,7 @@ import com.vidorax.media.model.RequestContext
 import com.vidorax.media.model.SourceKind
 import com.vidorax.media.model.VariantChoice
 import com.vidorax.media.net.HttpClient
+import com.vidorax.media.net.MediaHttpException
 import com.vidorax.media.net.MediaNetworkException
 import com.vidorax.media.net.MediaRefusedException
 import com.vidorax.media.net.MediaRequest
@@ -28,6 +30,7 @@ import java.io.ByteArrayInputStream
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.Headers.Companion.headersOf
 
 /** Where one DASH track's bytes are: one complete file, or an init section followed by media segments. */
 internal sealed interface DashTrackSource {
@@ -189,7 +192,9 @@ internal class DashPlanner(
     }
 
     val audioBits = audioTrack?.let { track -> audioSets.flatMap { it.representations }.firstOrNull { it.format.id == track.representationId }?.let { bitrateOf(it.format) } }
-    val variants = candidates.filter { it.eligible }.sortedWith(BEST_FIRST).map { it.toProbeVariant(totalUs, audioBits) }
+    // Playable qualities first (the first is the one offered as "Best"), then the ones this phone cannot decode.
+    val variants = candidates.filter { it.eligible }.sortedWith(compareBy<Candidate> { !it.decodable }.then(BEST_FIRST))
+      .map { it.toProbeVariant(totalUs, audioBits) }
     val plan = DashPlan(
       manifestUrl = manifestUrl,
       video = selected.toTrack(videoSource),
@@ -454,7 +459,12 @@ internal class DashPlanner(
       get() = listOf(format.peakBitrate, format.bitrate, format.averageBitrate)
         .firstOrNull { it != Format.NO_VALUE && it > 0 }?.toLong()
     var decodable: Boolean = true
-    val eligible: Boolean get() = source != null && decodable
+
+    /** F6: a segmented representation of a live manifest, recorded from its window rather than downloaded. */
+    var live: Boolean = false
+
+    /** A representation whose codec this phone cannot decode is still offered (flagged [decodable] = false). */
+    val eligible: Boolean get() = source != null || live
 
     fun toTrack(source: DashTrackSource) = DashTrack(
       representationId = id,
@@ -537,6 +547,10 @@ internal class DashPlanner(
         AudioCandidate(rep.format.id ?: "audio-$setIndex-$repIndex", rep, trackSource(manifestUrl, rep, periodDurationUs, "audio"))
       }
     }.filter { it.source != null }
+    return pickAudio(candidates, choice)
+  }
+
+  private fun pickAudio(candidates: List<AudioCandidate>, choice: VariantChoice?): AudioCandidate? {
     if (candidates.isEmpty()) return null
     choice?.audioId?.let { wanted -> candidates.firstOrNull { it.id == wanted }?.let { return it } }
     return candidates.sortedWith(
@@ -548,9 +562,11 @@ internal class DashPlanner(
   }
 
   private fun select(candidates: List<Candidate>, choice: VariantChoice?): Candidate? {
-    val eligible = candidates.filter { it.eligible }
-    if (eligible.isEmpty()) return null
-    choice?.videoId?.let { wanted -> eligible.firstOrNull { it.id == wanted }?.let { return it } }
+    val savable = candidates.filter { it.eligible }
+    if (savable.isEmpty()) return null
+    // The quality the user picked is theirs, playable here or not; otherwise one this phone plays, when there is one.
+    choice?.videoId?.let { wanted -> savable.firstOrNull { it.id == wanted }?.let { return it } }
+    val eligible = savable.filter { it.decodable }.ifEmpty { savable }
     val maxHeight = choice?.maxHeight
     if (maxHeight != null) {
       val fitting = eligible.filter { (it.height ?: 0) <= maxHeight }
@@ -565,10 +581,211 @@ internal class DashPlanner(
     else -> "no representation this device can decode"
   }
 
+  // --- F6: live (type="dynamic") ---
+
+  /**
+   * F6: a live DASH stream to record — the quality the user picked (else the best this phone plays) and the same
+   * protection refusals as [plan]. The plan has the shape of a live HLS plan, so the live recorder records it:
+   * [HlsPlan.dashLive] names the representation, whose available segments [liveWindow] works out from the manifest on
+   * every reload; a separate audio representation is [HlsPlan.audio], recorded beside the picture and merged in.
+   * [HlsPlan.segments] is the window now, so the first bytes can be checked before the recording is offered.
+   */
+  suspend fun planLive(url: String, context: RequestContext, choice: VariantChoice?): HlsPlanResult =
+    withContext(Dispatchers.IO) { planLiveBlocking(url, context, choice) }
+
+  private fun planLiveBlocking(url: String, context: RequestContext, choice: VariantChoice?): HlsPlanResult {
+    if (Probe.isPolicyBlockedHost(url)) return liveRefuse(ProbeFailure.POLICY_BLOCKED, "This source is not supported")
+    val fetched = when (val result = fetchManifest(url, context)) {
+      is Fetched.Failed -> return HlsPlanResult.Refused(result.failure)
+      is Fetched.Ok -> result
+    }
+    val manifest = fetched.manifest
+    val manifestUrl = fetched.finalUrl
+    if (!manifest.dynamic) return liveRefuse(ProbeFailure.UNSUPPORTED_FORMAT, NOT_LIVE)
+    if (manifest.periodCount == 0) return liveRefuse(ProbeFailure.UNSUPPORTED_FORMAT, "DASH manifest has no periods")
+    if ((0 until manifest.periodCount).any { p -> manifest.getPeriod(p).adaptationSets.any { set -> set.representations.any { it.format.drmInitData != null } } }) {
+      return liveRefuse(ProbeFailure.DRM_PROTECTED, "DRM-protected DASH")
+    }
+    // What is on air now: the last period.
+    val sets = manifest.getPeriod(manifest.periodCount - 1).adaptationSets
+    val videoSets = sets.filter { it.type == C.TRACK_TYPE_VIDEO }
+    val audioSets = sets.filter { it.type == C.TRACK_TYPE_AUDIO }
+    if (videoSets.isEmpty() && audioSets.isEmpty()) return liveRefuse(ProbeFailure.UNSUPPORTED_FORMAT, "DASH manifest has no video")
+    val nowUs = (System.currentTimeMillis() + fetched.clockOffsetMs) * 1000
+
+    val audioCandidates = audioSets.flatMapIndexed { setIndex, set ->
+      set.representations.mapIndexedNotNull { repIndex, rep ->
+        if (!recordable(rep)) return@mapIndexedNotNull null
+        AudioCandidate(rep.format.id ?: "audio-$setIndex-$repIndex", rep, null)
+      }
+    }
+    if (videoSets.isEmpty()) {
+      val audio = pickAudio(audioCandidates, choice)
+        ?: return liveRefuse(ProbeFailure.UNSUPPORTED_FORMAT, NOT_RECORDABLE)
+      val plan = liveTrackPlan(manifestUrl, manifest, audio.id, video = false, nowUs)
+        ?: return liveRefuse(ProbeFailure.UNSUPPORTED_FORMAT, NOT_RECORDABLE)
+      return HlsPlanResult.Ready(plan.copy(audioInfo = audio.info(), audioOnly = true))
+    }
+    val candidates = videoSets.flatMapIndexed { setIndex, set ->
+      set.representations.mapIndexedNotNull { repIndex, rep ->
+        if (rep.format.roleFlags and C.ROLE_FLAG_TRICK_PLAY != 0) return@mapIndexedNotNull null
+        if (!recordable(rep)) return@mapIndexedNotNull null
+        Candidate(rep.format.id ?: "rep-$setIndex-$repIndex", rep, null).also {
+          it.live = true
+          it.decodable = decoders.canDecode(it.format.codecs, it.width, it.height)
+        }
+      }
+    }
+    val selected = select(candidates, choice) ?: return liveRefuse(ProbeFailure.UNSUPPORTED_FORMAT, NOT_RECORDABLE)
+    val audioPlan: HlsPlan?
+    val audioInfo: ProbeAudioTrack?
+    if (selected.muxedAudio || audioSets.isEmpty()) {
+      audioPlan = null
+      audioInfo = selected.ownAudio()
+    } else {
+      val audio = pickAudio(audioCandidates, choice)
+        ?: return liveRefuse(ProbeFailure.AUDIO_TRACK_MISSING, "no recordable audio representation for this live video")
+      audioPlan = liveTrackPlan(manifestUrl, manifest, audio.id, video = false, nowUs)
+        ?: return liveRefuse(ProbeFailure.AUDIO_TRACK_MISSING, "no recordable audio representation for this live video")
+      audioInfo = audio.info()
+    }
+    val video = liveTrackPlan(manifestUrl, manifest, selected.id, video = true, nowUs)
+      ?: return liveRefuse(ProbeFailure.UNSUPPORTED_FORMAT, NOT_RECORDABLE)
+    val variants = candidates.sortedWith(compareBy<Candidate> { !it.decodable }.then(BEST_FIRST)).map { it.toProbeVariant(null, null) }
+    return HlsPlanResult.Ready(
+      video.copy(selected = selected.toProbeVariant(null, null), variants = variants, audio = audioPlan, audioInfo = audioInfo),
+    )
+  }
+
+  /**
+   * F6: [track]'s segments available now — for its representation in every period that lists it, on one clock (the
+   * server's, from its `Date` header), the newest [MAX_LIVE_WINDOW] — numbered by [numbering]. A manifest that turned
+   * static is the end of the stream: its window is ended. Throws like a transfer: [MediaNetworkException],
+   * [MediaHttpException] or [MediaRefusedException] (now protected, or the representation is gone).
+   */
+  suspend fun liveWindow(track: DashLiveTrack, context: RequestContext, numbering: DashLiveNumbering): LiveWindow =
+    withContext(Dispatchers.IO) {
+      val fetched = when (val result = fetchManifest(track.manifestUrl, context)) {
+        is Fetched.Ok -> result
+        is Fetched.Failed -> {
+          val failure = result.failure
+          throw when (failure.reason) {
+            ProbeFailure.NETWORK -> MediaNetworkException(failure.message ?: "Could not reach the server")
+            ProbeFailure.HTTP_403, ProbeFailure.HTTP_404, ProbeFailure.HTTP_ERROR ->
+              MediaHttpException.of(failure.httpStatus ?: 500, track.manifestUrl)
+            else -> MediaRefusedException(failure.reason, failure.message ?: "live manifest refused")
+          }
+        }
+      }
+      val nowUs = (System.currentTimeMillis() + fetched.clockOffsetMs) * 1000
+      val window = timedWindow(fetched.manifest, track.representationId, track.video, nowUs)
+        ?: throw MediaRefusedException(ProbeFailure.UNSUPPORTED_FORMAT, "the live representation is no longer in the manifest")
+      val numbers = numbering.number(window.map { it.startUs }, window.map { it.durationUs })
+      val segments = window.mapIndexed { i, timed ->
+        LiveSegment(sequence = numbers[i], media = timed.media, durationUs = timed.durationUs, discontinuity = 0, init = timed.init)
+      }
+      val targetUs = (window.maxOfOrNull { it.durationUs } ?: 0L).coerceAtLeast(MIN_LIVE_TARGET_US)
+      LiveWindow(segments, targetUs, ended = !fetched.manifest.dynamic)
+    }
+
+  /** A live track's plan: shaped like a live HLS media playlist, its segments the window now. Null when it has none to record. */
+  private fun liveTrackPlan(manifestUrl: String, manifest: DashManifest, id: String, video: Boolean, nowUs: Long): HlsPlan? {
+    val window = timedWindow(manifest, id, video, nowUs) ?: return null
+    val init = window.firstNotNullOfOrNull { it.init }
+    val segments = window.map { HlsPlannedSegment(it.media, it.durationUs, if (it.init != null) 0 else null) }
+    val rep = representationAt(manifest, manifest.periodCount - 1, video, id) ?: return null
+    val targetUs = (window.maxOfOrNull { it.durationUs } ?: 0L).coerceAtLeast(MIN_LIVE_TARGET_US)
+    val role = if (video) "live-video" else "live-audio"
+    val fingerprint = MessageDigest.getInstance("SHA-256")
+      .digest("dash-live-v1|$role|$id|${rep.format.codecs}|${rep.format.bitrate}".toByteArray())
+      .joinToString("") { "%02x".format(it) }
+    return HlsPlan(
+      sourceUrl = manifestUrl,
+      mediaPlaylistUrl = manifestUrl,
+      inits = listOfNotNull(init),
+      segments = segments,
+      durationUs = segments.sumOf { it.durationUs },
+      selected = null,
+      variants = emptyList(),
+      containerHint = Container.MP4,
+      hasDiscontinuities = false,
+      fingerprint = fingerprint,
+      estimatedBytes = null,
+      live = HlsLiveInfo(targetUs, ended = false),
+      dashLive = DashLiveTrack(manifestUrl, video, id),
+    )
+  }
+
+  private class TimedSegment(val startUs: Long, val durationUs: Long, val media: HlsSegmentRef, val init: HlsSegmentRef?)
+
+  /**
+   * The segments of representation [id] available at [nowUs], oldest first, across every period that lists it (with
+   * the same codecs as the newest), the newest [MAX_LIVE_WINDOW] of them. Null when no period lists it.
+   */
+  private fun timedWindow(manifest: DashManifest, id: String, video: Boolean, nowUs: Long): List<TimedSegment>? {
+    if (manifest.periodCount == 0) return null
+    val newest = representationAt(manifest, manifest.periodCount - 1, video, id) ?: return null
+    val out = ArrayList<TimedSegment>()
+    for (p in 0 until manifest.periodCount) {
+      val rep = representationAt(manifest, p, video, id) as? Representation.MultiSegmentRepresentation ?: continue
+      if (rep.format.codecs != newest.format.codecs) continue
+      val index = rep.index ?: continue
+      val base = rep.baseUrls.firstOrNull()?.url ?: continue
+      val period = manifest.getPeriod(p)
+      val periodStartUs = Util.msToUs(period.startMs) +
+        if (manifest.availabilityStartTimeMs != C.TIME_UNSET) Util.msToUs(manifest.availabilityStartTimeMs) else 0L
+      val periodDurationUs = manifest.getPeriodDurationUs(p)
+      val first: Long
+      val count: Long
+      if (manifest.dynamic) {
+        first = index.getFirstAvailableSegmentNum(periodDurationUs, nowUs)
+        count = index.getAvailableSegmentCount(periodDurationUs, nowUs)
+      } else {
+        first = index.firstSegmentNum
+        count = index.getSegmentCount(periodDurationUs)
+      }
+      if (count <= 0 || count == DashSegmentIndex.INDEX_UNBOUNDED.toLong()) continue
+      val init = rep.initializationUri?.let { ref(it, base) }
+      // Only the newest segments matter (the recorder starts near the live edge): an open template counts from 1970.
+      val from = maxOf(first, first + count - MAX_LIVE_WINDOW)
+      // The last segment of a list in a period of no known length has no computable length: it lasts like the one before.
+      var lastDurationUs: Long? = null
+      for (n in from until first + count) {
+        val media = ref(index.getSegmentUrl(n), base)?.takeIf { http.allows(it.url) } ?: continue
+        val durationUs = index.getDurationUs(n, periodDurationUs).takeIf { it != C.TIME_UNSET && it > 0 }
+          ?: lastDurationUs ?: runCatching { index.getTimeUs(n + 1) - index.getTimeUs(n) }.getOrNull()?.takeIf { it > 0 } ?: continue
+        lastDurationUs = durationUs
+        out += TimedSegment(periodStartUs + index.getTimeUs(n), durationUs, media, init?.takeIf { http.allows(it.url) })
+      }
+    }
+    out.sortBy { it.startUs }
+    return out.takeLast(MAX_LIVE_WINDOW)
+  }
+
+  /** The representation [id] of the picture or the sound in period [period] (by id, or by the position-based name). */
+  private fun representationAt(manifest: DashManifest, period: Int, video: Boolean, id: String): Representation? {
+    val type = if (video) C.TRACK_TYPE_VIDEO else C.TRACK_TYPE_AUDIO
+    val prefix = if (video) "rep" else "audio"
+    manifest.getPeriod(period).adaptationSets.filter { it.type == type }.forEachIndexed { setIndex, set ->
+      set.representations.forEachIndexed { repIndex, rep ->
+        if ((rep.format.id ?: "$prefix-$setIndex-$repIndex") == id) return rep
+      }
+    }
+    return null
+  }
+
+  /** Segmented MP4 (init + `SegmentTemplate`/`SegmentList`/`SegmentTimeline`): what the live recorder appends. */
+  private fun recordable(rep: Representation): Boolean =
+    rep is Representation.MultiSegmentRepresentation && rep.index != null &&
+      !MimeTypes.isMatroska(rep.format.containerMimeType) && !MimeTypes.isText(rep.format.containerMimeType)
+
+  private fun liveRefuse(reason: ProbeFailure, message: String) = HlsPlanResult.Refused(failure(reason, null, message))
+
   // --- fetching ---
 
   private sealed interface Fetched {
-    class Ok(val finalUrl: String, val manifest: DashManifest) : Fetched
+    /** [clockOffsetMs]: the server's clock minus this phone's (its `Date` header), when they differ by more than a moment. */
+    class Ok(val finalUrl: String, val manifest: DashManifest, val clockOffsetMs: Long = 0) : Fetched
 
     class Failed(val failure: ProbeResult.Failure) : Fetched
   }
@@ -597,7 +814,7 @@ internal class DashPlanner(
       if (!MediaSniffer.isDashManifest(bytes)) {
         val verdict = MediaSniffer.sniff(bytes, it.contentType, it.finalUrl, bytes.size.toLong())
         val reason = (verdict as? SniffResult.Unsupported)?.reason ?: ProbeFailure.UNSUPPORTED_FORMAT
-        return Fetched.Failed(failure(reason, null, "The link did not return a DASH manifest"))
+        return Fetched.Failed(failure(reason, null, NOT_A_MANIFEST))
       }
       // Decided from the text as well as the parse: Media3 records no DRM data for a ContentProtection element
       // without scheme data (a bare mp4protection, an unknown system), and that is still protected content.
@@ -610,7 +827,7 @@ internal class DashPlanner(
         // ParserException and friends: a malformed manifest is a verdict on the source, not a network error.
         return Fetched.Failed(failure(ProbeFailure.UNSUPPORTED_FORMAT, null, "malformed DASH manifest"))
       }
-      return Fetched.Ok(it.finalUrl, manifest)
+      return Fetched.Ok(it.finalUrl, manifest, clockOffsetMs(it.header("Date")))
     }
   }
 
@@ -629,6 +846,24 @@ internal class DashPlanner(
     const val UNRESOLVABLE_SEGMENTS = "DASH representations list no bounded set of segments"
     /** A period may start this far from where the previous one's media ended (a frame or two of rounding) and still be one stream. */
     const val MAX_PERIOD_JOIN_GAP_US = 250_000L
+
+    /** F6: the most segments a live window lists (the recorder starts a few from the live edge). */
+    const val MAX_LIVE_WINDOW = 120
+    private const val MIN_LIVE_TARGET_US = 1_000_000L
+    const val NOT_LIVE = "not a live DASH stream"
+    /** The refusal of a link whose answer is not an MPD. */
+    const val NOT_A_MANIFEST = "The link did not return a DASH manifest"
+    private const val NOT_RECORDABLE = "a live DASH stream whose representations are not segmented MP4 cannot be recorded"
+
+    /** A phone clock this close to the server's is trusted as it is (the `Date` header has whole seconds only). */
+    private const val CLOCK_TOLERANCE_MS = 1_500L
+
+    /** The server's clock minus this phone's, from a `Date` header; 0 when it is missing or within [CLOCK_TOLERANCE_MS]. */
+    fun clockOffsetMs(dateHeader: String?, nowMs: Long = System.currentTimeMillis()): Long {
+      val serverMs = dateHeader?.let { runCatching { headersOf("Date", it).getDate("Date")?.time }.getOrNull() } ?: return 0
+      val offset = serverMs - nowMs
+      return if (kotlin.math.abs(offset) <= CLOCK_TOLERANCE_MS) 0 else offset
+    }
 
     private val BEST_FIRST = compareByDescending<Candidate> { it.height != null }
       .thenByDescending { it.height ?: 0 }

@@ -9,6 +9,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
@@ -380,6 +381,37 @@ class RemuxerTest {
     assertEquals(ProcessingOperation.KEEP, result.operation)
     assertEquals(file, result.file)
   }
+
+  @Test
+  fun `processor keeps a movie whose video codec Media3 cannot name, ProRes for one, for Open with`() = runBlocking {
+    // qt.mov (H.264 + AAC) with its video sample entry renamed to ProRes 422 (`apcn`): Media3 sees only the AAC.
+    val bytes = formatsFixture("qt.mov")
+    val text = String(bytes, Charsets.ISO_8859_1)
+    val entry = text.indexOf("avc1")
+    check(entry > 0 && text.indexOf("avc1", entry + 1) < 0)
+    "apcn".toByteArray().copyInto(bytes, entry)
+    val file = File(tmp.root, "prores.mov").apply { writeBytes(bytes) }
+    assertNull(MediaFiles.read(file, TrackContainer.MP4)?.video)
+    assertTrue(IsoHeader.declaresVideoTrack(file))
+    val result = MediaProcessor().process(ProcessingInput.Single(TrackFile(file, TrackContainer.MP4)), tmp.root)
+    if (result is ProcessingResult.Failed) fail("${result.code}: ${result.message}")
+    result as ProcessingResult.Done
+    assertEquals(ProcessingOperation.KEEP, result.operation)
+    assertEquals(file, result.file)
+  }
+
+  @Test
+  fun `an MP4 with only sound in its header is still refused as having no video`() = runBlocking {
+    // The header (`moov`) is at the end of this one: it is still found.
+    val file = File(tmp.root, "audio.mp4").apply { writeBytes(formatsFixture("audio-moov-at-end.mp4")) }
+    assertFalse(IsoHeader.declaresVideoTrack(file))
+    val result = MediaProcessor().process(ProcessingInput.Single(TrackFile(file, TrackContainer.MP4)), tmp.root)
+    result as ProcessingResult.Failed
+    assertEquals(DownloadErrorCode.VIDEO_TRACK_MISSING, result.code)
+  }
+
+  private fun formatsFixture(name: String): ByteArray =
+    checkNotNull(javaClass.getResourceAsStream("/media/formats/$name")) { "missing fixture $name" }.use { it.readBytes() }
 
   @Test
   fun `an AVI with no video stream in its header is still refused`() = runBlocking {

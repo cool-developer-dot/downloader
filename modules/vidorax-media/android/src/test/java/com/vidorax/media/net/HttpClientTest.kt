@@ -241,4 +241,23 @@ class HttpClientTest {
     assertEquals("an HTTP date is left as it is", "Sat, 03 Oct 2020 18:00:45 GMT", Validators.normalize("Sat, 03 Oct 2020 18:00:45 GMT"))
     assertEquals("\"q\"", Validators.normalize("\"q\""))
   }
+
+  @Test
+  fun aLinkWithNoUserAgentOfItsOwnIsFetchedWithTheBrowsersAndAPagesOwnStillWins() {
+    val browser = HttpClient.create(urlPolicy = UrlPolicy.ALLOW_ALL, defaultUserAgent = { "Mozilla/5.0 (Linux; Android 14) Chrome" })
+    server.enqueue(MockResponse().setResponseCode(200).setBody("a"))
+    server.enqueue(MockResponse().setResponseCode(200).setBody("b"))
+    server.enqueue(MockResponse().setResponseCode(200).setBody("c"))
+
+    browser.execute(MediaRequest(server.url("/pasted.webm").toString(), context().copy(userAgent = null))).use { it.readPrefix(1) }
+    assertEquals("Mozilla/5.0 (Linux; Android 14) Chrome", server.takeRequest().getHeader("User-Agent"))
+
+    browser.execute(MediaRequest(server.url("/from-page.webm").toString(), context())).use { it.readPrefix(1) }
+    assertEquals("VidoraX-UA", server.takeRequest().getHeader("User-Agent"))
+
+    // The separate-connection client (several ranges of one file) keeps the same identity.
+    browser.separateConnections.execute(MediaRequest(server.url("/part.webm").toString(), context().copy(userAgent = null)))
+      .use { it.readPrefix(1) }
+    assertEquals("Mozilla/5.0 (Linux; Android 14) Chrome", server.takeRequest().getHeader("User-Agent"))
+  }
 }

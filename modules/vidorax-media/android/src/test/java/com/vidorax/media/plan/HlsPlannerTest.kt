@@ -546,6 +546,32 @@ class HlsPlannerTest {
     val plan = ready(plan("/codec/master.m3u8", p = noHevc))
     assertEquals(720, plan.selected!!.height)
     assertFalse(plan.variants.first { it.height == 2160 }.decodable)
+    // The playable quality is listed first (it is the one offered as "Best"); the other is still offered.
+    assertEquals(listOf(720, 2160), plan.variants.map { it.height })
+  }
+
+  @Test fun aStreamThisDeviceCannotDecodeIsStillOfferedAndDownloadable() {
+    // Dolby Vision profile 5 (dvh1.05) on a phone without a Dolby Vision decoder: offered, flagged, never refused.
+    playlist(
+      "/dv/master.m3u8",
+      """
+      #EXTM3U
+      #EXT-X-STREAM-INF:BANDWIDTH=23822059,RESOLUTION=3840x2160,CODECS="dvh1.05.06,mp4a.40.2"
+      uhd.m3u8
+      #EXT-X-STREAM-INF:BANDWIDTH=23114479,RESOLUTION=1920x1080,CODECS="dvh1.05.04,mp4a.40.2"
+      hd.m3u8
+      """,
+    )
+    playlist("/dv/uhd.m3u8", vod)
+    playlist("/dv/hd.m3u8", vod)
+    val noDolbyVision = HlsPlanner(http, DecoderSupport { codecs, _, _ -> codecs?.contains("dvh1") != true })
+    val best = ready(plan("/dv/master.m3u8", p = noDolbyVision))
+    assertEquals(2160, best.selected!!.height)
+    assertFalse(best.selected!!.decodable)
+    assertEquals(listOf(2160, 1080), best.variants.map { it.height })
+    // The quality the user picked is the one downloaded, playable here or not.
+    val picked = ready(plan("/dv/master.m3u8", p = noDolbyVision, choice = VariantChoice(videoId = url("/dv/hd.m3u8"), audioId = null, maxHeight = null)))
+    assertEquals(1080, picked.selected!!.height)
   }
 
   @Test fun aSessionKeyInTheMultivariantPlaylistIsProtected() {

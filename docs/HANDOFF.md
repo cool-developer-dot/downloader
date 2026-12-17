@@ -2978,6 +2978,122 @@ After the fixes the real stream records as one MP4: 720p25 H.264 19.2 s (480 fra
 fixture `media/process/live-audio-8s.mp4`, 8.5 s fragmented AAC from ffmpeg `sine`), `SharedLiveStopTest`.
 `:vidorax-media:testDebugUnitTest` 1,272/1,272.
 
+### 4.56 Client test links: every format checked end to end (branch `claude/confident-mahavira-6dce56`, 2026-12-15)
+
+Client list (WhatsApp, repeated several times) of links that "do not work", plus a screenshot of the Player's
+"Unsupported format" screen with only Go back / Get Help. Base: Hamza's `hamza/media-detection-pipeline` (21 commits on
+main) fast-forwarded, then `release/1.3.4` merged in (c65cb461; DashPlanner keeps both the multi-period `followed`
+check and the trick-play filter). Root cause per link, and what changed:
+
+| Link | Why it failed | Now |
+|---|---|---|
+| belaviyo `sample.mp3` / `sample.ogg` | (Hamza's audio work) | downloaded (engine) |
+| belaviyo `sample.flv` and extensionless `sample` (same file) | Sorenson Spark (`flv1`) + MP3: downloaded and kept as is, but Android has no Sorenson decoder, so the Player said "Unsupported format" with no way out | kept as downloaded; the Player now offers **Open with…** (VLC plays it) |
+| Dolby `profile5_HLS/master.m3u8` | Dolby Vision profile 5 (`dvh1.05`, no HEVC fallback) + E-AC-3 JOC: every variant was dropped as "not decodable here" → refused; and E-AC-3 could not go into an MP4 (Mp4Muxer has no AC-3/E-AC-3) | downloads: 345.7 MB, HEVC DV profile 5 + E-AC-3 kept as is, flagged "May not play on this phone" where there is no DV decoder |
+| livesim `Manifest.mpd` | live DASH (`type="dynamic"`) was always refused | recorded (with Live recording on) |
+| Brightcove `boltdns … fastly_token=…` | 403: the token expired in 2022 | not fixable; the message says the link may have expired |
+| akamai UHD `2b/11/MultiRate.mpd` | HEVC Main10 4K60: refused on phones without that decoder | offered, flagged "May not play on this phone"; downloads |
+| akamai `MultiResMPEG2.mpd` (HD and SD) | — | downloads (these "MPEG2" streams are H.264): SD 113.5 MB, HD 112.6 MB, h264 768x432 + AAC 654 s, decode cleanly |
+| Bitmovin `bitmovin-a.akamaihd.net … .mpd` | 403 without `Referer: https://bitmovin.com/` | downloads with the Bitmovin Referer: h264 640x360 + AAC 210 s, decodes cleanly |
+| ITEC `http://ftp.itec.aau.at … .mpd` | http (a release build upgrades to https, which works); video-only DASH | downloads |
+
+Changes:
+1. **A quality this phone cannot decode is offered, flagged, never dropped** (`HlsPlanner`/`DashPlanner`:
+   `eligible` no longer depends on `decodable`; the best playable one is still the default, a picked one is honoured;
+   playable qualities listed first). App: `notPlayableHere` from the engine variant → quality row "May not play on this
+   phone" (en/ur), "Best" not shown on it.
+2. **Dolby audio kept as it is in MP4** (`process/DolbyAudioMp4.kt`): the Remuxer registers AC-3/E-AC-3 as an AAC
+   placeholder track, writes the samples byte for byte, then rewrites the `stsd` entry into `ac-3`/`ec-3` with a `dac3`
+   / `dec3` box built from the first syncframe (ETSI TS 102 366 Annex F; all substreams, JOC flag for Atmos).
+   `Remuxer.MP4_AUDIO` includes them, so MediaProcessor never transcodes them. Tests: `DolbyAudioMp4Test` (fixtures
+   `eac3-audio.mp4` 5.1 and `ac3-audio.mp4` stereo from ffmpeg), MPEG-PS test now keeps AC-3 as it is.
+3. **Bitmovin-style hotlink protection** (`referer-fallback.ts` `brandSiteAttempts`): a shared-CDN host named after a
+   company (`bitmovin-a.akamaihd.net`) is retried with that company's site as Referer/Origin (https://bitmovin.com/,
+   then www.), after the own-origin and page attempts. CloudFront and generic names (cdn/media/video…) are skipped.
+4. **Live DASH recording** (with Settings → Live recording (beta) on): `DashPlanner.planLive` plans a live MPD like a
+   live HLS plan (`HlsPlan.dashLive`), `DashPlanner.liveWindow` works out the available segments on every reload from
+   the manifest and the server clock (`Date` header when the phone is >1.5 s off), in every period that lists the
+   representation, newest 120; `DashLiveNumbering` numbers segments by start time so a sliding `SegmentTimeline` or a
+   new period never re-records or skips; the separate audio representation is recorded beside the video and merged
+   (same path as Dailymotion live, §4.55). `LivePlans` picks HLS or DASH (by kind, `.mpd`/`format=mpd`, or an MPD
+   answer to an extensionless link); the engine's `liveOffer` now covers DASH (and links of no stated kind when they
+   plan as live). App: a DASH engine result of kind `live` is offered as a live recording (REC). Live-stream refusal
+   copy now says to turn on Live recording.
+5. **Player: no dead end** — "Unsupported format" / "Unable to play" on an online stream now has **Open with…**
+   (system chooser, VidoraX left out; `openStreamWith` sends the URL + type + Referer/User-Agent/Origin, never cookies).
+   Library files already had it. The message now says to use Open with (e.g. VLC).
+6. Harness: `LiveCorpusDownloadHarness` takes `kind=live` (records `VIDORAX_DL_LIVE_S`, default 60 s, then Stop) and
+   an optional 4th column Referer.
+
+Tests: see §4.57 (one run covers both).
+Device check: each link through `LiveCorpusDownloadHarness` (JVM, real network) + ffprobe/ffmpeg decode of the output; on the Pixel 8 AVD (release APK) the Player's "Unsupported format" screen now has Open with….
+Not done (needs an owner decision): in-app playback of legacy codecs (Sorenson FLV, DivX/WMV…) needs an FFmpeg decoder
+(Media3 `decoder_ffmpeg`, built locally under LGPL, ≈+15 MB/ABI; Jellyfin's prebuilt is GPL-3.0). Today those files
+download and open via "Open with".
+
+### 4.57 Every format in the client's guide tested on real websites (branch `claude/confident-mahavira-6dce56`, 2026-12-15)
+
+The client's `Downloadable_File_Formats_Guide.docx` lists 266 formats. Each got a real public sample link (samples.ffmpeg.org,
+filesamples.com, Apache Tika/file-format test corpora on GitHub, jsDelivr; one per row, picked so the server sends the
+real file), and each was tested two ways:
+- **Engine** (`LiveCorpusDownloadHarness`, JVM): the 75 video/audio rows: download, probe, remux, then ffprobe +
+  `ffmpeg -xerror` decode of the output. Outputs that ffmpeg flags were compared byte for byte with the website's file
+  (all 9 identical: the sample files themselves are damaged or need a decoder ffmpeg lacks, e.g. "partial" ProRes,
+  HuffYUV "corrupt input packet", H.266).
+- **Phone** (release APK on the Pixel 8 AVD): each link opened in the VidoraX browser by a VIEW intent, the
+  "Video available" bar / "Download file" bar / PDF sheet / risky-file sheet answered as a user would, and the saved
+  file checked in /sdcard/Download.
+
+Results sheet: `~/Downloads/VidoraX-Formats-Test-2026-12-17.xlsx` (255 PASS, 4 N/A (streaming protocols / WebRTC), 1 FAIL: Smooth Streaming).
+
+Fixed:
+1. **A .ts link with no length was refused as a live stream** (`Probe`): a chunked MPEG-TS answer is now live only
+   when its clock starts late (first PTS > 60 s, `MediaSniffer.transportStreamFirstPtsSeconds`); a file starts near 0,
+   a live channel's clock is hours in. FLV rule unchanged.
+2. **H.266 / some broadcast .ts refused as "protected"** (`TransportStream.isScrambled`): one packet with a scrambling
+   bit set (a transmission error) was enough. Now it takes 8 scrambled payload packets in a row on one PID, or every
+   payload packet of a PID.
+3. **QuickTime movies from before `ftyp` (1990s .mov, Motion JPEG) were "unrecognized"** (`MediaSniffer`): a file
+   whose first atom is `moov`/`mdat`, or `wide`/`free`/`skip`/`pnot` followed by one of those, is a MOV.
+4. **ProRes .mov refused as "no video"** (`MediaProcessor` + new `process/IsoHeader.kt`): Media3 cannot name ProRes,
+   DNxHD etc.; when the MP4/MOV header itself declares a `vide` track the file is kept as downloaded (opens with
+   "Open with"). An MP4 whose header has only sound is still refused.
+5. **Text, JSON, XML, subtitles and images shown as a page had no way to save them** (browser): the browser chrome
+   `ready` message now carries `document.contentType`; a page whose type is not HTML and not video/audio gets the
+   "Download file · name" bar (same `saveUrlAsFile` path as the unsupported-format bar). Name from the URL, else the
+   path + the type's extension (`plainFilePageName`). Store: `page-content-types.ts` (in memory, last 50 pages).
+6. **A file name with `#` was cut short** (`DownloadFileNames` in vidorax-web): `build%2312_2k….R3D` decodes to
+   `build#12_2k….R3D`, and DownloadManager reads the name through a `file://` URI where `#` starts a fragment → saved
+   as `build`. `#` is now replaced like the other unsafe characters (`build_12_2k-Dark-4200k-1-3.R3D`, checked on the
+   phone). Test: `DownloadFileNamesTest.aHashInTheNameIsReplaced…`.
+7. **Pasted / shared links were fetched as `okhttp/4.x`** (`HttpClient.defaultUserAgent`, set by
+   `DownloadEngineProvider` to `BrowserIdentity.userAgent`, the system WebView's): with no page User-Agent the engine
+   now identifies like the browser tab; a page's own and the user's custom one (Download Settings) still win.
+   upload.wikimedia.org answers `okhttp/…` with 403 "Please set a user-agent". The harness sends a Pixel 8 WebView UA.
+   Test: `HttpClientTest.aLinkWithNoUserAgentOfItsOwn…`.
+8. **Browser fallback for pages that never report their type** (`isPlainFileUrl`): raw.githubusercontent.com sends
+   `Content-Security-Policy: … sandbox`, which stops every page script (ours too), so no `ready` message arrives.
+   1.5 s after such a page loads, an address naming a picture/document/text file (Files-tile kinds image/doc, plus
+   playlists, scripts, fonts' metrics, keys, 3D/CAD, `.webmanifest`) gets the same "Download file" bar; video/audio
+   addresses never do. The delay keeps a web page with a file-like address (GitHub's `README.md`) from flashing it.
+
+Checked by hand on the phone: an `.html` file shown as a page, an HTML bookmark export and an extensionless text file
+are kept with the browser menu's **Save offline** ("Saved. Find it in Saved pages."). MPEG-1/MPEG-2 video (TS, MPG,
+MOD, VOB, m2v): downloads and is kept exactly as on the site, but Android phones have no MPEG-1/2 decoder (the AVD's
+`c2.android.mpeg2.decoder` is registered for TVs only), so the Player shows "Unsupported format" with Open with…;
+phones with a hardware MPEG-2 decoder play it. Audio-only WebM/MKA links: the engine refuses them on purpose ("Audio
+only": that is how split streams expose their sound half), the browser saves them as files.
+
+Left as they are (the user still gets the file through the "Download file" bar, which saves it untouched):
+AMR, AC-3/E-AC-3 raw, AIFF, APE, WavPack, TTA, DSF, Musepack, CAF, AU, RealAudio, MIDI, tracker modules, MXF, DV,
+RealMedia, raw H.264/H.265/IVF/Y4M, M2TS/AVCHD (`.mts` has a 4-byte prefix per packet), Smooth Streaming (only its
+Manifest file is saved: useless; should be refused with a message), SWF, Theora .ogv.
+
+Tests: `tsc` 0 errors, `eslint src` 0, JS `node --test` 3,078/3,078; `:vidorax-media:testDebugUnitTest`
+1,330/1,330, `:vidorax-web:testDebugUnitTest` 190/190. While npm's `cli.js` is infected (see the security note in
+memory) run them as `node_modules/.bin/tsc`, `node_modules/.bin/eslint` and the `node --import … --test` line from
+`package.json`, never `npm`/`npx`.
+
 ## 5. How to resume
 
 1. **Read `docs/ARCHITECTURE.md` in full** if you haven't. It is the spec. Then `docs/ROADMAP.md` for what comes next.

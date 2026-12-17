@@ -108,7 +108,16 @@ internal class HttpResponse(
  * connection to it is opened: a public link must not be able to bounce the downloader into the user's network.
  * A redirect loop is a permanent refusal, not a network error to retry.
  */
-internal class HttpClient(client: OkHttpClient, private val policy: UrlPolicy = UrlPolicy.PUBLIC_ONLY) {
+internal class HttpClient(
+  client: OkHttpClient,
+  private val policy: UrlPolicy = UrlPolicy.PUBLIC_ONLY,
+  /**
+   * The User-Agent of a request whose page gave none (a pasted or shared link): the browser tab's, so the server gets
+   * what it would get from the tab. Without it OkHttp sends `okhttp/x.y`, which sites with a User-Agent policy refuse
+   * (upload.wikimedia.org answers 403, 2026-12-17). The user's own User-Agent (Download Settings) still wins.
+   */
+  private val defaultUserAgent: () -> String? = { null },
+) {
   private val client: OkHttpClient = client.newBuilder().followRedirects(false).followSslRedirects(false).build()
 
   /**
@@ -124,6 +133,7 @@ internal class HttpClient(client: OkHttpClient, private val policy: UrlPolicy = 
         .connectionPool(ConnectionPool(SEPARATE_POOL_IDLE, 1, TimeUnit.MINUTES))
         .build(),
       policy,
+      defaultUserAgent,
     )
   }
 
@@ -140,6 +150,7 @@ internal class HttpClient(client: OkHttpClient, private val policy: UrlPolicy = 
       .connectionPool(ConnectionPool(SEPARATE_POOL_IDLE, 1, TimeUnit.MINUTES))
       .build(),
     policy,
+    defaultUserAgent,
   )
 
   /** The socket factory this client opens connections with (tests: which network a client is bound to). */
@@ -188,7 +199,9 @@ internal class HttpClient(client: OkHttpClient, private val policy: UrlPolicy = 
   private fun build(request: MediaRequest, url: HttpUrl, signIn: Boolean = false): Request {
     val builder = Request.Builder().url(url).get()
     val ctx = request.context
-    ctx.userAgent?.let { builder.header("User-Agent", it) }
+    (ctx.userAgent ?: runCatching { defaultUserAgent() }.getOrNull())?.takeIf { it.isNotBlank() }?.let {
+      builder.header("User-Agent", it)
+    }
     ctx.referer?.let { builder.header("Referer", it) }
     ctx.origin?.let { builder.header("Origin", it) }
     // Defence in depth: the bridge already strips Cookie from context headers; never let one back in here, and
@@ -227,6 +240,7 @@ internal class HttpClient(client: OkHttpClient, private val policy: UrlPolicy = 
     fun create(
       cookies: CookieSource = WebViewCookieSource,
       urlPolicy: UrlPolicy = UrlPolicy.PUBLIC_ONLY,
+      defaultUserAgent: () -> String? = { null },
     ): HttpClient = HttpClient(
       OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
@@ -243,6 +257,7 @@ internal class HttpClient(client: OkHttpClient, private val policy: UrlPolicy = 
         .addNetworkInterceptor(SessionCookieInterceptor(cookies))
         .build(),
       urlPolicy,
+      defaultUserAgent,
     )
   }
 }

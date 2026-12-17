@@ -89,6 +89,11 @@ internal data class HlsPlan(
   val live: HlsLiveInfo? = null,
   /** The stream is sound only (every variant of its multivariant playlist, or its first bytes, say so): an audio file. */
   val audioOnly: Boolean = false,
+  /**
+   * F6: a live DASH representation recorded through this plan ([DashPlanner.planLive]): its window comes from the
+   * manifest ([DashPlanner.liveWindow]), not from a media playlist. Null for HLS.
+   */
+  val dashLive: DashLiveTrack? = null,
 )
 
 /** F6: what a live media playlist says about its pace. */
@@ -527,7 +532,8 @@ internal class HlsPlanner(
     }
     val playlist = media.playlist as? HlsMediaPlaylist
       ?: return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "variant is not a media playlist")
-    val variants = pool.sortedWith(BEST_FIRST).map { it.toProbeVariant(playlist.durationUs) }
+    // Playable qualities first (the first is the one offered as "Best"), then the ones this phone cannot decode.
+    val variants = pool.sortedWith(compareBy<Candidate> { !it.decodable }.then(BEST_FIRST)).map { it.toProbeVariant(playlist.durationUs) }
     val video = classify(sourceUrl, media.finalUrl, playlist, selected.toProbeVariant(playlist.durationUs), variants, live)
     if (audioStream && video is HlsPlanResult.Ready) {
       if (live) return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "a live audio stream is not recorded")
@@ -721,8 +727,12 @@ internal class HlsPlanner(
     /** Every variant of the playlist is sound only: the stream is an audio file and these are its qualities. */
     var audioStream: Boolean = false
 
-    /** Separate audio no longer disqualifies a variant: its rendition is downloaded and merged in. */
-    val eligible: Boolean get() = (!audioOnly || audioStream) && decodable
+    /**
+     * Separate audio no longer disqualifies a variant: its rendition is downloaded and merged in. Nor does a codec this
+     * phone cannot decode (Dolby Vision, 10-bit HEVC at 4K60): the file is still the film, and plays on a device or
+     * player that has the decoder. Such a variant is offered after the playable ones and flagged ([decodable]).
+     */
+    val eligible: Boolean get() = !audioOnly || audioStream
 
     fun toProbeVariant(durationUs: Long): ProbeVariant = ProbeVariant(
       id = url,
@@ -738,13 +748,16 @@ internal class HlsPlanner(
   }
 
   private fun select(candidates: List<Candidate>, choice: VariantChoice?): Candidate? {
-    val eligible = candidates.filter { it.eligible }
-    if (eligible.isEmpty()) return null
+    val savable = candidates.filter { it.eligible }
+    if (savable.isEmpty()) return null
 
+    // The quality the user picked is theirs, playable here or not.
     choice?.videoId?.let { wanted ->
-      eligible.firstOrNull { it.url == wanted }?.let { return it }
-      eligible.firstOrNull { Redact.url(it.url) == Redact.url(wanted) }?.let { return it }
+      savable.firstOrNull { it.url == wanted }?.let { return it }
+      savable.firstOrNull { Redact.url(it.url) == Redact.url(wanted) }?.let { return it }
     }
+    // Otherwise a quality this phone plays, when there is one.
+    val eligible = savable.filter { it.decodable }.ifEmpty { savable }
     val maxHeight = choice?.maxHeight
     if (maxHeight != null) {
       val fitting = eligible.filter { (it.height ?: 0) <= maxHeight }
@@ -824,7 +837,7 @@ internal class HlsPlanner(
       if (!looksLikePlaylist(bytes)) {
         val verdict = MediaSniffer.sniff(bytes, it.contentType, it.finalUrl, bytes.size.toLong())
         val reason = (verdict as? SniffResult.Unsupported)?.reason ?: ProbeFailure.UNSUPPORTED_FORMAT
-        return Fetched.Failed(failure(reason, null, "The link did not return an HLS playlist"))
+        return Fetched.Failed(failure(reason, null, NOT_A_PLAYLIST))
       }
       // Decided from the tags themselves, before and independently of parsing: Media3 records no trace of
       // SAMPLE-AES with an identity key or of FairPlay key formats, and a malformed DRM key line makes the
@@ -896,6 +909,9 @@ internal class HlsPlanner(
 
     private val AUTH_STATUS = setOf(401, 403)
 
+    /** The refusal of a link whose answer is not a playlist (an MPD, a file…). */
+    const val NOT_A_PLAYLIST = "The link did not return an HLS playlist"
+
     private val BEST_FIRST = compareByDescending<Candidate> { it.height != null }
       .thenByDescending { it.height ?: 0 }
       .thenByDescending { it.audioRank }
@@ -920,7 +936,7 @@ internal class HlsPlanner(
     fun toProbeResult(plan: HlsPlan): ProbeResult.Success = ProbeResult.Success(
       kind = if (plan.live != null) SourceKind.LIVE else SourceKind.HLS,
       finalUrl = plan.sourceUrl,
-      contentType = "application/vnd.apple.mpegurl",
+      contentType = if (plan.dashLive != null) "application/dash+xml" else "application/vnd.apple.mpegurl",
       // Separate tracks are merged into an MP4.
       container = if (plan.audio != null) Container.MP4 else plan.containerHint,
       sizeBytes = null,

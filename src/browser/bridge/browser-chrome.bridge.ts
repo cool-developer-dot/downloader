@@ -84,7 +84,8 @@ export type ParsedBrowserChromeMessage =
     }
   | {
       type: 'ready';
-      payload: Record<string, never>;
+      /** The page's URL and `document.contentType` (empty when the script could not read them). */
+      payload: { url: string; contentType: string };
     };
 
 const MESSAGE_TYPES = new Set<BrowserChromeMessageType>([
@@ -161,8 +162,11 @@ export function parseBrowserChromeMessage(
   }
 
   switch (type) {
-    case 'ready':
-      return { type: 'ready', payload: {} };
+    case 'ready': {
+      const url = optionalString(payload.url, 8_192) ?? '';
+      const contentType = optionalString(payload.contentType, 200) ?? '';
+      return { type: 'ready', payload: { url: /^https?:\/\//i.test(url) ? url : '', contentType } };
+    }
     case 'pull_to_refresh':
       return { type: 'pull_to_refresh', payload: {} };
     case 'scroll': {

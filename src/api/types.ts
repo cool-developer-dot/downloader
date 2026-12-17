@@ -343,6 +343,8 @@ export interface MediaAnalysisVariant {
   representationId?: string | null;
   /** F6: a live stream offered for recording (Record instead of Download). */
   isLive?: boolean;
+  /** This phone has no decoder for the video (Dolby Vision, 10-bit 4K60 HEVC, …): saved as it is, marked on its row. */
+  notPlayableHere?: boolean;
   /**
    * A video-only file whose sound is this separate audio file (a MediaSource player fed from two tracks): the
    * engine downloads both and merges them (`kind: 'split'`).

@@ -427,14 +427,17 @@ internal class DownloadEngine(
   }
 
   /**
-   * F6: with "Live recording (beta)" on, an HLS stream refused only because it is live is offered for recording
+   * F6: with "Live recording (beta)" on, an HLS or DASH stream refused only because it is live is offered for recording
    * ([SourceKind.LIVE]) — classified as a recording would meet it, so an encrypted or DRM live stream is still
-   * refused as protected. Live DASH stays refused.
+   * refused as protected. A link of no stated kind is offered only when it plans as a live stream; otherwise its own
+   * verdict stands (a live FLV or transport stream with no length is not a playlist or a manifest).
    */
   private suspend fun liveOffer(request: ProbeRequest, result: ProbeResult): ProbeResult? {
-    if (request.kind != SourceKind.HLS) return null
+    if (request.kind != SourceKind.HLS && request.kind != SourceKind.DASH && request.kind != null) return null
     if (result !is ProbeResult.Failure || result.reason != ProbeFailure.LIVE_UNSUPPORTED) return null
-    return if (settings.liveRecording) probeLive(request) else null
+    if (!settings.liveRecording) return null
+    val live = probeLive(request)
+    return if (request.kind == null && live !is ProbeResult.Success) null else live
   }
 
   private suspend fun probeLive(request: ProbeRequest): ProbeResult {

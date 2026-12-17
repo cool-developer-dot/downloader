@@ -42,6 +42,9 @@ internal object MediaSniffer {
   /** ISO-BMFF boxes that indicate an isolated media segment (no ftyp of its own). */
   private val FRAGMENT_FIRST_BOXES = setOf("styp", "moof", "sidx")
 
+  /** Top-level atoms a QuickTime movie without `ftyp` can start with. */
+  private val LEGACY_QUICKTIME_ATOMS = setOf("moov", "mdat", "wide", "free", "skip", "pnot")
+
   private val ASF_HEADER_GUID = byteArrayOf(
     0x30, 0x26, 0xB2.toByte(), 0x75, 0x8E.toByte(), 0x66, 0xCF.toByte(), 0x11,
     0xA6.toByte(), 0xD9.toByte(), 0x00, 0xAA.toByte(), 0x00, 0x62, 0xCE.toByte(), 0x6C,
@@ -327,7 +330,10 @@ internal object MediaSniffer {
     if (firstType in FRAGMENT_FIRST_BOXES) {
       return unsupported("isolated media fragment (no ftyp); a complete file is required")
     }
-    if (firstType != "ftyp") return null
+    if (firstType != "ftyp") {
+      // A QuickTime movie from before `ftyp` existed (early digital cameras) starts straight with its atoms.
+      return if (isLegacyQuickTime(data, firstType)) SniffResult.Supported(Container.MOV) else null
+    }
 
     val boxes = topLevelBoxes(data)
     if (hasDrmEvidence(data, boxes)) return SniffResult.Unsupported(ProbeFailure.DRM_PROTECTED, "encrypted (DRM) media")
@@ -342,6 +348,20 @@ internal object MediaSniffer {
     // Otherwise: media data is present, or the file continues past the probe (large MP4 whose mdat/moov is
     // beyond the initial read) — accept and let container come from the ftyp brand.
     return SniffResult.Supported(containerFromFtyp(data, url))
+  }
+
+  /**
+   * The prefix is a chain of QuickTime atoms with no `ftyp`: it starts with `moov`, `mdat`, `wide`, `free`, `skip` or
+   * `pnot`, and the atom after a padding one (`wide`/`free`/`skip`/`pnot`) is one of these as well.
+   */
+  private fun isLegacyQuickTime(data: ByteArray, firstType: String): Boolean {
+    if (firstType !in LEGACY_QUICKTIME_ATOMS) return false
+    val size = beU32(data, 0) ?: return false
+    if (size != 0L && size != 1L && size < 8) return false
+    if (firstType == "moov" || firstType == "mdat") return true
+    // A padding atom proves little on its own: the next atom must be a movie atom too.
+    if (size < 8 || size + 8 > data.size) return false
+    return ascii(data, size.toInt() + 4, 4) in LEGACY_QUICKTIME_ATOMS
   }
 
   private fun containerFromFtyp(data: ByteArray, url: String): Container {
@@ -619,6 +639,35 @@ internal object MediaSniffer {
     return data.size <= 188 || data[188].toInt() and 0xFF == 0x47
   }
 
+  /**
+   * The earliest presentation time (seconds) of the PES packets that start in a transport stream [prefix], or null when
+   * none does. A file's clock starts near zero (FFmpeg starts at 1.4 s); a live channel's is wherever the broadcast is
+   * (a 90 kHz clock that wraps every 26.5 hours).
+   */
+  fun transportStreamFirstPtsSeconds(prefix: ByteArray): Double? {
+    if (!isTransportStream(prefix)) return null
+    var earliest: Long? = null
+    val packets = minOf(prefix.size / TS_PACKET, MAX_TS_PACKETS_FOR_PTS)
+    for (i in 0 until packets) {
+      val at = i * TS_PACKET
+      if (prefix[at].toInt() and 0xFF != 0x47) break
+      val header = prefix[at + 1].toInt() and 0xFF
+      if (header and 0x40 == 0) continue // no PES starts in this packet
+      val adaptation = (prefix[at + 3].toInt() shr 4) and 0x3
+      if (adaptation and 0x1 == 0) continue // no payload
+      val pes = at + 4 + if (adaptation == 0x3) 1 + (prefix[at + 4].toInt() and 0xFF) else 0
+      if (pes + 14 > at + TS_PACKET) continue
+      if (prefix[pes].toInt() != 0 || prefix[pes + 1].toInt() != 0 || prefix[pes + 2].toInt() != 1) continue
+      val streamId = prefix[pes + 3].toInt() and 0xFF
+      if (streamId !in 0xC0..0xEF && streamId != 0xBD) continue // audio, video or private (AC-3, subtitles)
+      if (prefix[pes + 7].toInt() and 0x80 == 0) continue // no PTS
+      val b = { k: Int -> prefix[pes + 9 + k].toLong() and 0xFF }
+      val pts = ((b(0) and 0x0E) shl 29) or (b(1) shl 22) or ((b(2) and 0xFE) shl 14) or (b(3) shl 7) or (b(4) shr 1)
+      earliest = minOf(earliest ?: pts, pts)
+    }
+    return earliest?.let { it / 90_000.0 }
+  }
+
   /** Every whole 188-byte packet in the prefix starts with the sync byte: the concatenation is aligned TS. */
   private fun hasTransportStreamSync(data: ByteArray): Boolean {
     val packets = minOf(data.size / TS_PACKET, MAX_TS_PACKETS_CHECKED)
@@ -738,6 +787,9 @@ internal object MediaSniffer {
 
   private const val TS_PACKET = 188
   private const val MAX_TS_PACKETS_CHECKED = 64
+
+  /** All of a [Probe.PROBE_BYTES] prefix (348 packets): the first audio and video PES of a file both start in it. */
+  private const val MAX_TS_PACKETS_FOR_PTS = 512
 
   /** Top-level boxes the trailing-`moov` walk follows before giving up (ftyp, free, mdat… in practice). */
   private const val MAX_PREFIX_BOXES = 64

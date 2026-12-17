@@ -196,7 +196,7 @@ export function unsupportedReasonCopy(
     case 'NOT_FOUND':
       return 'This file is gone: the link is dead or has expired.';
     case 'LIVE_STREAM':
-      return 'This is a live stream, which can’t be downloaded.';
+      return 'This is a live stream. To record it, turn on Live recording (beta) in Download settings.';
     case 'INSECURE_SOURCE':
       return 'This site only offers an unencrypted connection, which this app doesn’t open.';
     case 'INVALID_URL':

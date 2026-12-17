@@ -122,6 +122,10 @@ internal class MediaProcessor(
     if (info.video == null && track.container == TrackContainer.AVI && AviHeader.declaresVideoStream(track.file)) {
       return keep(track, "video codec not readable by Media3; kept as downloaded")
     }
+    // Likewise a ProRes or Motion JPEG movie: its header lists a video track Media3 has no name for.
+    if (info.video == null && track.container in ISO_CONTAINERS && IsoHeader.declaresVideoTrack(track.file)) {
+      return keep(track, "video codec not readable by Media3; kept as downloaded")
+    }
     val video = info.video ?: return ProcessingResult.Failed(DownloadErrorCode.VIDEO_TRACK_MISSING, "This file has no video")
     val audio = info.audio
 
@@ -419,6 +423,8 @@ internal class MediaProcessor(
       val slack = maxOf(MIN_LENGTH_SLACK_US, (maxOf(a, b) * LENGTH_SLACK_FRACTION).toLong())
       return abs(a - b) <= slack
     }
+
+    private val ISO_CONTAINERS = setOf(TrackContainer.MP4, TrackContainer.THREE_GP)
 
     /** The container a downloaded file is recorded as when it is kept. */
     fun keptContainer(container: TrackContainer): Container = when (container) {

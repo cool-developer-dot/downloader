@@ -52,6 +52,34 @@ class FileActions(private val context: Context) {
     start(activity, chooser)
   }
 
+  /**
+   * System chooser to play an online stream ([url], http or https) in another player app, without VidoraX itself among
+   * the choices — for a stream this phone cannot decode (an old FLV codec, Dolby Vision…). [headers] (Referer,
+   * User-Agent, Origin; never cookies) go along in the `headers` extra players such as MX Player and VLC read.
+   */
+  fun openStreamWith(activity: Activity?, url: String, mimeType: String?, title: String?, headers: Map<String, String>) {
+    val uri = Uri.parse(url)
+    val scheme = uri.scheme?.lowercase()
+    if (scheme != "http" && scheme != "https") throw IllegalArgumentException("Not a web address")
+    val type = mimeType?.takeIf { it.contains('/') } ?: "video/*"
+    val view = Intent(Intent.ACTION_VIEW).setDataAndType(uri, type)
+    title?.takeIf { it.isNotBlank() }?.let { view.putExtra("title", it) }
+    if (headers.isNotEmpty()) view.putExtra("headers", headers.flatMap { listOf(it.key, it.value) }.toTypedArray())
+    var others = context.packageManager.queryIntentActivities(view, 0).filter { it.activityInfo.packageName != context.packageName }
+    if (others.isEmpty() && type != "video/*") {
+      // No app claims the stream type (an MPD, a playlist): most players still open the address as a video.
+      view.setDataAndType(uri, "video/*")
+      others = context.packageManager.queryIntentActivities(view, 0).filter { it.activityInfo.packageName != context.packageName }
+    }
+    if (others.isEmpty()) throw NoAppException("No other installed app plays $type")
+    val chooser = Intent.createChooser(view, null)
+    chooser.putExtra(
+      Intent.EXTRA_EXCLUDE_COMPONENTS,
+      arrayOf(ComponentName(context.packageName, "com.anonymous.vidorax.MainActivity")),
+    )
+    start(activity, chooser)
+  }
+
   /** Opens the share sheet with the files of [items] attached. [items] must not be empty. */
   fun share(activity: Activity?, items: List<LibraryItem>) {
     val uris = items.map { contentUri(it.file) }

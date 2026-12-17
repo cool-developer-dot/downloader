@@ -691,6 +691,17 @@ class VidoraMediaModule : Module() {
       }
     }
 
+    // An online stream this phone cannot play, handed to another player app (headers without cookies).
+    // ERR_INVALID_REQUEST for anything but http(s), ERR_NO_APP when no other installed app plays it.
+    AsyncFunction("openStreamWith") Coroutine { url: String, mimeType: String?, title: String?, headers: Map<String, String>? ->
+      val scheme = android.net.Uri.parse(url).scheme?.lowercase()
+      if (scheme != "http" && scheme != "https") throw InvalidRequestException("Not a web address")
+      val safe = headers.orEmpty().filterKeys { it.lowercase() in setOf("referer", "user-agent", "origin") }
+      withContext(Dispatchers.Main) {
+        services.fileActions.openStreamWith(appContext.currentActivity, url, mimeType, title, safe)
+      }
+    }
+
     AsyncFunction("openIncomingWith") Coroutine { token: String ->
       val media = incomingMediaFor(token)
       withContext(Dispatchers.Main) {

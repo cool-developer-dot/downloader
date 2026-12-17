@@ -211,6 +211,18 @@ class MediaSnifferTest {
 
   // --- helpers ---
 
+  @Test fun aQuickTimeMovieFromBeforeFtypIsAMovie() {
+    // samples.ffmpeg.org's Minolta-MJPEG.mov starts straight with `mdat`; others with `wide` padding or `moov`.
+    val qt = fixture("/media/formats/qt.mov")
+    val ftypSize = 0x14
+    val noFtyp = qt.copyOfRange(ftypSize, qt.size) // `wide`, then `mdat`
+    assertSupported(Container.MOV, sniff(noFtyp))
+    assertSupported(Container.MOV, sniff(noFtyp.copyOfRange(8, noFtyp.size))) // `mdat` first
+    assertSupported(Container.MOV, sniff(box("moov", ByteArray(32))))
+    // A padding atom followed by something else is not a movie.
+    assertFalse(sniff(box("free", ByteArray(8)) + "hello world, plain text".toByteArray()) is SniffResult.Supported)
+  }
+
   private fun sniff(bytes: ByteArray, contentType: String? = null, url: String = "https://cdn.example/x", total: Long? = null) =
     MediaSniffer.sniff(bytes, contentType, url, total)
 

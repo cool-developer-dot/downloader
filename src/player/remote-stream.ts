@@ -275,6 +275,31 @@ export function chooseHlsVariant(
   return { url: best.url };
 }
 
+// --- Another app ---------------------------------------------------------------------------------------------------
+
+/** The type another player app is told an online stream is (its playlist, its manifest, or a video file). */
+export function streamOpenWithMimeType(contentType: StreamContentType): string {
+  switch (contentType) {
+    case 'hls':
+      return 'application/x-mpegURL';
+    case 'dash':
+      return 'application/dash+xml';
+    default:
+      return 'video/*';
+  }
+}
+
+/** The headers another player app may have: the page's Referer, User-Agent and Origin — never the session's cookies. */
+export function streamOpenWithHeaders(headers: Record<string, string>): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const [name, value] of Object.entries(headers)) {
+    if (['referer', 'user-agent', 'origin'].includes(name.toLowerCase()) && value) {
+      result[name] = value;
+    }
+  }
+  return result;
+}
+
 // --- Ids and the in-memory registry -------------------------------------------------------------------------------
 
 export function isStreamMediaId(mediaId: string | null | undefined): boolean {

@@ -71,15 +71,33 @@ class MpegProgramStreamProcessingTest {
     }
   }
 
-  @Test fun `a program stream whose sound this device cannot decode is kept as downloaded`() = runBlocking {
-    // No AC-3 decoder (most phones without a Dolby licence): kept as .mpg for "Open with", like a WMV.
-    val file = fixture("ps-ac3.vob")
-    val processor = MediaProcessor(codecs = CodecSupport { it != "audio/ac3" })
-    val result = processor.process(ProcessingInput.Single(TrackFile(file, TrackContainer.MPEG_PS)), tmp.root)
+  @Test fun `a program stream with AC-3 sound keeps the sound as it is, decoder or not`() = runBlocking {
+    // No AC-3 decoder (most phones without a Dolby licence): the MPEG-2 picture is converted, the AC-3 is copied
+    // into the MP4 untouched (an MP4 carries AC-3), so it plays wherever Dolby sound plays.
+    val asked = mutableListOf<TrackKind>()
+    val processor = MediaProcessor(
+      transcoder = Transcoder { request, output, _ ->
+        asked += request.track
+        fixture("split-video.mp4").copyTo(output, overwrite = true)
+        TranscodeOutcome(output, null)
+      },
+      codecs = CodecSupport { it != "audio/ac3" },
+    )
+    val result = processor.process(ProcessingInput.Single(TrackFile(fixture("ps-ac3.vob"), TrackContainer.MPEG_PS)), tmp.root)
     if (result is ProcessingResult.Failed) fail("${result.code}: ${result.message}")
     result as ProcessingResult.Done
-    assertEquals(ProcessingOperation.KEEP, result.operation)
-    assertEquals(file, result.file)
+    assertEquals("only the picture is converted", listOf(TrackKind.VIDEO), asked)
+    assertEquals(ProcessingOperation.TRANSCODE, result.operation)
+    assertEquals("audio/ac3", checkNotNull(MediaFiles.read(result.file, TrackContainer.MP4)).audio?.mimeType)
+
+    // A picture this device cannot decode: the program stream is kept as downloaded, for "Open with".
+    val file = fixture("ps-ac3.vob")
+    val keptPs = MediaProcessor(codecs = CodecSupport { it != "video/mpeg2" })
+      .process(ProcessingInput.Single(TrackFile(file, TrackContainer.MPEG_PS)), File(tmp.root, "work-kept").apply { mkdirs() })
+    if (keptPs is ProcessingResult.Failed) fail("${keptPs.code}: ${keptPs.message}")
+    keptPs as ProcessingResult.Done
+    assertEquals(ProcessingOperation.KEEP, keptPs.operation)
+    assertEquals(file, keptPs.file)
     assertEquals(Container.MPEG_PS, MediaProcessor.keptContainer(TrackContainer.MPEG_PS))
     assertEquals(TrackContainer.MPEG_PS, MediaProcessor.trackContainer(Container.MPEG_PS))
 
