@@ -17,6 +17,7 @@ import {
   type MediaBridgeMessageType,
 } from '../types';
 import { isSafeMediaUrl, normalizeMediaUrl, sanitizeFiniteNumber } from '../utils';
+import { resolveHref } from '../utils/parsed-url';
 
 export type ParsedBridgeMessage =
   | { type: 'ready'; payload: Record<string, never> }
@@ -196,7 +197,7 @@ function sanitizeCandidate(raw: unknown): BridgeMediaCandidatePayload | null {
 
   let absoluteUrl: string | null = null;
   try {
-    absoluteUrl = normalizeMediaUrl(new URL(urlRaw, pageUrl).toString());
+    absoluteUrl = normalizeMediaUrl(resolveHref(urlRaw, pageUrl));
   } catch {
     absoluteUrl = normalizeMediaUrl(urlRaw);
   }
@@ -497,7 +498,7 @@ function sanitizeOptionalHttpUrl(
     return null;
   }
   try {
-    const absolute = new URL(raw, pageUrl).toString();
+    const absolute = resolveHref(raw, pageUrl);
     return isSafeMediaUrl(absolute) ? normalizeMediaUrl(absolute) : null;
   } catch {
     return null;

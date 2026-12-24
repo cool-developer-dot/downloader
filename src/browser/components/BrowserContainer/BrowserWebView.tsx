@@ -73,7 +73,7 @@ import { applyPageDisplayNative, pageDisplayNative, usePageDisplay } from '@/bro
 import { applySaverNative, saverNative, useSaverEffects } from '@/browser/data-saver/data-saver.service';
 import { LITE_PAGE_SCRIPT } from '@/browser/data-saver/data-saver-settings';
 import { webViewSourceFor } from '@/browser/data-saver/source-headers';
-import { AUTOPLAY_BLOCK_ALL_SCRIPT, autoplayNeedsTap } from '@/browser/blocking/blocking-settings';
+import { AUTOPLAY_AFTER_TAP_SCRIPT, AUTOPLAY_BLOCK_ALL_SCRIPT, autoplayNeedsTap } from '@/browser/blocking/blocking-settings';
 import { useAutoplayPolicy } from '@/browser/blocking/autoplay.service';
 import { applyBlockingPage, blockingNative } from '@/browser/blocking/content-blocking.service';
 import { isIncognitoTabId, liveIncognitoProfile } from '@/browser/incognito/incognito-state';
@@ -190,9 +190,10 @@ export const BrowserWebView = memo(function BrowserWebView({
   const pageDisplay = usePageDisplay({ tabId, url: owningTabUrl, webViewRef });
   // B18 #188: Lite mode's page style (animations off) for the pages that load while it is on.
   const pageAnimationsOff = useSaverEffects().pageAnimationsOff;
-  // B14 #187 / #218: the autoplay policy for this tab's site ('sound' = today's WebView setting, no script).
+  // B14 #187 / #218: the autoplay policy for this tab's site ('sound' = WebView's own rule: sound needs a tap).
   const autoplayPolicy = useAutoplayPolicy(owningTabUrl);
   const autoplayBlockAll = autoplayPolicy === 'all';
+  const autoplayAfterTap = !autoplayBlockAll;
   // B11: an incognito tab's WebView is created in the session's profile (the `webProfile` prop, read natively when the
   // view is created — it can't change later) and loads nothing but a blank page until that is confirmed (fail closed).
   const incognitoTab = isIncognitoTabId(tabId);
@@ -646,6 +647,10 @@ export const BrowserWebView = memo(function BrowserWebView({
         // B14 #187 / #218: Block all — nothing plays until the user taps (after B3's wrapper; either order works).
         autoplayBlockAll ? `
 ${AUTOPLAY_BLOCK_ALL_SCRIPT}` : ''
+      }${
+        // Otherwise: a video the user opened that is ready late (a slow connection) starts, instead of staying black.
+        autoplayAfterTap ? `
+${AUTOPLAY_AFTER_TAP_SCRIPT}` : ''
       }\n${
         // B16: font style, Urdu in Nastaliq, Force enable zoom (page-display-script.ts).
         pageDisplay.script
@@ -655,6 +660,7 @@ ${FORM_FIELD_SCRIPT}` : ''}${pageAnimationsOff ? `
 ${LITE_PAGE_SCRIPT}` : ''}`,
     [
       antiFingerprint,
+      autoplayAfterTap,
       autoplayBlockAll,
       devtoolsStart,
       snippetsOn,

@@ -4,6 +4,7 @@ import { contentKindOf } from '@/downloads/safety/content-kind';
 import { reportDisguised } from '@/downloads/safety/probe-observations';
 
 import type { Mp4BoxWalkVerdict } from './mp4-box-walk';
+import { parseUrl } from '../utils/parsed-url';
 
 export const VIDEO_FORMATS = {
   // F4V is ISO-BMFF (Flash's MP4 profile); DivX/XviD files are AVI.
@@ -51,7 +52,7 @@ export function videoFormatFromExtension(ext?: string | null): VideoResourceForm
 
 export function videoFormatFromUrl(url?: string | null): VideoResourceFormat | null {
   try {
-    const name = new URL(url ?? '').pathname.split('/').pop() ?? '';
+    const name = parseUrl(url ?? '').pathname.split('/').pop() ?? '';
     return name.includes('.') ? videoFormatFromExtension(name.split('.').pop()) : null;
   } catch { return null; }
 }

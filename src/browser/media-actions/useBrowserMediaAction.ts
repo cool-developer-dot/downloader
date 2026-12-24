@@ -72,6 +72,7 @@ import {
   resolveOfferDuplicateNotice,
   type BrowserDownloadPresentation,
   isSplitOffer,
+  isUnstartedVideoBox,
 } from './browser-download-presentation';
 import { useDownloadsStore } from '@/store/downloads';
 import { selectLiveRecording, useSettingsStore } from '@/store/settings';
@@ -1564,6 +1565,7 @@ export function useBrowserMediaAction(
       return {
         identity: null as string | null,
         hidden: false,
+        unstarted: false,
         confidence: null as 'STRONG' | 'MEDIUM' | 'WEAK' | 'REJECTED' | null,
       };
     }
@@ -1577,6 +1579,7 @@ export function useBrowserMediaAction(
       return {
         identity,
         hidden: false,
+        unstarted: false,
         confidence: resolveLivePresentationOwnership({
           canonicalContentId: ctx?.canonicalContentId,
           identityConfidence: ctx?.identityConfidence,
@@ -1594,6 +1597,7 @@ export function useBrowserMediaAction(
     return {
       identity,
       hidden: Boolean(gctx?.activeOwnerHidden),
+      unstarted: isUnstartedVideoBox(gctx),
       confidence:
         storedStrength ??
         resolveLivePresentationOwnership({
@@ -1690,6 +1694,8 @@ export function useBrowserMediaAction(
   // working on it — it became current less than DETECTING_WINDOW_MS ago, or a not-yet-final verdict is still settling.
   const [expiredDetecting, setExpiredDetecting] = useState<{ identity: string; capped: boolean } | null>(null);
   const liveIdentity = liveOwner.identity;
+  // A video box nobody started has nothing to detect: silent, and its time starts when the user plays it.
+  const liveUnstarted = liveOwner.unstarted;
   useEffect(() => {
     if (!liveIdentity) {
       return;
@@ -1704,17 +1710,21 @@ export function useBrowserMediaAction(
       clearTimeout(capTimer);
       setExpiredDetecting(null);
     };
-  }, [liveIdentity]);
+  }, [liveIdentity, liveUnstarted]);
   const detectingExpiry = expiredDetecting?.identity === liveIdentity ? expiredDetecting : null;
   const liveDetecting =
     Boolean(liveIdentity) &&
     !liveOwner.hidden &&
-    (!detectingExpiry ||
+    ((!detectingExpiry && !liveUnstarted) ||
       browserMediaActionService.hasPendingVerdict(liveIdentity) ||
-      (!detectingExpiry.capped && browserMediaActionService.isVerifying(liveIdentity)));
+      (!detectingExpiry?.capped && browserMediaActionService.isVerifying(liveIdentity)));
   // The cap passed and nothing came of it: the bar says so instead of disappearing without an answer.
   const liveDetectingExhausted =
-    Boolean(liveIdentity) && !liveOwner.hidden && Boolean(detectingExpiry?.capped) && !liveDetecting;
+    Boolean(liveIdentity) &&
+    !liveOwner.hidden &&
+    !liveUnstarted &&
+    Boolean(detectingExpiry?.capped) &&
+    !liveDetecting;
 
   const presentation = useMemo(
     () =>

@@ -8,7 +8,7 @@ import { applyMountStates, reconcileMountPool } from '@/browser/tabs/mount-pool'
 import { createHomeTab, createTabFromPersisted } from '@/browser/tabs/tab-factory';
 import { createIncognitoTabId, createTabId } from '@/browser/tabs/tab-id';
 import { isIncognitoTabId } from '@/browser/incognito/incognito-state';
-import { moveTabBy, moveTabTo, setTabPinned, type ClosedTabSlot } from '@/browser/tabs/tab-list-ops';
+import { moveTabBy, moveTabTo, orderTabsBy, setTabPinned, type ClosedTabSlot } from '@/browser/tabs/tab-list-ops';
 import { planBackgroundTab, planCloseMany, planDuplicate, planRestore } from '@/browser/tabs/tab-management-plans';
 import { shouldPersistForTab } from '@/browser/tabs/tab-privacy';
 import { tabSnapshots } from '@/browser/tabs/tab-snapshots';
@@ -49,6 +49,8 @@ export interface TabManagementActions {
   setTabPinned: (tabId: string, pinned: boolean) => void;
   moveTab: (tabId: string, toIndex: number) => void;
   moveTabBy: (tabId: string, delta: -1 | 1) => void;
+  /** The tabs in this order (a drag in the Tabs grid). Pinned tabs stay first. */
+  setTabOrder: (tabIds: readonly string[]) => void;
   /** Closes every tab but `keepTabId` (and the pinned ones unless `includePinned`). One Undo group. */
   closeOtherTabs: (keepTabId: string, options?: { includePinned?: boolean }) => CloseTabsOutcome;
   /** Closes every tab (pinned ones only with `includePinned`) and leaves one fresh start-page tab in front. */
@@ -294,6 +296,13 @@ export function createTabManagementActions(
     moveTabBy: (tabId, delta) => {
       const state = get();
       commit(moveTabBy(state.tabs, tabId, delta), state.activeTabId);
+    },
+
+    setTabOrder: (tabIds) => {
+      const state = get();
+      const next = orderTabsBy(state.tabs, tabIds);
+      if (next.every((tab, index) => tab.id === state.tabs[index]?.id)) return;
+      commit(next, state.activeTabId);
     },
 
     closeOtherTabs: (keepTabId, options) => closeMany({ kind: 'others', keepTabId }, options?.includePinned === true),

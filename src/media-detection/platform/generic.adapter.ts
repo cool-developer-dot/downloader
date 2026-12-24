@@ -1,8 +1,9 @@
 import type { PlatformPageAdapter } from './types';
+import { parseUrl } from '../utils/parsed-url';
 
 function isPublicVideoPath(url: string): boolean {
   try {
-    const parsed = new URL(url);
+    const parsed = parseUrl(url);
     const path = parsed.pathname;
     if (
       /(?:^|\/)(?:watch|embed|shorts|clip|clips|video|videos|media|reel|reels|v)\/[A-Za-z0-9_-]{4,}/i.test(

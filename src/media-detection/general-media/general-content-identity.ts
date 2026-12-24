@@ -6,6 +6,7 @@
 
 import { stableResourcePath } from '../social-source/resource-identity';
 import { meaningfulQuery } from '../utils/url';
+import { parseUrl } from '../utils/parsed-url';
 
 const PAGE_VIDEO_PATH_RE =
   /(?:^|\/)(?:video|videos|watch|embed|media|clip|clips|shorts|reel|reels|v)\/([A-Za-z0-9_-]{5,32})(?:[/?#]|$)/i;
@@ -27,7 +28,7 @@ export function extractGeneralPageVideoId(
     return null;
   }
   try {
-    const parsed = new URL(url);
+    const parsed = parseUrl(url);
     const pathMatch = PAGE_VIDEO_PATH_RE.exec(parsed.pathname);
     if (pathMatch?.[1]) {
       return pathMatch[1];
@@ -75,7 +76,7 @@ export function extractMediaUrlContentId(url: string | null | undefined): string
     return null;
   }
   try {
-    const parsed = new URL(url);
+    const parsed = parseUrl(url);
     const match = MEDIA_URL_CONTENT_ID_RE.exec(parsed.pathname);
     const id = match?.[1] ?? null;
     return id && isIdLike(id) ? id : null;

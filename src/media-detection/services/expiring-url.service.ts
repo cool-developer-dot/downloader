@@ -2,6 +2,8 @@
  * Heuristics for signed/expiring CDN media URLs.
  * Does not attempt to decode signatures — only detects likely expiry params.
  */
+import { parseUrl } from '../utils/parsed-url';
+
 
 const EXPIRY_PARAM_NAMES = [
   'expires',
@@ -21,7 +23,7 @@ export type ExpiringUrlAssessment = {
 
 export function assessExpiringMediaUrl(url: string, nowMs = Date.now()): ExpiringUrlAssessment {
   try {
-    const parsed = new URL(url);
+    const parsed = parseUrl(url);
     for (const name of EXPIRY_PARAM_NAMES) {
       const raw = parsed.searchParams.get(name);
       if (!raw) {

@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
-import { memo, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { AccessibilityInfo, ToastAndroid, View } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { AccessibilityInfo, ToastAndroid, View, type AccessibilityActionEvent } from 'react-native';
 
 import type { ActionSheetItem } from '@/components/bottom-sheets/ActionSheet';
 import { ActionSheetModal } from '@/components/bottom-sheets/ActionSheetModal';
@@ -13,7 +13,8 @@ import { useTabSound } from '@/browser/tab-sound/components/TabSoundButton';
 import { closedTabsService } from '@/browser/tabs/closed-tabs.service';
 import { GROUP_COLORS, type GroupsState } from '@/browser/tabs/tab-groups';
 import { groupTabsBySite, useClosedGroups, useTabGroups } from '@/browser/tabs/tab-groups.service';
-import { normalizeTabSortOrder, sortTabsForDisplay, TAB_SORT_ORDERS, type TabSortOrder } from '@/browser/tabs/tab-list-ops';
+import { dropInOrder, mergeShownOrder } from '@/browser/tabs/tab-grid';
+import { canMoveTab, normalizeTabSortOrder, pinnedCount, sortTabsForDisplay, TAB_SORT_ORDERS, type TabSortOrder } from '@/browser/tabs/tab-list-ops';
 import { tabSnapshots } from '@/browser/tabs/tab-snapshots';
 import type { BrowserTab } from '@/browser/tabs/types';
 import { isBrowserHomeUrl } from '@/browser/utils';
@@ -28,7 +29,6 @@ import {
   DsSearchField,
   DsSectionLabel,
   DsTile,
-  DsTileGrid,
   ds,
   type DsIconName,
 } from '@/design';
@@ -39,6 +39,7 @@ import { useSettingsStore } from '@/store/settings';
 import { matchesSearch } from '@/utils/search-text';
 
 import { CloseTabsDialog, type CloseTabsDialogRequest } from './CloseTabsDialog';
+import { SortableTabGrid } from './SortableTabGrid';
 import { useTabSnapshot } from './TabCard';
 import { ClosedGroupsSheet, TimelineSheet } from './TabGroupsUI';
 import { readableTabUrl, tabDisplaySite, tabDisplayTitle, tabSiteKey } from './tab-display';
@@ -60,6 +61,8 @@ function sortLabel(order: TabSortOrder, t: TranslateFn): string {
 /** The preview size on a tile: a 21 dp square with 4 dp corners, where the design draws its picture icon. */
 const PREVIEW = 21;
 const PREVIEW_RADIUS = 4;
+/** A press this soon after a held tile was let go is that same touch. */
+const PRESS_AFTER_HOLD_MS = 250;
 
 /** B1's order (or sort), with each group's tabs kept together where the group's first tab is (collapse ignored). */
 function orderWithGroups(tabs: readonly BrowserTab[], state: GroupsState): BrowserTab[] {
@@ -111,6 +114,7 @@ export const TabsScreen = memo(function TabsScreen() {
   const [timelineVisible, setTimelineVisible] = useState(false);
   const [closedGroupsVisible, setClosedGroupsVisible] = useState(false);
   const [sortVisible, setSortVisible] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [closeRequest, setCloseRequest] = useState<CloseTabsDialogRequest | null>(null);
 
   // Stale preview files of long-gone tabs are cleaned once per app run, as the old switcher did when it opened.
@@ -144,6 +148,20 @@ export const TabsScreen = memo(function TabsScreen() {
       : byFilter;
   }, [filter, groupsState.membership, mountedTabIds, ordered, t, trimmedQuery]);
 
+  // Hold a tile and drag it to another place. Only in Manual order: any other order is worked out from the tabs.
+  const dragEnabled = sortOrder === 'manual' && !trimmedQuery && shown.length > 1;
+  const shownIds = useMemo(() => shown.map((tab) => tab.id), [shown]);
+  const handleDrop = useCallback(
+    (tabId: string, slot: number) => {
+      const dropped = dropInOrder(shownIds, tabId, slot, groupsState.membership);
+      useBrowserStore.getState().setTabOrder(mergeShownOrder(ordered.map((tab) => tab.id), dropped));
+    },
+    [groupsState.membership, ordered, shownIds],
+  );
+  const handleMoveBy = useCallback((tabId: string, delta: -1 | 1) => {
+    useBrowserStore.getState().moveTabBy(tabId, delta);
+  }, []);
+
   const subtitle = useMemo(() => {
     const groupCount = groupsState.groups.length;
     return t('lightTabs.subtitle', {
@@ -168,7 +186,14 @@ export const TabsScreen = memo(function TabsScreen() {
     });
   }, []);
 
+  // A hold ends in a move or the options: letting go must not open the tab as well.
+  const heldRef = useRef({ held: false, endedAt: 0 });
+  const handleDragChange = useCallback((next: boolean) => {
+    heldRef.current = { held: next, endedAt: Date.now() };
+    setDragging(next);
+  }, []);
   const handleSelect = useCallback((tabId: string) => {
+    if (heldRef.current.held || Date.now() - heldRef.current.endedAt < PRESS_AFTER_HOLD_MS) return;
     useBrowserStore.getState().switchTab(tabId);
     navigation.back();
   }, []);
@@ -230,7 +255,7 @@ export const TabsScreen = memo(function TabsScreen() {
   const newTileForIncognito = filter === 'incognito' && incognitoAvailable;
 
   return (
-    <DsScreen testID="browser-tabs-screen">
+    <DsScreen testID="browser-tabs-screen" scrollEnabled={!dragging}>
       <DsHeader
         title={t('browser.tabSwitcherTitle')}
         subtitle={subtitle}
@@ -261,33 +286,43 @@ export const TabsScreen = memo(function TabsScreen() {
           actions={[{ icon: 'x', accessibilityLabel: t('browserTabs.clearSearchA11y'), onPress: toggleSearch }]}
         />
       ) : null}
-      <DsTileGrid testID="browser-tabs-grid">
-        {[
-          ...shown.map((tab) => {
-            const groupId = groupsState.membership[tab.id];
-            const group = groupId ? groupsState.groups.find((g) => g.id === groupId) : undefined;
-            return (
-              <TabTile
-                key={tab.id}
-                tab={tab}
-                active={tab.id === activeTabId}
-                sleeping={!mountedTabIds.includes(tab.id)}
-                groupColor={group ? GROUP_COLORS[group.color] : null}
-                onSelect={handleSelect}
-                onOptions={handleOptions}
-              />
-            );
-          }),
+      <SortableTabGrid
+        testID="browser-tabs-grid"
+        tabIds={shownIds}
+        pinnedCount={pinnedCount(shown)}
+        dragEnabled={dragEnabled}
+        onDragChange={handleDragChange}
+        onDrop={handleDrop}
+        onHold={handleOptions}
+        tiles={shown.map((tab) => {
+          const groupId = groupsState.membership[tab.id];
+          const group = groupId ? groupsState.groups.find((g) => g.id === groupId) : undefined;
+          return (
+            <TabTile
+              key={tab.id}
+              tab={tab}
+              active={tab.id === activeTabId}
+              sleeping={!mountedTabIds.includes(tab.id)}
+              groupColor={group ? GROUP_COLORS[group.color] : null}
+              dragEnabled={dragEnabled}
+              canMoveUp={dragEnabled && canMoveTab(tabs, tab.id, -1)}
+              canMoveDown={dragEnabled && canMoveTab(tabs, tab.id, 1)}
+              onSelect={handleSelect}
+              onOptions={handleOptions}
+              onMoveBy={handleMoveBy}
+            />
+          );
+        })}
+        trailing={
           <DsTile
-            key="new"
             icon="plus"
             label={t('lightTabs.newTile')}
             accessibilityLabel={newTileForIncognito ? t('browserIncognito.newTabA11y') : t('browser.newTabA11y')}
             onPress={newTileForIncognito ? handleNewIncognitoTab : handleNewTab}
             testID="browser-tabs-new-tile"
-          />,
-        ]}
-      </DsTileGrid>
+          />
+        }
+      />
 
       <DsSectionLabel>{t('lightTabs.groupHistory')}</DsSectionLabel>
       <DsRowGroup testID="browser-tabs-group-history">
@@ -335,12 +370,28 @@ type TabTileProps = {
   sleeping: boolean;
   /** The group's colour as the tile's edge (null when ungrouped). */
   groupColor: string | null;
+  /** The grid moves the tile on hold and drag, and opens the options on a hold without a move. */
+  dragEnabled: boolean;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
   onSelect: (tabId: string) => void;
   onOptions: (tabId: string) => void;
+  onMoveBy: (tabId: string, delta: -1 | 1) => void;
 };
 
 /** One tab as the design's tile: its preview (or the picture icon), its title, and a pin / speaker / moon badge. */
-const TabTile = memo(function TabTile({ tab, active, sleeping, groupColor, onSelect, onOptions }: TabTileProps) {
+const TabTile = memo(function TabTile({
+  tab,
+  active,
+  sleeping,
+  groupColor,
+  dragEnabled,
+  canMoveUp,
+  canMoveDown,
+  onSelect,
+  onOptions,
+  onMoveBy,
+}: TabTileProps) {
   const theme = useTheme();
   const { t } = useTranslation();
   const snapshot = useTabSnapshot(tab.id);
@@ -359,6 +410,25 @@ const TabTile = memo(function TabTile({ tab, active, sleeping, groupColor, onSel
   ]
     .filter(Boolean)
     .join('. ');
+
+  // A drag can't be done with a screen reader: the same moves (and the options) as actions.
+  const actions = useMemo(
+    () =>
+      dragEnabled
+        ? [
+            { name: 'longpress' },
+            ...(canMoveUp ? [{ name: 'moveUp', label: t('browserTabs.moveUp') }] : []),
+            ...(canMoveDown ? [{ name: 'moveDown', label: t('browserTabs.moveDown') }] : []),
+          ]
+        : undefined,
+    [canMoveDown, canMoveUp, dragEnabled, t],
+  );
+  const handleAction = (event: AccessibilityActionEvent) => {
+    const { actionName } = event.nativeEvent;
+    if (actionName === 'moveUp') onMoveBy(tab.id, -1);
+    else if (actionName === 'moveDown') onMoveBy(tab.id, 1);
+    else if (actionName === 'longpress') onOptions(tab.id);
+  };
 
   const leading =
     snapshot && !home ? (
@@ -383,9 +453,11 @@ const TabTile = memo(function TabTile({ tab, active, sleeping, groupColor, onSel
       badge={badge}
       selected={active}
       onPress={() => onSelect(tab.id)}
-      onLongPress={() => onOptions(tab.id)}
+      onLongPress={dragEnabled ? undefined : () => onOptions(tab.id)}
       accessibilityLabel={label}
-      accessibilityHint={t('browserTabs.cardHintNoDrag')}
+      accessibilityHint={dragEnabled ? t('browserTabs.tileHint') : t('browserTabs.cardHintNoDrag')}
+      accessibilityActions={actions}
+      onAccessibilityAction={handleAction}
       style={!active && groupColor ? { borderColor: groupColor } : undefined}
       testID={`browser-tab-tile-${tab.id.slice(0, 8)}`}
     />

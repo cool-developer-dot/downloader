@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import { tabAudioScript } from '../tab-sound/tab-audio-script.ts';
 import { createBlockingNative } from './blocking-native.ts';
 import {
+  AUTOPLAY_AFTER_TAP_SCRIPT,
   AUTOPLAY_BLOCK_ALL_SCRIPT,
   DEFAULT_AUTOPLAY,
   autoplayNeedsTap,
@@ -78,7 +79,11 @@ describe('B14 settings: sites and autoplay', () => {
 function fakePage() {
   const listeners: Record<string, ((event: unknown) => void)[]> = {};
   const nativePlays: unknown[] = [];
+  /** `sound`: WebView's rule — sound only with a fresh tap; muted videos may play. `all`: nothing may. */
+  const refuse: { now: 'none' | 'sound' | 'all' } = { now: 'none' };
+  const activation = { isActive: false };
   class HTMLMediaElement {
+    tagName = 'VIDEO';
     paused = true;
     _volume = 1;
     _muted = false;
@@ -95,6 +100,9 @@ function fakePage() {
       this._muted = v;
     }
     play() {
+      if (refuse.now === 'all' || (refuse.now === 'sound' && !this._muted && !activation.isActive)) {
+        return Promise.reject(Object.assign(new Error('refused'), { name: 'NotAllowedError' }));
+      }
       nativePlays.push(this);
       this.paused = false;
       return Promise.resolve();
@@ -103,7 +111,6 @@ function fakePage() {
       this.paused = true;
     }
   }
-  const activation = { isActive: false };
   const document = {
     addEventListener(type: string, fn: (event: unknown) => void) {
       (listeners[type] ??= []).push(fn);
@@ -131,6 +138,7 @@ function fakePage() {
       }
     },
     Error,
+    setTimeout,
   });
   window.HTMLMediaElement = HTMLMediaElement;
   const run = (code: string) => vm.runInContext(code, context);
@@ -138,8 +146,141 @@ function fakePage() {
     el.paused = false;
     for (const fn of listeners.play ?? []) fn({ target: el });
   };
-  return { HTMLMediaElement, activation, nativePlays, run, autoplayStarts };
+  const click = (isTrusted = true) => {
+    for (const fn of listeners['w:click'] ?? []) fn({ isTrusted });
+  };
+  const becomesReady = (el: InstanceType<typeof HTMLMediaElement>) => {
+    for (const fn of listeners.canplay ?? []) fn({ target: el });
+  };
+  return { HTMLMediaElement, activation, nativePlays, refuse, run, autoplayStarts, click, becomesReady };
 }
+
+describe('A video ready too late to play with sound (node:vm)', () => {
+  const nextTask = () => new Promise((resolve) => setTimeout(resolve, 5));
+  function slowPage() {
+    const page = fakePage();
+    page.refuse.now = 'sound';
+    page.run('var __now = 1e12; Date = { now: function () { return __now; } };');
+    page.run(AUTOPLAY_AFTER_TAP_SCRIPT);
+    return page;
+  }
+
+  test('after a tap it starts muted instead of staying black; the next tap gives its sound back', async () => {
+    const page = slowPage();
+    page.click();
+    page.run('__now += 20000');
+    const video = new page.HTMLMediaElement();
+    await video.play();
+    assert.equal(video.paused, false);
+    assert.equal(video.muted, true);
+    page.click();
+    await nextTask();
+    assert.equal(video.muted, false);
+    assert.equal(video.paused, false);
+  });
+
+  test('a page nobody tapped (or not for a minute), and a tap the page faked, stay refused', async () => {
+    const page = slowPage();
+    const video = new page.HTMLMediaElement();
+    await assert.rejects(video.play(), { name: 'NotAllowedError' });
+    page.click(false);
+    await assert.rejects(video.play(), { name: 'NotAllowedError' });
+    page.click();
+    page.run('__now += 61000');
+    await assert.rejects(video.play(), { name: 'NotAllowedError' });
+    assert.equal(video.muted, false);
+    assert.equal(page.nativePlays.length, 0);
+  });
+
+  test('what may play with sound does, and sound-only players are left alone', async () => {
+    const page = slowPage();
+    page.click();
+    page.activation.isActive = true;
+    const video = new page.HTMLMediaElement();
+    await video.play();
+    assert.equal(video.muted, false);
+    page.activation.isActive = false;
+    const audio = new page.HTMLMediaElement();
+    audio.tagName = 'AUDIO';
+    await assert.rejects(audio.play(), { name: 'NotAllowedError' });
+    assert.equal(audio.muted, false);
+  });
+
+  test('refused even muted: the page gets the refusal and its own sound setting', async () => {
+    const page = slowPage();
+    page.click();
+    page.refuse.now = 'all';
+    const video = new page.HTMLMediaElement();
+    await assert.rejects(video.play(), { name: 'NotAllowedError' });
+    assert.equal(video.muted, false);
+  });
+
+  test("the page's own mute button wins: a video it already unmuted, or one it muted itself", async () => {
+    const page = slowPage();
+    page.click();
+    const video = new page.HTMLMediaElement();
+    await video.play();
+    page.click();
+    await nextTask();
+    video.muted = true; // the user mutes it in the player
+    page.click();
+    await nextTask();
+    assert.equal(video.muted, true);
+  });
+
+  for (const order of ['this script first', 'tab audio first'] as const) {
+    test(`a tab the user muted stays silent after the tap (${order})`, async () => {
+      const page = fakePage();
+      page.refuse.now = 'sound';
+      const scripts = [AUTOPLAY_AFTER_TAP_SCRIPT, tabAudioScript(true, 100)];
+      for (const script of order === 'tab audio first' ? scripts.reverse() : scripts) page.run(script);
+      page.click();
+      const video = new page.HTMLMediaElement();
+      await video.play();
+      page.click();
+      await nextTask();
+      assert.equal(video.paused, false);
+      assert.equal(video._muted, true);
+    });
+  }
+
+  /** A video in (or outside) Wikimedia's dialog that just became ready to play. */
+  function readyVideo(page: ReturnType<typeof slowPage>, selector: string | null, extra: object = {}) {
+    const video = Object.assign(new page.HTMLMediaElement(), {
+      isConnected: true,
+      played: { length: 0 },
+      closest: (wanted: string) => (wanted === selector ? {} : null),
+      ...extra,
+    });
+    page.becomesReady(video);
+    return video;
+  }
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 560));
+
+  test("Wikimedia's opened player that never starts its video is started; anything else is left alone", async () => {
+    const page = slowPage();
+    page.click();
+    page.refuse.now = 'none'; // the tap unlocked it
+    const opened = readyVideo(page, '.mw-tmh-media-dialog');
+    const elsewhere = readyVideo(page, null);
+    const pausedByUser = readyVideo(page, '.mw-tmh-media-dialog', { played: { length: 1 } });
+    const closed = readyVideo(page, '.mw-tmh-media-dialog', { isConnected: false });
+    await settled();
+    assert.equal(opened.paused, false);
+    assert.equal(opened.muted, false);
+    assert.equal(elsewhere.paused, true);
+    assert.equal(pausedByUser.paused, true);
+    assert.equal(closed.paused, true);
+  });
+
+  test('installed once per page; never throws without media support', () => {
+    const page = slowPage();
+    const wrapped = page.HTMLMediaElement.prototype.play;
+    page.run(AUTOPLAY_AFTER_TAP_SCRIPT);
+    assert.equal(page.HTMLMediaElement.prototype.play, wrapped);
+    assert.doesNotThrow(() => vm.runInContext(AUTOPLAY_AFTER_TAP_SCRIPT, vm.createContext({ window: {} })));
+  });
+});
 
 describe('B14 Block all autoplay page script (node:vm)', () => {
   for (const order of ['autoplay first', 'tab audio first'] as const) {

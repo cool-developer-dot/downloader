@@ -522,6 +522,29 @@ export function resolveSafeThumbnailUri(
 }
 
 /**
+ * The page's current video is only a box so far: no source, paused, never played (Wikimedia's thumbnails, players
+ * that load on the first tap). There is nothing to detect until the user starts it, so it is neither "Detecting
+ * video…" nor, half a minute later, "This video can't be downloaded".
+ */
+export function isUnstartedVideoBox(
+  ctx: {
+    playerKind?: 'video' | 'iframe' | null;
+    activeMediaElementIdentity?: string | null;
+    activeVideoCurrentSrc?: string | null;
+    activeVideoPaused?: boolean | null;
+    activeVideoRecentlyPlayed?: boolean;
+  } | null | undefined,
+): boolean {
+  return (
+    ctx?.activeMediaElementIdentity != null &&
+    ctx.playerKind !== 'iframe' &&
+    !ctx.activeVideoCurrentSrc &&
+    ctx.activeVideoPaused === true &&
+    !ctx.activeVideoRecentlyPlayed
+  );
+}
+
+/**
  * Deterministic live-owner strength for sticky CTA presentation.
  * Canonical social ids and clearly visible players count as strong enough
  * to replace A → B. Weak intersection dips do not.

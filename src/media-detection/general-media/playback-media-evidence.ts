@@ -2,6 +2,8 @@
  * Evidence-based playback URL signals.
  * Path/query shape only — not a hostname allowlist or site extractor.
  */
+import { parseUrl, type ParsedUrl } from '../utils/parsed-url';
+
 
 const PLAYBACK_PATH_RE =
   /(?:^|\/)(?:videoplayback|dashplaylist)(?:[/._-]|$)/i;
@@ -32,9 +34,9 @@ const BYTE_RANGE_QUERY_KEYS = new Set([
 /** A whole media file by its extension (segments excluded: they are never candidates on their own). */
 const MEDIA_FILE_PATH_RE = /\.(?:mp4|m4v|m4a|mov|webm|mkv|mp3|aac|ogg|opus)$/i;
 
-function safeUrl(raw: string): URL | null {
+function safeUrl(raw: string): ParsedUrl | null {
   try {
-    return new URL(raw);
+    return parseUrl(raw);
   } catch {
     return null;
   }
@@ -71,12 +73,13 @@ export function canonicalizeObservedMediaUrl(url: string): string {
   if (!PLAYBACK_PATH_RE.test(path) && !VIDEO_OBJECT_PATH_RE.test(path) && !MEDIA_FILE_PATH_RE.test(path)) {
     return url;
   }
-  let changed = false;
-  for (const key of [...parsed.searchParams.keys()]) {
-    if (BYTE_RANGE_QUERY_KEYS.has(key.toLowerCase())) {
-      parsed.searchParams.delete(key);
-      changed = true;
-    }
+  const rangeKeys = [...parsed.searchParams.keys()].filter((key) => BYTE_RANGE_QUERY_KEYS.has(key.toLowerCase()));
+  if (rangeKeys.length === 0) {
+    return url;
   }
-  return changed ? parsed.toString() : url;
+  const whole = new URL(parsed.href);
+  for (const key of rangeKeys) {
+    whole.searchParams.delete(key);
+  }
+  return whole.toString();
 }

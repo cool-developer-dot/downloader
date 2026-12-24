@@ -5,6 +5,7 @@ import {
   isLikelySocialThumbnail,
 } from '../platform/cdn-hosts';
 import { isLikelyTikTokProgressiveMediaUrl } from '../social/tiktok-media-resource';
+import { parseUrl } from '../utils/parsed-url';
 
 const ANALYTICS_HOST_HINTS = [
   'google-analytics',
@@ -178,7 +179,7 @@ export function isLikelyMediaSegment(
 ): boolean {
   const ext = extension ?? parseExtensionFromUrl(url);
   try {
-    const last = new URL(url).pathname.split('/').pop() ?? '';
+    const last = parseUrl(url).pathname.split('/').pop() ?? '';
     if (/^(?:init|isinit)[-_.]?\d*\.(?:mp4|m4s|cmfv)$/i.test(last)) {
       return true;
     }

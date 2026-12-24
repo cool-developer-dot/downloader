@@ -198,3 +198,72 @@ export const AUTOPLAY_BLOCK_ALL_SCRIPT = `(function () {
     }, true);
   } catch (e) {}
 })();`;
+
+/**
+ * A video the user opened over a slow connection starts, instead of a black player without controls. Two causes:
+ *
+ * 1. "Block sound" (the default) lets a page play with sound only within about 5 seconds of a tap. A video that is
+ * ready later than that had its `play()` refused.
+ *
+ * So when `play()` of a video is refused within a minute of a tap on the page, it starts muted — which this setting
+ * allows — and the user's next tap on the page turns its sound on. Nothing plays with sound by itself, and a page
+ * the user hasn't tapped is left alone.
+ *
+ * 2. Wikimedia's player (Commons, Wikipedia; its code of December 2026) starts the video when its metadata arrives.
+ * Over a slow connection that is before the player's own code has loaded, so it never starts, in any browser. The
+ * dialog only opens on a tap on Play: once its video can play and the page has not started it, it is started. Only in
+ * that dialog — on other sites a ready video that isn't playing may be meant that way.
+ *
+ * A fixed script: no data from the app. Works with B3's tab-audio wrapper in
+ * either order (each calls the `play` it replaced; `muted` is read and set through the element).
+ */
+export const AUTOPLAY_AFTER_TAP_SCRIPT = `(function () {
+  try {
+    var P = window.HTMLMediaElement && HTMLMediaElement.prototype;
+    if (!P || typeof P.play !== 'function' || window.__vidoraxPlayAfterTap) return;
+    window.__vidoraxPlayAfterTap = true;
+    var TAP_COUNTS_MS = 60000;
+    var lastTap = 0;
+    var quiet = [];
+    // Muted here, and still muted once the page's own handlers for this tap ran: give the sound back.
+    var restoreSound = function () {
+      var list = quiet;
+      quiet = [];
+      list.forEach(function (el) {
+        try { if (el.muted) el.muted = false; } catch (e) {}
+      });
+    };
+    window.addEventListener('click', function (event) {
+      if (!event.isTrusted) return;
+      lastTap = Date.now();
+      if (quiet.length) setTimeout(restoreSound, 0);
+    }, true);
+    var play = P.play;
+    P.play = function () {
+      var first = play.apply(this, arguments);
+      var refused = this.paused && !this.muted && String(this.tagName).toLowerCase() === 'video';
+      if (!refused || !lastTap || Date.now() - lastTap > TAP_COUNTS_MS) return first;
+      this.muted = true;
+      var second = play.apply(this, arguments);
+      if (this.paused) {
+        this.muted = false;
+        if (second && second.catch) second.catch(function () {});
+        return first;
+      }
+      if (first && first.catch) first.catch(function () {});
+      if (quiet.indexOf(this) < 0) quiet.push(this);
+      return second;
+    };
+    document.addEventListener('canplay', function (event) {
+      var el = event.target;
+      if (!el || !el.closest || !el.closest('.mw-tmh-media-dialog')) return;
+      setTimeout(function () {
+        try {
+          if (!el.isConnected || !el.paused || el.played.length) return;
+          var started = el.play();
+          if (started && started.catch) started.catch(function () {});
+        } catch (e) {}
+      }, 500);
+    }, true);
+  } catch (e) {}
+})();`;

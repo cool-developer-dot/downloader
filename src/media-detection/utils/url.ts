@@ -3,6 +3,7 @@ import {
   BLOCKED_MEDIA_SCHEMES,
 } from '../constants';
 import { resolveSocialPlatform } from '../social/social-content-identity';
+import { parseUrl, resolveHref, type ParsedUrl } from './parsed-url';
 
 /**
  * Validates whether a URL is safe to treat as a media resource.
@@ -28,7 +29,7 @@ export function isSafeMediaUrl(raw: string | null | undefined): boolean {
   }
 
   try {
-    const parsed = new URL(trimmed);
+    const parsed = parseUrl(trimmed);
     const protocol = parsed.protocol.toLowerCase();
     if (!(ALLOWED_MEDIA_SCHEMES as readonly string[]).includes(protocol)) {
       return false;
@@ -148,7 +149,7 @@ export function isNoiseQueryKey(key: string): boolean {
 }
 
 /** The query parameters that can select page content, in a stable order — '' when there are none. */
-export function meaningfulQuery(parsed: URL): string {
+export function meaningfulQuery(parsed: Pick<ParsedUrl, 'searchParams'>): string {
   const entries = [...parsed.searchParams.entries()]
     .filter(([key]) => !isNoiseQueryKey(key))
     .sort(([ak, av], [bk, bv]) => (ak < bk ? -1 : ak > bk ? 1 : av < bv ? -1 : av > bv ? 1 : 0));
@@ -218,7 +219,11 @@ export function normalizeMediaUrl(raw: string): string | null {
   }
 
   try {
-    const parsed = new URL(raw.trim());
+    const { href } = parseUrl(raw.trim());
+    if (!href.includes('#')) {
+      return href;
+    }
+    const parsed = new URL(href);
     parsed.hash = '';
     return parsed.toString();
   } catch {
@@ -228,7 +233,7 @@ export function normalizeMediaUrl(raw: string): string | null {
 
 export function extractHostname(url: string): string | null {
   try {
-    return new URL(url).hostname.toLowerCase() || null;
+    return parseUrl(url).hostname.toLowerCase() || null;
   } catch {
     return null;
   }
@@ -277,8 +282,7 @@ export function resolveAbsoluteUrl(
   }
 
   try {
-    const absolute = new URL(trimmed, pageUrl).toString();
-    return normalizeMediaUrl(absolute);
+    return normalizeMediaUrl(resolveHref(trimmed, pageUrl));
   } catch {
     return null;
   }

@@ -42,6 +42,7 @@ import {
   probeMediaMime,
 } from './mime-probe.service';
 import { resolveRedirects } from './redirect.resolver';
+import { forgetParsedUrls } from '../utils/parsed-url';
 
 export type PipelineResult = {
   media: DetectedMedia[];
@@ -80,6 +81,7 @@ export class MediaDetectionPipeline {
     this.probedThisPage = 0;
     this.segmentUriBlocklist.clear();
     clearMimeProbeCache();
+    forgetParsedUrls();
     // Identity memoization is page-scoped: a new document never reuses the old
     // page's signed URLs, so retaining them is pure memory.
     clearStableResourcePathCache();

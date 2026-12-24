@@ -10,6 +10,8 @@ import { ds } from './tokens';
 export type DsScreenProps = PropsWithChildren<{
   /** Scrolls by default; `false` for screens that own a list. */
   scroll?: boolean;
+  /** `false` holds the page still for a moment (a tile being dragged). Default true. */
+  scrollEnabled?: boolean;
   /** Drawn above the scrolling content (a DsHeader usually goes inside the scroll; use this for a fixed header). */
   fixedHeader?: ReactNode;
   /** Drawn below the content, above the tab bar (a full-width button). */
@@ -32,6 +34,7 @@ export type DsScreenProps = PropsWithChildren<{
 export const DsScreen = memo(function DsScreen({
   children,
   scroll = true,
+  scrollEnabled = true,
   fixedHeader,
   footer,
   refreshing = false,
@@ -55,6 +58,7 @@ export const DsScreen = memo(function DsScreen({
         { paddingHorizontal: ds.space.screenX, paddingBottom: 24, gap: ds.space.stack },
         contentContainerStyle,
       ]}
+      scrollEnabled={scrollEnabled}
       keyboardShouldPersistTaps={keyboardShouldPersistTaps}
       showsVerticalScrollIndicator={false}
       refreshControl={

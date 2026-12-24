@@ -5,6 +5,7 @@
 
 import { hostOf, isLikelySocialThumbnail, isLikelySocialProfileAsset } from '../platform/cdn-hosts';
 import { isBlobMediaUrl } from './tiktok-content-identity';
+import { parseUrl } from '../utils/parsed-url';
 
 const TIKTOK_MEDIA_HOST_HINTS = [
   'tiktokcdn',
@@ -66,7 +67,7 @@ export function isLikelyTikTokProgressiveMediaUrl(url: string): boolean {
   }
   let path = '';
   try {
-    path = new URL(url).pathname.toLowerCase();
+    path = parseUrl(url).pathname.toLowerCase();
   } catch {
     return false;
   }

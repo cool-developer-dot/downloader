@@ -1,5 +1,5 @@
 import { memo, type ReactNode } from 'react';
-import { View, type StyleProp, type ViewStyle } from 'react-native';
+import { View, type AccessibilityActionEvent, type AccessibilityActionInfo, type StyleProp, type ViewStyle } from 'react-native';
 
 import { Pressable } from '@/components/base/Pressable';
 import { useTheme } from '@/hooks/use-theme';
@@ -23,6 +23,9 @@ export type DsTileProps = {
   selected?: boolean;
   accessibilityLabel?: string;
   accessibilityHint?: string;
+  /** What a drag or a gesture around the tile does, for screen readers. */
+  accessibilityActions?: readonly AccessibilityActionInfo[];
+  onAccessibilityAction?: (event: AccessibilityActionEvent) => void;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 };
@@ -39,6 +42,8 @@ export const DsTile = memo(function DsTile({
   selected = false,
   accessibilityLabel,
   accessibilityHint,
+  accessibilityActions,
+  onAccessibilityAction,
   style,
   testID,
 }: DsTileProps) {
@@ -53,6 +58,8 @@ export const DsTile = memo(function DsTile({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
+      accessibilityActions={accessibilityActions}
+      onAccessibilityAction={onAccessibilityAction}
       accessibilityState={{ selected }}
       style={({ pressed }) => [
         {
@@ -71,8 +78,13 @@ export const DsTile = memo(function DsTile({
         style,
       ]}>
       {leading ?? (icon ? <DsIcon name={icon} size={ds.size.tileIcon} color="primary" strokeWidth={ds.stroke.tile} /> : null)}
-      <View style={{ flexDirection: rtl.rowDirection, alignItems: 'center', gap: 4 }}>
-        <DsText variant="tile" numberOfLines={labelLines} align="center" style={labelLines > 1 ? { flexShrink: 1 } : undefined}>
+      <View style={{ flexDirection: rtl.rowDirection, alignItems: 'center', gap: 4, maxWidth: '100%' }}>
+        {/* A long label gives way to the badge, or the two together cross the tile's edges. */}
+        <DsText
+          variant="tile"
+          numberOfLines={labelLines}
+          align="center"
+          style={badge || labelLines > 1 ? { flexShrink: 1 } : undefined}>
           {label}
         </DsText>
         {badge ? <DsIcon name={badge} size={13} color="textPrimary" strokeWidth={1.8} /> : null}

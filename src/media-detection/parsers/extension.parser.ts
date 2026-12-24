@@ -9,6 +9,7 @@ import {
 } from '../constants';
 import type { MediaCategory, MediaContainer, StreamType } from '../types';
 import { resolveVideoFormatHint } from '../resource/video-resource';
+import { parseUrl } from '../utils/parsed-url';
 
 const VIDEO_SET = new Set<string>(PROGRESSIVE_VIDEO_EXTENSIONS);
 const AUDIO_SET = new Set<string>(PROGRESSIVE_AUDIO_EXTENSIONS);
@@ -20,7 +21,7 @@ const WEAK_SET = new Set<string>(WEAK_MEDIA_EXTENSIONS);
  */
 export function parseExtensionFromUrl(url: string): string | null {
   try {
-    const pathname = new URL(url).pathname.toLowerCase();
+    const pathname = parseUrl(url).pathname.toLowerCase();
     const last = pathname.split('/').pop() ?? '';
     const dot = last.lastIndexOf('.');
     if (dot <= 0 || dot === last.length - 1) {

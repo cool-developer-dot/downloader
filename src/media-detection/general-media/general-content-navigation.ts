@@ -5,6 +5,7 @@
 
 import { meaningfulQuery } from '../utils/url';
 import { extractGeneralPageVideoId } from './general-content-identity';
+import { parseUrl, type ParsedUrl } from '../utils/parsed-url';
 
 export type GeneralContentChangeReason =
   | 'navigation'
@@ -27,9 +28,9 @@ function stripWww(host: string): string {
   return host.toLowerCase().replace(/^www\./, '');
 }
 
-function safeUrl(raw: string): URL | null {
+function safeUrl(raw: string): ParsedUrl | null {
   try {
-    return new URL(raw.trim());
+    return parseUrl(raw.trim());
   } catch {
     return null;
   }
@@ -57,7 +58,7 @@ function pathClassOf(pathname: string): string {
   return 'generic-path';
 }
 
-function contentQueryId(parsed: URL): string | null {
+function contentQueryId(parsed: ParsedUrl): string | null {
   const video = parsed.searchParams.get('video') ?? parsed.searchParams.get('v');
   if (video && /^[A-Za-z0-9_-]{5,32}$/.test(video)) {
     return video;

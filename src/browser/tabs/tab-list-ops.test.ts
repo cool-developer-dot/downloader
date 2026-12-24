@@ -8,6 +8,7 @@ import {
   moveTabTo,
   normalizePinnedOrder,
   normalizeTabSortOrder,
+  orderTabsBy,
   planCloseTabs,
   restoreClosedTabs,
   setTabPinned,
@@ -20,6 +21,17 @@ function tab(id: string, extra: Partial<OrderableTab> = {}): OrderableTab {
 }
 
 const ids = (tabs: readonly OrderableTab[]) => tabs.map((t) => t.id).join(',');
+
+describe('the order of a drag in the Tabs grid', () => {
+  test('follows the ids; pinned tabs stay first; unknown and unnamed tabs do no harm', () => {
+    const list = [tab('p', { pinned: true }), tab('a'), tab('b'), tab('c')];
+    assert.equal(ids(orderTabsBy(list, ['p', 'c', 'a', 'b'])), 'p,c,a,b');
+    assert.equal(ids(orderTabsBy(list, ['c', 'p', 'b', 'a'])), 'p,c,b,a');
+    // One was closed and one opened during the drag; an id given twice counts once.
+    assert.equal(ids(orderTabsBy(list, ['p', 'gone', 'b', 'b', 'a'])), 'p,b,a,c');
+    assert.equal(ids(orderTabsBy(list, [])), 'p,a,b,c');
+  });
+});
 
 describe('pinned tabs come first', () => {
   test('normalize keeps each block in order', () => {

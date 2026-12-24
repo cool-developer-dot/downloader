@@ -1,4 +1,5 @@
 import type { PlatformPageKind } from '../platform/types';
+import { parseUrl } from '../utils/parsed-url';
 
 /** Known CDN / media host patterns — hostname substring match. */
 export const PLATFORM_CDN_HOSTS: Record<PlatformPageKind, readonly string[]> = {
@@ -24,7 +25,7 @@ export const PLATFORM_CDN_HOSTS: Record<PlatformPageKind, readonly string[]> = {
 
 export function hostOf(url: string): string | null {
   try {
-    return new URL(url).hostname.toLowerCase();
+    return parseUrl(url).hostname.toLowerCase();
   } catch {
     return null;
   }

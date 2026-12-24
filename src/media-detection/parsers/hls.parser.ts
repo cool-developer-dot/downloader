@@ -2,6 +2,7 @@ import type { HlsPlaylistType, MediaQualityVariant } from '../types';
 import { buildMediaId } from '../utils/media-id';
 import { isSafeMediaUrl, normalizeMediaUrl } from '../utils/url';
 import { videoFormatFromMime } from '../resource/video-resource';
+import { parseUrl } from '../utils/parsed-url';
 
 export type HlsVariantInfo = {
   uri: string;
@@ -172,7 +173,7 @@ export function mapHlsVariantsToQualities(
 
 export function isHlsManifestUrl(url: string): boolean {
   try {
-    const path = new URL(url).pathname.toLowerCase();
+    const path = parseUrl(url).pathname.toLowerCase();
     if (path.endsWith('.m3u8') || path.includes('.m3u8')) {
       return true;
     }

@@ -7,6 +7,7 @@ import type { DetectedMedia } from '@/media-detection/types';
 
 import {
   buildBrowserDownloadPresentation,
+  isUnstartedVideoBox,
   resolveConsumedDownloadNotice,
   resolveOfferDuplicateNotice,
   type BrowserDownloadPresentationInput,
@@ -276,5 +277,29 @@ describe('Detecting video… only for the current video while it is actively res
       present(idle, { liveDetecting: true, liveContentIdentity: null, liveOwnershipConfidence: null }).statusNotice,
       null,
     );
+  });
+});
+
+describe('a video box nobody started', () => {
+  const box = {
+    playerKind: 'video',
+    activeMediaElementIdentity: 'v1',
+    activeVideoCurrentSrc: null,
+    activeVideoPaused: true,
+    activeVideoRecentlyPlayed: false,
+  } as const;
+
+  test('no source, paused, never played: nothing to detect yet', () => {
+    assert.equal(isUnstartedVideoBox(box), true);
+  });
+
+  test('a video with a source, one that played, an embedded player, or an unknown player is a video', () => {
+    assert.equal(isUnstartedVideoBox({ ...box, activeVideoCurrentSrc: 'https://cdn.example.com/a.mp4' }), false);
+    assert.equal(isUnstartedVideoBox({ ...box, activeVideoPaused: false }), false);
+    assert.equal(isUnstartedVideoBox({ ...box, activeVideoPaused: null }), false);
+    assert.equal(isUnstartedVideoBox({ ...box, activeVideoRecentlyPlayed: true }), false);
+    assert.equal(isUnstartedVideoBox({ ...box, playerKind: 'iframe' }), false);
+    assert.equal(isUnstartedVideoBox({ ...box, activeMediaElementIdentity: null }), false);
+    assert.equal(isUnstartedVideoBox(null), false);
   });
 });

@@ -1,8 +1,9 @@
 import type { PlatformPageAdapter } from './types';
+import { parseUrl } from '../utils/parsed-url';
 
 function host(url: string): string | null {
   try {
-    return new URL(url).hostname.replace(/^www\./i, '').toLowerCase();
+    return parseUrl(url).hostname.replace(/^www\./i, '').toLowerCase();
   } catch {
     return null;
   }

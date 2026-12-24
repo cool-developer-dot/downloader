@@ -1,6 +1,7 @@
 /**
  * Stable resource identity vs full executable URL for signed social CDNs.
  */
+import { parseUrl } from '../utils/parsed-url';
 
 export function buildResourceIdentityKey(input: {
   contentIdentity: string;
@@ -74,7 +75,7 @@ export function stableResourcePath(url: string): string | null {
 
 function computeStableResourcePath(url: string): string | null {
   try {
-    const parsed = new URL(url.trim());
+    const parsed = parseUrl(url.trim());
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       return null;
     }

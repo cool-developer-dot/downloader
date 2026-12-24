@@ -1529,32 +1529,69 @@ ${MSE_OBSERVATION_SOURCE}
     } catch (e) { return 'f0'; }
   }
 
+  // Videos looked at on a page that holds more than are tracked (half from its start, half from its end).
+  var MAX_RANKED_VIDEOS = 400;
+
+  /** How likely this video is the one the user is watching. One cheap layout read: a gallery page has hundreds. */
+  function videoRank(el) {
+    var rank = 0;
+    try { if (el.paused === false) rank += 4; } catch (e) {}
+    try { if (recentPlayUntil && recentPlayUntil.get(el) > Date.now()) rank += 2; } catch (e2) {}
+    if (currentSourceOf(el)) rank += 3;
+    try {
+      var r = el.getBoundingClientRect();
+      var vw = window.innerWidth || 0;
+      var vh = window.innerHeight || 0;
+      if (r.width >= 2 && r.height >= 2 && r.bottom > 0 && r.right > 0 && r.top < vh && r.left < vw) {
+        rank += 4 + Math.min(1, (r.width * r.height) / (vw * vh));
+      }
+    } catch (e3) {}
+    return rank;
+  }
+
+  /**
+   * The videos to track. A page can hold more than that: a gallery with a video box per thumbnail, where the opened
+   * video's player is added at the very end (Wikimedia's category pages). Taking the first ones made a thumbnail the
+   * current video and the player was never seen, so the likeliest ones are kept — still in page order.
+   */
+  function likeliestVideos(videos) {
+    if (videos.length <= MAX_TRACKED_VIDEOS) return videos;
+    var ranked = [];
+    for (var i = 0; i < videos.length; i++) ranked.push({ el: videos[i], index: i, rank: videoRank(videos[i]) });
+    ranked.sort(function(a, b) { return b.rank - a.rank || a.index - b.index; });
+    ranked = ranked.slice(0, MAX_TRACKED_VIDEOS);
+    ranked.sort(function(a, b) { return a.index - b.index; });
+    return ranked.map(function(entry) { return entry.el; });
+  }
+
   function collectVideoElements() {
     var out = [];
     try {
       var videos = document.querySelectorAll('video');
-      var limit = Math.min(videos.length, MAX_TRACKED_VIDEOS);
-      for (var i = 0; i < limit; i++) out.push(videos[i]);
+      var half = MAX_RANKED_VIDEOS / 2;
+      for (var i = 0; i < videos.length; i++) {
+        if (i < half || i >= videos.length - half) out.push(videos[i]);
+      }
     } catch (e) {}
     try {
       var shadowed = shadowVideoScan(document).videos;
-      for (var s = 0; s < shadowed.length && out.length < MAX_TRACKED_VIDEOS; s++) out.push(shadowed[s]);
+      for (var s = 0; s < shadowed.length; s++) out.push(shadowed[s]);
     } catch (e3) {}
     try {
       var iframes = document.querySelectorAll('iframe');
       var maxFrames = Math.min(iframes.length, MAX_TRACKED_IFRAMES);
-      for (var f = 0; f < maxFrames && out.length < MAX_TRACKED_VIDEOS; f++) {
+      for (var f = 0; f < maxFrames; f++) {
         try {
           var doc = iframes[f].contentDocument || (iframes[f].contentWindow && iframes[f].contentWindow.document);
           if (!doc || !doc.querySelectorAll) continue;
           var inner = doc.querySelectorAll('video');
-          for (var v = 0; v < inner.length && out.length < MAX_TRACKED_VIDEOS; v++) {
+          for (var v = 0; v < inner.length && v < MAX_TRACKED_VIDEOS; v++) {
             out.push(inner[v]);
           }
         } catch (cross) {}
       }
     } catch (e2) {}
-    return out;
+    return likeliestVideos(out);
   }
 
   function playerSrcLooksMedia(src) {
@@ -1908,12 +1945,22 @@ ${MSE_OBSERVATION_SOURCE}
         } catch (e5) {}
       } catch (e6) {}
       if (!isElementDisplayed(el)) score -= 80;
+      // A box with nothing to play that never played (a thumbnail the page opens a player for) gives way to a video
+      // that has a source. On its own it is still reported, so an offer never stays up for a video that is gone.
+      if (score > 0 && isUnstartedPlaceholder(el)) score = Math.max(0, score - 45);
       if (score > bestScore) {
         bestScore = score;
         best = el;
       }
     }
     return best;
+  }
+
+  function isUnstartedPlaceholder(el) {
+    try {
+      if (el.paused === false || currentSourceOf(el)) return false;
+      return !(recentPlayUntil && recentPlayUntil.get(el) > Date.now());
+    } catch (e) { return false; }
   }
 
   function pickBestPlayerIframe() {

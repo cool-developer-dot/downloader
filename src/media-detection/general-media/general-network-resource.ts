@@ -12,6 +12,7 @@ import {
   urlHasPlaybackMediaEvidence,
   urlHasPlaybackPathEvidence,
 } from './playback-media-evidence';
+import { parseUrl, type ParsedUrl } from '../utils/parsed-url';
 
 export type GeneralCandidateFamily =
   | 'progressive'
@@ -141,9 +142,9 @@ const INIT_SEGMENT_NAME_RE =
 const MAIN_FRAME_HTML_PATH_RE =
   /\/(?:video|watch|embed|media)\/[A-Za-z0-9_-]+\/?$/i;
 
-function safeUrl(raw: string): URL | null {
+function safeUrl(raw: string): ParsedUrl | null {
   try {
-    return new URL(raw);
+    return parseUrl(raw);
   } catch {
     return null;
   }

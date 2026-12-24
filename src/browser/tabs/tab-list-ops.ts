@@ -63,6 +63,17 @@ export function moveTabTo<T extends OrderableTab>(tabs: readonly T[], tabId: str
   return next;
 }
 
+/** The tabs in the order of `ids` (a drag in the Tabs grid); tabs it doesn't name keep their order after them. */
+export function orderTabsBy<T extends OrderableTab>(tabs: readonly T[], ids: readonly string[]): T[] {
+  const byId = new Map(tabs.map((tab) => [tab.id, tab]));
+  const named = ids.flatMap((id) => {
+    const tab = byId.get(id);
+    byId.delete(id);
+    return tab ? [tab] : [];
+  });
+  return normalizePinnedOrder([...named, ...tabs.filter((tab) => byId.has(tab.id))]);
+}
+
 /** Move up (-1) / Move down (+1) for screen readers and the tab menu. */
 export function moveTabBy<T extends OrderableTab>(tabs: readonly T[], tabId: string, delta: -1 | 1): T[] {
   const ordered = normalizePinnedOrder(tabs);

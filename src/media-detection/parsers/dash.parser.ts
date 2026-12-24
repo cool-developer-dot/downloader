@@ -1,6 +1,7 @@
 import type { MediaQualityVariant } from '../types';
 import { buildMediaId } from '../utils/media-id';
 import { isSafeMediaUrl, normalizeMediaUrl } from '../utils/url';
+import { parseUrl } from '../utils/parsed-url';
 
 export type DashRepresentation = {
   id: string | null;
@@ -179,7 +180,7 @@ export function mapDashRepresentationsToQualities(
 
 export function isDashManifestUrl(url: string): boolean {
   try {
-    const path = new URL(url).pathname.toLowerCase();
+    const path = parseUrl(url).pathname.toLowerCase();
     if (path.endsWith('.mpd') || path.includes('.mpd')) {
       return true;
     }
