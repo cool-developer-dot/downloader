@@ -9,29 +9,18 @@ import { Button } from '@/components/buttons/Button';
 import { ConfirmModal } from '@/components/modals/ConfirmModal';
 import { AppModal } from '@/components/modals/AppModal';
 import { TextField } from '@/components/inputs/TextField';
-import {
-  DsButton,
-  DsButtonRow,
-  DsCard,
-  DsHeader,
-  DsProgressBar,
-  DsRow,
-  DsRowGroup,
-  DsScreen,
-  DsSectionLabel,
-  DsText,
-} from '@/design';
+import { DsButton, DsButtonRow, DsCard, DsProgressBar, DsScreen, DsText } from '@/design';
 import { useDownloadBandwidth } from '@/downloads/v2/bandwidth';
 import { fileIntegrity, mayPlayWhileDownloading } from '@/downloads/v2/file-integrity';
 import { formatRecordedTime } from '@/downloads/v2/live-recording';
 import { formatWhen } from '@/downloads/v2/conditions';
-import { getV2Engine, isEngineOwned, renameEngineLibraryItem } from '@/downloads/v2';
+import { getV2Engine, isEngineOwned } from '@/downloads/v2';
 import { getEditPort } from '@/media-edit/edit-port';
 import { normalizeConnectionsPerFile } from '@/downloads/v2/settings';
 import { normalizeSpeedLimit, SPEED_LIMIT_CHOICES, speedLimitLabel } from '@/downloads/v2/speed-limit';
 import { showInFolderTarget } from '@/downloads/v2/save-location';
 import { useExternalCopiesStore } from '@/downloads/v2/save-location-store';
-import { renameMediaFileOnDevice } from '@/downloads/engine';
+import { GuideGroups, GuideOther, GuideTopBar, type GuideBindings, type GuideExtra } from '@/guide';
 import { useTheme } from '@/hooks/use-theme';
 import { UNFILED_FOLDER_SELECTION_ID } from '@/library/constants';
 import { useTranslation, type TranslationKey } from '@/localization';
@@ -39,6 +28,7 @@ import { formatDuration } from '@/media-detection/utils';
 import { navigation, openPlayer, routePaths } from '@/navigation';
 import { ChoiceSheet } from '@/screens/settings/browser-settings/ChoiceSheet';
 import { CONNECTION_SEGMENT_OPTIONS } from '@/screens/settings/download-settings/constants';
+import { LightSheet } from '@/screens/settings/download-settings/light/LightSheet';
 import { useNotAvailableYet } from '@/screens/settings/download-settings/light/useNotAvailableYet';
 import { FILE_UNAVAILABLE_SUPPORT_CONTEXT, getDownloadSupportContext } from '@/support';
 import { openSupportWithContext } from '@/support/support-navigation';
@@ -48,17 +38,14 @@ import { useFoldersStore } from '@/store/organization/folders';
 import { useMediaFolderAssignmentsStore } from '@/store/organization/folder-assignments';
 import { DownloadWatchAction } from '@/screens/downloads/components/DownloadWatchAction';
 import { DownloadCommentsSection } from '@/screens/downloads/components/DownloadCommentsSection';
-import { DownloadCloudSaveAction } from '@/screens/downloads/components/DownloadCloudSaveAction';
 import { isRemoteControlAvailable, sendToComputer } from '@/remote/remote-control';
 import { selectConnectionsPerFile, useSettingsStore } from '@/store/settings';
 
-import { DownloadBandwidthControls } from './components/DownloadBandwidthControls';
 import { DownloadDeleteDialog } from './components/DownloadDeleteDialog';
 import { DownloadMirrorsSection } from './components/DownloadMirrorsSection';
 import { DownloadDetailsSkeleton } from './components/DownloadDetailsSkeleton';
 import { DownloadEditActions } from './components/DownloadEditActions';
 import { DownloadIntegritySection } from './components/DownloadIntegritySection';
-import { DownloadMoveToPrivateAction } from './components/DownloadMoveToPrivateAction';
 import { DownloadPlayCountRows } from './components/DownloadPlayCountRows';
 import { DownloadProgressDetailsRows, DownloadSegmentBars } from './components/DownloadProgressDetailsRows';
 import { DownloadSaveLocationAction } from './components/DownloadSaveLocationAction';
@@ -111,7 +98,7 @@ const PRIMARY_LABEL_KEYS: Record<
 
 const LIVE_STATUSES = new Set(['DOWNLOADING', 'PAUSED', 'QUEUED']);
 
-type Panel = 'integrity' | 'organize' | 'startAt' | 'subtitles' | 'edit' | 'info' | 'mirrors' | 'cloud' | 'watch' | 'comments' | null;
+type Panel = 'segments' | 'integrity' | 'organize' | 'startAt' | 'subtitles' | 'edit' | 'info' | 'mirrors' | 'watch' | 'comments' | null;
 type Sheet = 'priority' | 'connections' | 'limit' | 'links' | null;
 
 /** "Format · MP4" lines of the Info panel. */
@@ -187,7 +174,6 @@ type DetailsBodyProps = {
   favoritePending: boolean;
   folderLabel: string;
   onOpenFolderPicker: () => void;
-  onRename: () => void;
   onFavorite: () => void;
   onPlay: () => void;
   onPrimary: () => void;
@@ -205,7 +191,6 @@ const DetailsBody = memo(function DetailsBody({
   favoritePending,
   folderLabel,
   onOpenFolderPicker,
-  onRename,
   onFavorite,
   onPlay,
   onPrimary,
@@ -228,7 +213,7 @@ const DetailsBody = memo(function DetailsBody({
   const [sheet, setSheet] = useState<Sheet>(null);
   const [savingThumbnail, setSavingThumbnail] = useState(false);
   const closeSheet = useCallback(() => setSheet(null), []);
-  const togglePanel = useCallback((next: Exclude<Panel, null>) => setPanel((current) => (current === next ? null : next)), []);
+  const closePanel = useCallback(() => setPanel(null), []);
 
   const completed = item.status === 'COMPLETED';
   const live = LIVE_STATUSES.has(item.status);
@@ -339,9 +324,9 @@ const DetailsBody = memo(function DetailsBody({
         else notYet();
         return;
       }
-      togglePanel(next);
+      setPanel(next);
     },
-    [completed, notYet, t, togglePanel],
+    [completed, notYet, t],
   );
 
   const onSaveThumbnail = useCallback(() => {
@@ -439,6 +424,81 @@ const DetailsBody = memo(function DetailsBody({
   const failedForGood = item.status === 'FAILED' && (item.workerState ?? '').toUpperCase() !== 'RETRY_WAIT';
   const retryWait = item.status === 'FAILED' && (item.workerState ?? '').toUpperCase() === 'RETRY_WAIT';
 
+  const finishedOnly = () => ToastAndroid.show(t('lightDetails.finishedOnly'), ToastAndroid.SHORT);
+  const bindings: GuideBindings<12> = {
+    f315: {
+      onPress: () => setPanel('segments'),
+      value: details.segments ? `${details.segments.done} / ${details.segments.total}` : heroPercent,
+      testID: 'download-details-segments',
+    },
+    f305: {
+      onPress: () => requireUnfinishedBandwidth('priority'),
+      value: live && bandwidth.available ? t(bandwidth.priority ? 'lightDetails.priorityHigh' : 'lightDetails.priorityNormal') : undefined,
+      testID: 'download-details-priority',
+    },
+    f337: { onPress: () => setSheet('connections'), value: String(connectionsPerFile), note: t('guideNotes.forAllDownloads'), testID: 'download-details-connections' },
+    f340: {
+      onPress: () => requireUnfinishedBandwidth('limit'),
+      value: live && bandwidth.available ? speedLimitText(bandwidth.speedLimit) : undefined,
+      testID: 'download-details-limit',
+    },
+    f347: {
+      onPress: () => (mirrorsAvailable ? setPanel('mirrors') : ToastAndroid.show(t('lightDetails.mirrorsFileOnly'), ToastAndroid.SHORT)),
+      testID: 'download-details-mirrors',
+    },
+    f480: {
+      onPress: () => {
+        if (!live || recordingLine) {
+          ToastAndroid.show(t('lightDetails.unfinishedOnly'), ToastAndroid.SHORT);
+        } else if (!startAtAvailable) {
+          notYet();
+        } else {
+          setPanel('startAt');
+        }
+      },
+      value: live && !recordingLine ? startAtLabel : undefined,
+      note: t('lightDetails.startAt'),
+      testID: 'download-details-start-at-row',
+    },
+    f495: { onPress: () => requireCompleted('organize'), testID: 'download-details-organize-row' },
+  };
+  const other: GuideExtra[] = [
+    {
+      id: 'download-details-file-actions',
+      label: t('lightDownloadSettings.fileActions'),
+      note: t('guideNotes.fileActions'),
+      onPress: () => (completed ? navigation.push({ pathname: routePaths.downloadsFileActions, params: { id: item.id } }) : finishedOnly()),
+    },
+    { id: 'download-details-integrity-row', label: t('lightDetails.checksumRepair'), onPress: () => (integrityAvailable ? setPanel('integrity') : notYet()) },
+    {
+      id: 'download-details-save-location-row',
+      label: t('lightDetails.saveLocation'),
+      value: copyTarget ? copyTarget.folderLabel ?? copyTarget.name : completed ? folderLabel : undefined,
+      onPress: () => (completed ? onOpenFolderPicker() : finishedOnly()),
+      hint: completed ? t('downloads.moveToFolderHint') : undefined,
+    },
+    { id: 'download-details-save-thumbnail', label: t('lightDetails.saveThumbnail'), control: 'button', onPress: onSaveThumbnail, disabled: savingThumbnail },
+    { id: 'download-details-subtitles-row', label: t('lightDetails.subtitles'), onPress: () => requireCompleted('subtitles') },
+    { id: 'download-details-links-row', label: t('lightDetails.linkActions'), onPress: openLinks },
+    {
+      id: 'download-details-edit-row',
+      label: t('lightDetails.edit'),
+      onPress: () => requireCompleted('edit', editAvailable, getEditPort() ? 'lightDetails.editEngineOnly' : undefined),
+    },
+    { id: 'download-details-favorite', label: t('lightDetails.favorite'), value: isFavorited, onChange: onFavorite, disabled: favoritePending || !item.sourceUrl },
+    {
+      id: 'download-details-watch-row',
+      label: t('lightDetails.checkForUpdates'),
+      onPress: () => requireCompleted('watch', Boolean(item.sourceUrl), 'lightDetails.noSourceLink'),
+    },
+    {
+      id: 'download-details-comments-row',
+      label: t('lightDetails.comments'),
+      onPress: () => requireCompleted('comments', Boolean(item.sourceUrl), 'lightDetails.noSourceLink'),
+    },
+    { id: 'download-details-info-row', label: t('lightDetails.info'), onPress: () => setPanel('info') },
+  ];
+
   return (
     <>
       <DsCard testID="download-details-hero">
@@ -503,174 +563,70 @@ const DetailsBody = memo(function DetailsBody({
         </DsButtonRow>
       ))}
 
-      <DsSectionLabel>{t('lightDetails.segmentsOne')}</DsSectionLabel>
-      <DownloadSegmentBars fractions={[recordingLine ? 0 : progressFraction]} />
+      <GuideGroups screen={12} bindings={bindings} />
+      <GuideOther items={other} />
 
-      <DsRowGroup testID="download-details-rows">
-        <DsRow
-          icon="gauge"
-          title={t('lightDetails.priority')}
-          subtitle={live && bandwidth.available ? (bandwidth.priority ? t('lightDetails.priorityHigh') : t('lightDetails.priorityNormal')) : undefined}
-          onPress={() => requireUnfinishedBandwidth('priority')}
-          testID="download-details-priority"
-        />
-        <DsRow
-          icon="battery-medium"
-          title={t('lightDetails.connectionsPerFile')}
-          subtitle={String(connectionsPerFile)}
-          onPress={() => setSheet('connections')}
-          testID="download-details-connections"
-        />
-        <DsRow
-          icon="gauge"
-          title={t('lightDetails.perDownloadLimit')}
-          subtitle={live && bandwidth.available ? speedLimitText(bandwidth.speedLimit) : undefined}
-          onPress={() => requireUnfinishedBandwidth('limit')}
-          testID="download-details-limit"
-        />
-        <DsRow
-          icon="layers"
-          title={t('lightDetails.mirrorSources')}
-          onPress={() => (mirrorsAvailable ? togglePanel('mirrors') : ToastAndroid.show(t('lightDetails.mirrorsFileOnly'), ToastAndroid.SHORT))}
-          testID="download-details-mirrors"
-        />
-        <DsRow
-          icon="layers"
-          title={t('lightDetails.checksumRepair')}
-          onPress={() => (integrityAvailable ? togglePanel('integrity') : notYet())}
-          testID="download-details-integrity-row"
-        />
-        <DsRow icon="file-text" title={t('lightDetails.notesTagsLock')} onPress={() => requireCompleted('organize')} testID="download-details-organize-row" />
-        <DsRow
-          icon="clock"
-          title={t('lightDetails.startAt')}
-          subtitle={live && !recordingLine ? startAtLabel : undefined}
-          onPress={() => {
-            if (!live || recordingLine) {
-              ToastAndroid.show(t('lightDetails.unfinishedOnly'), ToastAndroid.SHORT);
-            } else if (!startAtAvailable) {
-              notYet();
-            } else {
-              togglePanel('startAt');
-            }
-          }}
-          testID="download-details-start-at-row"
-        />
-        <DsRow
-          icon="folder"
-          title={t('lightDetails.saveLocation')}
-          subtitle={copyTarget ? copyTarget.folderLabel ?? copyTarget.name : completed ? folderLabel : undefined}
-          onPress={() => (completed ? onOpenFolderPicker() : ToastAndroid.show(t('lightDetails.finishedOnly'), ToastAndroid.SHORT))}
-          accessibilityHint={completed ? t('downloads.moveToFolderHint') : undefined}
-          testID="download-details-save-location-row"
-        />
-        <DsRow icon="image" title={t('lightDetails.saveThumbnail')} onPress={onSaveThumbnail} disabled={savingThumbnail} testID="download-details-save-thumbnail" />
-        <DsRow icon="languages" title={t('lightDetails.subtitles')} onPress={() => requireCompleted('subtitles')} testID="download-details-subtitles-row" />
-        <DsRow icon="link" title={t('lightDetails.linkActions')} onPress={openLinks} testID="download-details-links-row" />
-        <DsRow icon="scissors" title={t('lightDetails.edit')} onPress={() => requireCompleted('edit', editAvailable, getEditPort() ? 'lightDetails.editEngineOnly' : undefined)} testID="download-details-edit-row" />
-        <DsRow
-          icon="pencil"
-          title={t('lightDetails.rename')}
-          onPress={() => (canUseLocalFile ? onRename() : ToastAndroid.show(t('lightDetails.finishedOnly'), ToastAndroid.SHORT))}
-          testID="download-details-rename-row"
-        />
-        <DsRow
-          icon="heart"
-          title={t('lightDetails.favorite')}
-          toggle={{ value: isFavorited, onValueChange: onFavorite, accessibilityLabel: t('lightDetails.favorite') }}
-          disabled={favoritePending || !item.sourceUrl}
-          testID="download-details-favorite"
-        />
-        <DsRow icon="cloud" title={t('lightDetails.saveToCloud')} onPress={() => requireCompleted('cloud')} testID="download-details-cloud-row" />
-        <DsRow icon="refresh-cw" title={t('lightDetails.checkForUpdates')} onPress={() => requireCompleted('watch', Boolean(item.sourceUrl), 'lightDetails.noSourceLink')} testID="download-details-watch-row" />
-        <DsRow icon="notebook" title={t('lightDetails.comments')} onPress={() => requireCompleted('comments', Boolean(item.sourceUrl), 'lightDetails.noSourceLink')} testID="download-details-comments-row" />
-        <DsRow icon="info" title={t('lightDetails.info')} onPress={() => togglePanel('info')} testID="download-details-info-row" />
-      </DsRowGroup>
-
-      {panel === 'integrity' ? (
-        <DsCard testID="download-details-integrity-panel">
-          <DownloadIntegritySection id={item.id} status={item.status} workerState={item.workerState} />
-        </DsCard>
-      ) : null}
-      {panel === 'organize' ? (
-        <DsCard testID="download-details-organize-panel">
-          <DownloadTagsAndNote id={item.id} />
-          <DownloadMoveToPrivateAction id={item.id} />
-        </DsCard>
-      ) : null}
-      {panel === 'startAt' ? (
-        <DsCard testID="download-details-start-at-panel">
-          <DownloadStartAtControl downloadId={item.id} startAt={transfer?.startAt ?? null} />
-          <DownloadBandwidthControls downloadId={item.id} />
-        </DsCard>
-      ) : null}
-      {panel === 'subtitles' ? (
-        <DsCard testID="download-details-subtitles-panel">
-          <DownloadSubtitlesSection id={item.id} />
-        </DsCard>
-      ) : null}
-      {panel === 'edit' ? (
-        <DsCard testID="download-details-edit-panel">
-          <DownloadEditActions id={item.id} />
-        </DsCard>
-      ) : null}
       <DownloadSaveLocationAction id={item.id} />
-      {panel === 'info' ? (
-        <DsCard testID="download-details-info-panel">
-          <DsText variant="cardTitle">{t('downloads.detailsInfoTitle')}</DsText>
-          {mediaType ? <InfoRow label={t('downloads.infoFormat')} value={mediaType} /> : null}
-          {platform ? <InfoRow label={t('downloads.infoPlatform')} value={platform} /> : null}
-          {durationLabel ? <InfoRow label={t('downloads.infoDuration')} value={durationLabel} /> : null}
-          {qualityLabel ? <InfoRow label={t('downloads.infoQuality')} value={qualityLabel} /> : null}
-          {resolutionLabel ? <InfoRow label={t('downloads.infoResolution')} value={resolutionLabel} /> : null}
-          {bitrateLabel ? <InfoRow label={t('downloads.infoBitrate')} value={bitrateLabel} /> : null}
-          {totalSize ? <InfoRow label={t('downloads.infoFileSize')} value={totalSize} /> : null}
-          {retryLabel ? <InfoRow label={t('downloads.infoRetryAttempts')} value={retryLabel} /> : null}
-          {localAvailability ? <InfoRow label={t('downloads.infoLocalFile')} value={localAvailability} /> : null}
-          {completed ? <InfoRow label={t('downloads.infoFolder')} value={folderLabel} /> : null}
-          {downloadedSize && live ? <InfoRow label={t('downloads.infoDownloaded')} value={downloadedSize} /> : null}
-          <DownloadProgressDetailsRows id={item.id} />
-          {created ? <InfoRow label={t('downloads.infoCreatedDate')} value={created} /> : null}
-          {completedAt ? <InfoRow label={t('downloads.infoDownloadedDate')} value={completedAt} /> : null}
-          {/* P9 #708: how many times it was played (a finished video only). */}
-          {completed ? <DownloadPlayCountRows id={item.id} /> : null}
-          {sourceHost || item.sourceUrl ? (
-            <View style={{ marginTop: 12, gap: 4 }}>
-              <DsText variant="rowSub">{t('downloads.detailsSourceTitle')}</DsText>
-              {sourceHost ? (
-                <DsText variant="bodyStrong" numberOfLines={1}>
-                  {sourceHost}
-                </DsText>
-              ) : null}
-              <DsText variant="rowSub" numberOfLines={2}>
-                {item.sourceUrl}
-              </DsText>
-            </View>
-          ) : null}
-        </DsCard>
-      ) : null}
 
-      {panel === 'mirrors' ? (
-        <DsCard testID="download-details-mirrors-panel">
-          {/* #347: other links to the same file (a file download that can still run, or be retried). */}
-          <DownloadMirrorsSection downloadId={item.id} />
-        </DsCard>
-      ) : null}
-      {panel === 'cloud' ? (
-        <DsCard testID="download-details-cloud-panel">
-          <DownloadCloudSaveAction id={item.id} />
-        </DsCard>
-      ) : null}
-      {panel === 'watch' ? (
-        <DsCard testID="download-details-watch-panel">
-          <DownloadWatchAction sourceUrl={item.sourceUrl} />
-        </DsCard>
-      ) : null}
-      {panel === 'comments' ? (
-        <DsCard testID="download-details-comments-panel">
-          <DownloadCommentsSection id={item.id} sourceUrl={item.sourceUrl} />
-        </DsCard>
-      ) : null}
+      <LightSheet visible={panel === 'segments'} title={t('guide.f315')} onClose={closePanel} testID="download-details-segments-panel">
+        <DownloadSegmentBars fractions={[recordingLine ? 0 : progressFraction]} />
+        <DownloadProgressDetailsRows id={item.id} />
+      </LightSheet>
+      <LightSheet visible={panel === 'mirrors'} title={t('guide.f347')} onClose={closePanel} testID="download-details-mirrors-panel">
+        {/* #347: other links to the same file (a file download that can still run, or be retried). */}
+        <DownloadMirrorsSection downloadId={item.id} />
+      </LightSheet>
+      <LightSheet visible={panel === 'startAt'} title={t('guide.f480')} onClose={closePanel} testID="download-details-startAt-panel">
+        <DownloadStartAtControl downloadId={item.id} startAt={transfer?.startAt ?? null} />
+      </LightSheet>
+      <LightSheet visible={panel === 'organize'} title={t('guide.f495')} onClose={closePanel} testID="download-details-organize-panel">
+        <DownloadTagsAndNote id={item.id} />
+      </LightSheet>
+      <LightSheet visible={panel === 'integrity'} title={t('lightDetails.checksumRepair')} onClose={closePanel} testID="download-details-integrity-panel">
+        <DownloadIntegritySection id={item.id} status={item.status} workerState={item.workerState} />
+      </LightSheet>
+      <LightSheet visible={panel === 'subtitles'} title={t('lightDetails.subtitles')} onClose={closePanel} testID="download-details-subtitles-panel">
+        <DownloadSubtitlesSection id={item.id} />
+      </LightSheet>
+      <LightSheet visible={panel === 'edit'} title={t('lightDetails.edit')} onClose={closePanel} testID="download-details-edit-panel">
+        <DownloadEditActions id={item.id} />
+      </LightSheet>
+      <LightSheet visible={panel === 'watch'} title={t('lightDetails.checkForUpdates')} onClose={closePanel} testID="download-details-watch-panel">
+        <DownloadWatchAction sourceUrl={item.sourceUrl} />
+      </LightSheet>
+      <LightSheet visible={panel === 'comments'} title={t('lightDetails.comments')} onClose={closePanel} testID="download-details-comments-panel">
+        <DownloadCommentsSection id={item.id} sourceUrl={item.sourceUrl} />
+      </LightSheet>
+      <LightSheet visible={panel === 'info'} title={t('downloads.detailsInfoTitle')} onClose={closePanel} testID="download-details-info-panel">
+        {mediaType ? <InfoRow label={t('downloads.infoFormat')} value={mediaType} /> : null}
+        {platform ? <InfoRow label={t('downloads.infoPlatform')} value={platform} /> : null}
+        {durationLabel ? <InfoRow label={t('downloads.infoDuration')} value={durationLabel} /> : null}
+        {qualityLabel ? <InfoRow label={t('downloads.infoQuality')} value={qualityLabel} /> : null}
+        {resolutionLabel ? <InfoRow label={t('downloads.infoResolution')} value={resolutionLabel} /> : null}
+        {bitrateLabel ? <InfoRow label={t('downloads.infoBitrate')} value={bitrateLabel} /> : null}
+        {totalSize ? <InfoRow label={t('downloads.infoFileSize')} value={totalSize} /> : null}
+        {retryLabel ? <InfoRow label={t('downloads.infoRetryAttempts')} value={retryLabel} /> : null}
+        {localAvailability ? <InfoRow label={t('downloads.infoLocalFile')} value={localAvailability} /> : null}
+        {completed ? <InfoRow label={t('downloads.infoFolder')} value={folderLabel} /> : null}
+        {downloadedSize && live ? <InfoRow label={t('downloads.infoDownloaded')} value={downloadedSize} /> : null}
+        {created ? <InfoRow label={t('downloads.infoCreatedDate')} value={created} /> : null}
+        {completedAt ? <InfoRow label={t('downloads.infoDownloadedDate')} value={completedAt} /> : null}
+        {/* P9 #708: how many times it was played (a finished video only). */}
+        {completed ? <DownloadPlayCountRows id={item.id} /> : null}
+        {sourceHost || item.sourceUrl ? (
+          <View style={{ marginTop: 12, gap: 4 }}>
+            <DsText variant="rowSub">{t('downloads.detailsSourceTitle')}</DsText>
+            {sourceHost ? (
+              <DsText variant="bodyStrong" numberOfLines={1}>
+                {sourceHost}
+              </DsText>
+            ) : null}
+            <DsText variant="rowSub" numberOfLines={2}>
+              {item.sourceUrl}
+            </DsText>
+          </View>
+        ) : null}
+      </LightSheet>
 
       <ChoiceSheet
         visible={sheet === 'priority'}
@@ -711,6 +667,13 @@ const DetailsBody = memo(function DetailsBody({
   );
 });
 
+/** Screen 12 has no top-bar buttons: the bar takes only its title, so it can stand while the download loads. */
+const NO_TOP = {} as GuideBindings<12>;
+
+/**
+ * Guide screen 12 "Details" of one download: its progress and buttons, the PROGRESS and NOTES groups, then the other
+ * things a download can do. What acts on the finished file itself is on File actions (45).
+ */
 export const DownloadDetailsScreen = memo(function DownloadDetailsScreen() {
   const { t } = useTranslation();
   const {
@@ -764,10 +727,6 @@ export const DownloadDetailsScreen = memo(function DownloadDetailsScreen() {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const [renameFileVisible, setRenameFileVisible] = useState(false);
-  const [renameFileDraft, setRenameFileDraft] = useState('');
-  const [renameFileBusy, setRenameFileBusy] = useState(false);
-  const [renameFileError, setRenameFileError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!item || item.status !== 'COMPLETED') return;
@@ -895,49 +854,6 @@ export const DownloadDetailsScreen = memo(function DownloadDetailsScreen() {
     }
   }, [deleteFolder, deleteTargetId, t]);
 
-  const startRenameFile = useCallback(() => {
-    if (!downloadId || !item) return;
-    setRenameFileError(null);
-    // A v2 library item is renamed by its title (its private file keeps a stable name).
-    const engineOwned = isEngineOwned(useDownloadsStore.getState(), downloadId);
-    setRenameFileDraft(engineOwned ? item.title?.trim() || '' : item.fileName?.trim() || item.title?.trim() || '');
-    setRenameFileVisible(true);
-  }, [downloadId, item]);
-
-  const cancelRenameFile = useCallback(() => {
-    setRenameFileVisible(false);
-    setRenameFileBusy(false);
-    setRenameFileError(null);
-    setRenameFileDraft('');
-  }, []);
-
-  const confirmRenameFile = useCallback(async () => {
-    if (!downloadId || !item) return;
-    if (!renameFileDraft.trim()) {
-      setRenameFileError(t('files.emptyName'));
-      return;
-    }
-    setRenameFileBusy(true);
-    setRenameFileError(null);
-    try {
-      const nextName = renameFileDraft.trim();
-      if (isEngineOwned(useDownloadsStore.getState(), downloadId)) {
-        // The engine's library item: its change event updates this screen, Downloads and Player alike.
-        await renameEngineLibraryItem(getV2Engine(), downloadId, nextName);
-      } else {
-        await renameMediaFileOnDevice(downloadId, nextName);
-        useDownloadsStore.getState().patchItem(downloadId, { fileName: nextName, title: nextName });
-      }
-      setRenameFileVisible(false);
-      setRenameFileDraft('');
-      void retryLoad();
-    } catch (error) {
-      setRenameFileError(error instanceof Error ? error.message : t('files.unavailable'));
-    } finally {
-      setRenameFileBusy(false);
-    }
-  }, [downloadId, item, renameFileDraft, retryLoad, t]);
-
   const handlePrimary = useCallback(() => {
     if (primaryAction) void runAction(primaryAction);
   }, [primaryAction, runAction]);
@@ -948,22 +864,16 @@ export const DownloadDetailsScreen = memo(function DownloadDetailsScreen() {
   const handleConfirmDelete = useCallback(() => void confirmDelete(), [confirmDelete]);
   const handleRetry = useCallback(() => void retryLoad(), [retryLoad]);
   const handleFavoritePress = useCallback(() => void onFavoritePress(), [onFavoritePress]);
-  const openSettings = useCallback(() => navigation.push(routePaths.downloadSettings), []);
 
   const title = item ? item.title?.trim() || item.fileName?.trim() || t('downloads.untitled') : '';
   const quality = item && typeof item.quality === 'string' && item.quality.trim() ? item.quality.trim() : null;
   const subtitle = item ? (quality ? t('lightDetails.subtitle', { title, quality }) : title) : undefined;
 
   return (
-    <DsScreen testID="download-details-screen">
-      <DsHeader
-        title={t('lightDetails.title')}
-        subtitle={subtitle}
-        onBack={goBack}
-        action={{ icon: 'settings', accessibilityLabel: t('lightDetails.settingsA11y'), onPress: openSettings }}
-        testID="download-details-header"
-      />
-
+    <DsScreen
+      testID="download-details-screen"
+      fixedHeader={<GuideTopBar screen={12} bindings={NO_TOP} subtitle={subtitle} />}
+      contentContainerStyle={{ paddingTop: 16, gap: 18 }}>
       {status === 'loading' ? <DownloadDetailsSkeleton /> : null}
 
       {status === 'error' ? (
@@ -998,7 +908,6 @@ export const DownloadDetailsScreen = memo(function DownloadDetailsScreen() {
           favoritePending={favoritePending}
           folderLabel={folderLabel}
           onOpenFolderPicker={handleOpenFolderPicker}
-          onRename={startRenameFile}
           onFavorite={handleFavoritePress}
           onPlay={handlePlay}
           onPrimary={handlePrimary}
@@ -1025,40 +934,6 @@ export const DownloadDetailsScreen = memo(function DownloadDetailsScreen() {
         onCancel={dismissFavoriteError}
         testID="download-details-favorite-error"
       />
-
-      <AppModal visible={renameFileVisible} onClose={cancelRenameFile} title={t('files.renameFile')} subtitle={t('downloads.renameDisplayName')} showCloseButton>
-        <Box gap={16}>
-          <Box gap={8}>
-            <Text variant="label" color="textSecondary">
-              {t('downloads.newName')}
-            </Text>
-            <TextField
-              label={t('downloads.newName')}
-              value={renameFileDraft}
-              onChangeText={(v) => {
-                setRenameFileDraft(v);
-                setRenameFileError(null);
-              }}
-              error={renameFileError ?? undefined}
-              disabled={renameFileBusy}
-            />
-          </Box>
-          <Box row gap={12}>
-            <Box flex={1}>
-              <Button
-                title={t('common.save')}
-                onPress={() => void confirmRenameFile()}
-                loading={renameFileBusy}
-                disabled={renameFileBusy || !renameFileDraft.trim()}
-                fullWidth
-              />
-            </Box>
-            <Box flex={1}>
-              <Button title={t('common.cancel')} variant="outline" onPress={cancelRenameFile} disabled={renameFileBusy} fullWidth />
-            </Box>
-          </Box>
-        </Box>
-      </AppModal>
 
       <ActionSheetModal
         visible={folderPickerVisible}

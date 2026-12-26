@@ -4,6 +4,7 @@ import { AccessibilityInfo, ToastAndroid } from 'react-native';
 import { canOpenInNewTab } from '@/browser/actions/open-link-in-new-tab';
 import { isIncognitoTabId } from '@/browser/incognito/incognito-state';
 import { openIncognitoTab } from '@/browser/incognito/incognito.service';
+import { backHistoryRequests } from '@/browser/navigation/back-history-requests';
 import { canMoveTabToWindow, moveTabToWindow } from '@/browser/profiles/browser-window.service';
 import { announceTabsLimitReached } from '@/browser/services/tabs-limit-notice';
 import { selectActiveTabId, selectMountedTabIds, selectTabs, useBrowserStore } from '@/browser/stores';
@@ -14,15 +15,16 @@ import { backgroundTabNotice } from '@/browser/tabs/background-tab-notice';
 import { getGroupsState } from '@/browser/tabs/tab-groups-state';
 import { takeTabOutOfGroup, useTabGroups } from '@/browser/tabs/tab-groups.service';
 import { canMoveTab, normalizeTabSortOrder } from '@/browser/tabs/tab-list-ops';
-import { DsHeader, DsRow, DsRowGroup, DsScreen, DsSectionLabel } from '@/design';
+import { DsScreen } from '@/design';
+import { GuideScreen, type GuideBindings, type GuideExtra } from '@/guide';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
-import { navigation, routePaths } from '@/navigation';
+import { navigation } from '@/navigation';
 import { useSettingsStore } from '@/store/settings';
 
 import { CloseTabsDialog, type CloseTabsDialogRequest } from './CloseTabsDialog';
 import { AddToGroupSheet } from './TabGroupsUI';
-import { tabDisplaySite, tabDisplayTitle } from './tab-display';
+import { tabDisplayTitle } from './tab-display';
 import { useTabsScreenPresence } from './useTabsScreenPresence';
 import { isDarkThemeMode } from '@/theme/theme-preference';
 
@@ -42,9 +44,8 @@ function backToBrowser(): void {
 }
 
 /**
- * Design 35 "Tab · Long-press menu": the rows of the old TabActionsSheet as a screen (pin, mute, duplicate, window,
- * group, sleep, close others / all; open this page in the background or in incognito), plus Move up / Move down,
- * Tab volume and Close tab at the end so nothing the sheet offered is lost.
+ * Guide screen 35 "Long-press menu": the options of one tab, opened by holding its card. The guide's rows, then what
+ * it leaves out: group, sleep, Move up / Move down (reordering without dragging) and Close tab.
  */
 export const TabOptionsScreen = memo(function TabOptionsScreen({ tabId }: TabOptionsScreenProps) {
   useTabsScreenPresence();
@@ -85,17 +86,6 @@ export const TabOptionsScreen = memo(function TabOptionsScreen({ tabId }: TabOpt
   const canMoveWindow = canMoveTabToWindow(tab);
   const canMoveUp = sortOrder === 'manual' && canMoveTab(tabs, tabId, -1);
   const canMoveDown = sortOrder === 'manual' && canMoveTab(tabs, tabId, 1);
-
-  const handlePin = useCallback(() => {
-    if (!tab) return;
-    useBrowserStore.getState().setTabPinned(tab.id, !tab.pinned);
-    leave();
-  }, [leave, tab]);
-
-  const handleMute = useCallback(() => {
-    tabAudio.setMuted(tabId, !sound.muted);
-    leave();
-  }, [leave, sound.muted, tabId]);
 
   const handleDuplicate = useCallback(() => {
     const result = useBrowserStore.getState().duplicateTab(tabId);
@@ -232,80 +222,43 @@ export const TabOptionsScreen = memo(function TabOptionsScreen({ tabId }: TabOpt
     navigation.back();
   }, [tabId]);
 
-  const openSettings = useCallback(() => navigation.push(routePaths.browserSettings), []);
+  // B6 #44: the earlier pages of this tab, on the page (the sheet belongs to the browser screen).
+  const handleBackHistory = useCallback(() => {
+    leavingRef.current = true;
+    useBrowserStore.getState().switchTab(tabId);
+    backToBrowser();
+    backHistoryRequests.open();
+  }, [tabId]);
 
   if (!tab) {
     return <DsScreen testID="browser-tab-options-screen" />;
   }
 
+  const bindings: GuideBindings<35> = {
+    f5: { value: tab.pinned, onChange: (next) => useBrowserStore.getState().setTabPinned(tab.id, next), testID: 'browser-tab-option-pin' },
+    f7: { onPress: handleDuplicate, testID: 'browser-tab-option-duplicate' },
+    f8: { value: sound.muted, onChange: (next) => tabAudio.setMuted(tabId, next), testID: 'browser-tab-option-mute' },
+    f220: { onPress: () => setVolumeOpen(true), testID: 'browser-tab-option-volume' },
+    f16: { onPress: () => void handleMoveToWindow(), disabled: !canMoveWindow, testID: 'browser-tab-option-window' },
+    f9: { onPress: () => requestClose('others'), disabled: tabs.length <= 1, testID: 'browser-tab-option-close-others' },
+    f10: { onPress: () => requestClose('all'), testID: 'browser-tab-option-close-all' },
+    f51: { onPress: handleOpenInBackground, disabled: !webPage, note: t('lightTabs.openInBackgroundHint'), testID: 'browser-tab-option-background' },
+    f52: { onPress: handleOpenInIncognito, note: t('lightTabs.openInIncognitoHint'), testID: 'browser-tab-option-incognito' },
+    f44: { onPress: handleBackHistory, testID: 'browser-tab-option-back-history' },
+  };
+  const other: GuideExtra[] = [
+    { id: 'browser-tab-option-group', label: grouped ? t('browserTabGroups.removeFromGroup') : t('browserTabGroups.addToGroup'), onPress: handleGroup },
+    { id: 'browser-tab-option-sleep', label: t('lightTabs.sleepTab'), note: canSleep ? undefined : t('lightTabs.sleepTabBlocked'), control: 'button', disabled: !canSleep, onPress: handleSleep },
+    { id: 'browser-tab-option-move-up', label: t('browserTabs.moveUp'), control: 'button', disabled: !canMoveUp, onPress: () => handleMoveBy(-1) },
+    { id: 'browser-tab-option-move-down', label: t('browserTabs.moveDown'), control: 'button', disabled: !canMoveDown, onPress: () => handleMoveBy(1) },
+    { id: 'browser-tab-option-close', label: t('browserTabs.closeTab'), control: 'button', onPress: handleCloseTab },
+  ];
+
   return (
-    <DsScreen testID="browser-tab-options-screen">
-      <DsHeader
-        title={t('browserTabs.menuA11y')}
-        subtitle={tabDisplaySite(tab, t)}
-        action={{ icon: 'settings', accessibilityLabel: t('browserSettings.title'), onPress: openSettings, testID: 'browser-tab-options-settings' }}
-      />
-      <DsRowGroup testID="browser-tab-options-rows">
-        <DsRow icon="pin" title={tab.pinned ? t('browserTabs.unpin') : t('browserTabs.pin')} onPress={handlePin} testID="browser-tab-option-pin" />
-        <DsRow
-          icon={sound.muted ? 'volume-x' : 'volume-2'}
-          title={sound.muted ? t('browserTabSound.unmute') : t('browserTabSound.mute')}
-          onPress={handleMute}
-          testID="browser-tab-option-mute"
-        />
-        <DsRow icon="layers" title={t('browserTabs.duplicate')} onPress={handleDuplicate} testID="browser-tab-option-duplicate" />
-        <DsRow
-          icon="monitor"
-          title={t('browserProfiles.moveToWindow')}
-          onPress={() => void handleMoveToWindow()}
-          disabled={!canMoveWindow}
-          testID="browser-tab-option-window"
-        />
-        <DsRow
-          icon="folder"
-          title={grouped ? t('browserTabGroups.removeFromGroup') : t('browserTabGroups.addToGroup')}
-          onPress={handleGroup}
-          testID="browser-tab-option-group"
-        />
-        <DsRow
-          icon="moon"
-          title={t('lightTabs.sleepTab')}
-          onPress={handleSleep}
-          disabled={!canSleep}
-          accessibilityHint={canSleep ? t('lightTabs.sleepTabHint') : t('lightTabs.sleepTabBlocked')}
-          testID="browser-tab-option-sleep"
-        />
-        <DsRow icon="x" title={t('browserTabs.closeOthers')} onPress={() => requestClose('others')} disabled={tabs.length <= 1} testID="browser-tab-option-close-others" />
-        <DsRow icon="trash-2" title={t('browserTabs.closeAll')} onPress={() => requestClose('all')} testID="browser-tab-option-close-all" />
-      </DsRowGroup>
-
-      <DsSectionLabel>{t('lightTabs.linkLongPress')}</DsSectionLabel>
-      <DsRowGroup testID="browser-tab-options-link-rows">
-        <DsRow
-          icon="plus"
-          title={t('lightTabs.openInBackground')}
-          onPress={handleOpenInBackground}
-          disabled={!webPage}
-          accessibilityHint={t('lightTabs.openInBackgroundHint')}
-          testID="browser-tab-option-background"
-        />
-        <DsRow
-          icon="eye"
-          title={t('browserIncognito.openInIncognito')}
-          onPress={handleOpenInIncognito}
-          accessibilityHint={t('lightTabs.openInIncognitoHint')}
-          testID="browser-tab-option-incognito"
-        />
-        {/* Not on the frame: reorder without dragging (B1 accessibility), the tab's volume (B3 #220) and Close tab. */}
-        <DsRow icon="chevron-up" title={t('browserTabs.moveUp')} onPress={() => handleMoveBy(-1)} disabled={!canMoveUp} testID="browser-tab-option-move-up" />
-        <DsRow icon="chevron-down" title={t('browserTabs.moveDown')} onPress={() => handleMoveBy(1)} disabled={!canMoveDown} testID="browser-tab-option-move-down" />
-        <DsRow icon="sliders-horizontal" title={t('browserTabSound.volume')} onPress={() => setVolumeOpen(true)} testID="browser-tab-option-volume" />
-        <DsRow icon="x" title={t('browserTabs.closeTab')} destructive onPress={handleCloseTab} testID="browser-tab-option-close" />
-      </DsRowGroup>
-
+    <GuideScreen screen={35} title={t('guideNotes.tabOptions')} subtitle={tabDisplayTitle(tab, t)} bindings={bindings} other={other} testID="browser-tab-options-screen">
       <AddToGroupSheet tabId={groupPickerTabId} onClose={handleGroupPickerClose} />
       <TabVolumeSheet tabId={volumeOpen ? tabId : null} title={tabDisplayTitle(tab, t)} onClose={() => setVolumeOpen(false)} />
       <CloseTabsDialog request={closeRequest} onCancel={() => setCloseRequest(null)} onConfirm={confirmClose} />
-    </DsScreen>
+    </GuideScreen>
   );
 });

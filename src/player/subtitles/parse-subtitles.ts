@@ -376,3 +376,17 @@ export function parseSubtitles(text: string, format: SubtitleFormat): ParsedSubt
   }
   return { format, cues: format === 'vtt' ? parseVtt(text) : parseSrt(text), unsupported: [] };
 }
+
+function srtTime(ms: number): string {
+  const whole = Math.max(0, Math.round(ms));
+  const two = (n: number) => String(Math.floor(n)).padStart(2, '0');
+  return `${two(whole / 3_600_000)}:${two((whole / 60_000) % 60)}:${two((whole / 1000) % 60)},${String(whole % 1000).padStart(3, '0')}`;
+}
+
+/** #604 Subtitle Editor: the cues as an .srt file, in order; a cue with no text left is dropped. */
+export function writeSrt(cues: readonly SubtitleCue[]): string {
+  return cues
+    .filter((cue) => cue.text.trim())
+    .map((cue, i) => `${i + 1}\n${srtTime(cue.startMs)} --> ${srtTime(cue.endMs)}\n${cue.text.trim()}\n`)
+    .join('\n');
+}

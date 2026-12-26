@@ -53,6 +53,20 @@ const REMOTE_KEYS: Readonly<Record<string, PlayerKeyAction>> = {
   escape: 'exitFullscreen',
 };
 
+/** How the list of shortcuts writes the keys. */
+export const PLAYER_SHORTCUTS: readonly { action: PlayerKeyAction; keys: string }[] = [
+  { action: 'togglePlay', keys: 'Space / K' },
+  { action: 'seekBack', keys: '← / J' },
+  { action: 'seekForward', keys: '→ / L' },
+  { action: 'volumeUp', keys: '↑' },
+  { action: 'volumeDown', keys: '↓' },
+  { action: 'next', keys: 'N' },
+  { action: 'previous', keys: 'P' },
+  { action: 'toggleFullscreen', keys: 'F' },
+  { action: 'toggleMute', keys: 'M' },
+  { action: 'exitFullscreen', keys: 'Esc' },
+];
+
 export const PLAYER_REMOTE_COMBOS: readonly string[] = Object.keys(REMOTE_KEYS);
 
 export type PlayerKeyState = {

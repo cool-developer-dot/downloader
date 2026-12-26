@@ -1,14 +1,18 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Href } from 'expo-router';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, View } from 'react-native';
 
-import { Pressable } from '@/components/base/Pressable';
 import type { ActionSheetItem } from '@/components/bottom-sheets/ActionSheet';
 import { ActionSheetModal } from '@/components/bottom-sheets/ActionSheetModal';
-import { ds, DsHeader, DsIcon, DsScreen, DsText } from '@/design';
+import { ds, DsScreen, DsText } from '@/design';
+import { mayPlayWhileDownloading } from '@/downloads/v2/file-integrity';
+import { isQueueOrderSupported, setReorderMode } from '@/downloads/v2/queue-order-store';
+import { GuideFab, GuideOptions, GuideTopBar, useGuideInfo, type GuideBindings } from '@/guide';
 import { useTheme } from '@/hooks/use-theme';
-import { useRtl, useTranslation } from '@/localization';
+import { translate, useTranslation } from '@/localization';
 import { navigation, routePaths } from '@/navigation';
 import { useDownloadsStore } from '@/store/downloads';
+import { selectTapToToggle, useSettingsStore } from '@/store/settings';
 
 import {
   DownloadDeleteDialog,
@@ -18,19 +22,17 @@ import {
   DownloadsList,
   DownloadSkeleton,
 } from './components';
-import { DownloadsBulkBar } from './components/DownloadsBulkBar';
+import { DownloadsBulkDialogs, type BulkDialog } from './components/DownloadsBulkDialogs';
 import { DownloadsTotalSpeed } from './components/DownloadsTotalSpeed';
 import { useDownloadsBulkActions } from './hooks/useDownloadsBulkActions';
 import { useTotalDownloadSpeed } from './hooks/useDownloadProgressDetails';
 import { useDownloadsScreen } from './hooks/useDownloadsScreen';
 import { useTapToToggle } from './hooks/useTapToToggle';
-import {
-  registerQualitySelectionDownloadListener,
-  useQualitySelectionContext,
-} from './quality';
+import { registerQualitySelectionDownloadListener } from './quality';
 
 const TOAST_MS = 2200;
-const FAB_BOTTOM = 24;
+/** The toast stands above the round plus button. */
+const TOAST_BOTTOM = 84;
 
 /** The running v2 downloads (the header's "3 active"); the same rows the total speed sums. */
 function selectActiveCount(state: ReturnType<typeof useDownloadsStore.getState>): number {
@@ -43,61 +45,31 @@ function selectActiveCount(state: ReturnType<typeof useDownloadsStore.getState>)
   return count;
 }
 
-/**
- * The design's floating "+ Add link" pill (DsFab's look, measured in `ds`), with a long press for the sheet that
- * keeps the queue, batch add, history, paste link and Cancel all reachable. Swap for `DsFab` once it takes
- * `onLongPress`.
- */
-const AddLinkFab = memo(function AddLinkFab({
-  label,
-  onPress,
-  onLongPress,
-  accessibilityHint,
-  testID,
-}: {
-  label: string;
-  onPress: () => void;
-  onLongPress: () => void;
-  accessibilityHint: string;
-  testID?: string;
-}) {
-  const theme = useTheme();
-  const rtl = useRtl();
-  return (
-    <View pointerEvents="box-none" style={{ position: 'absolute', bottom: FAB_BOTTOM, end: ds.space.screenX }}>
-      <Pressable
-        testID={testID}
-        onPress={onPress}
-        onLongPress={onLongPress}
-        accessibilityRole="button"
-        accessibilityLabel={label}
-        accessibilityHint={accessibilityHint}
-        style={({ pressed }) => ({
-          height: ds.size.fab,
-          borderRadius: ds.radius.fab,
-          paddingStart: 20,
-          paddingEnd: 22,
-          backgroundColor: pressed ? theme.colors.primaryDark : theme.colors.primary,
-          flexDirection: rtl.rowDirection,
-          alignItems: 'center',
-          gap: 8,
-          ...ds.shadow.fab,
-        })}>
-        <DsIcon name="plus" size={20} color="textOnPrimary" strokeWidth={2.2} />
-        <DsText variant="button" color="textOnPrimary" style={{ fontSize: ds.text.fab, lineHeight: 22 }}>
-          {label}
-        </DsText>
-      </Pressable>
-    </View>
-  );
-});
+/** The unfinished downloads Play While Downloading (#411) can open. */
+function playableDownloads(): { id: string; title: string }[] {
+  const { engineRowsById } = useDownloadsStore.getState();
+  return Object.entries(engineRowsById)
+    .filter(([, item]) => mayPlayWhileDownloading(item.status, item.workerState))
+    .map(([id, item]) => ({ id, title: item.title?.trim() || item.fileName?.trim() || translate('downloads.untitled') }));
+}
 
+function playWhileDownloading(id: string): void {
+  navigation.push({ pathname: '/play-while-downloading', params: { id } } as unknown as Href);
+}
+
+/**
+ * Guide screen 10 "Downloads": pause, resume or cancel everything from the top bar, choose what each download shows
+ * and what a tap does, then the downloads themselves; the plus button adds one.
+ */
 export const DownloadsScreen = memo(function DownloadsScreen() {
   const theme = useTheme();
   const { t, tp } = useTranslation();
+  const { info, sheet: infoSheet } = useGuideInfo();
+  const update = useSettingsStore.getState().updateSetting;
   const [toastVisible, setToastVisible] = useState(false);
-  const [moreSheetVisible, setMoreSheetVisible] = useState(false);
-  const [cancelAllConfirm, setCancelAllConfirm] = useState(false);
+  const [dialog, setDialog] = useState<BulkDialog>(null);
+  const closeDialog = useCallback(() => setDialog(null), []);
+  const [playChoices, setPlayChoices] = useState<ActionSheetItem[] | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showSuccessToast = useCallback(() => {
@@ -124,9 +96,6 @@ export const DownloadsScreen = memo(function DownloadsScreen() {
     return registerQualitySelectionDownloadListener(showSuccessToast);
   }, [showSuccessToast]);
 
-  const qualitySelection = useQualitySelectionContext();
-  const openPasteLink = qualitySelection.open;
-  // The empty state's "Open Browser" just opens it; only the paste button reads the clipboard.
   const openBrowser = useCallback(() => {
     navigation.navigate(routePaths.browser);
   }, []);
@@ -244,36 +213,83 @@ export const DownloadsScreen = memo(function DownloadsScreen() {
     [openDetails, tapToggle],
   );
 
-  const openFavorites = useCallback(() => {
-    navigation.push(routePaths.favorites);
-  }, []);
+  const openAdd = useCallback(() => navigation.push(routePaths.downloadsAdd), []);
 
-  const openAddLink = useCallback(() => {
-    navigation.push(routePaths.downloadsAdd);
-  }, []);
+  const totalSpeedOn = useSettingsStore((state) => state.downloadsTotalSpeed);
+  const cardSpeed = useSettingsStore((state) => state.cardSpeed);
+  const cardAverageSpeed = useSettingsStore((state) => state.cardAverageSpeed);
+  const cardRemaining = useSettingsStore((state) => state.cardRemaining);
+  const cardElapsed = useSettingsStore((state) => state.cardElapsed);
+  const cardGraph = useSettingsStore((state) => state.cardGraph);
+  const tapToToggle = useSettingsStore(selectTapToToggle);
+  const { summary, busy, clearError, pauseAll, resumeAll } = bulk;
 
-  const openMoreSheet = useCallback(() => setMoreSheetVisible(true), []);
-  const closeMoreSheet = useCallback(() => setMoreSheetVisible(false), []);
-  const closeCancelAllConfirm = useCallback(() => setCancelAllConfirm(false), []);
-
-  const cancellableCount = bulk.summary.cancellableIds.length;
-  const moreActions = useMemo<ActionSheetItem[]>(() => {
-    const items: ActionSheetItem[] = [
-      { id: 'queue', label: t('queueScreen.title'), onPress: () => navigation.push(routePaths.downloadQueue) },
-      { id: 'batch-add', label: t('lightDownloads.batchAdd'), onPress: () => navigation.push(routePaths.batchAdd) },
-      { id: 'paste-link', label: t('home.pasteLink'), onPress: openPasteLink },
-      { id: 'history', label: t('lightDownloads.downloadHistory'), onPress: () => navigation.push(routePaths.downloadHistory) },
-    ];
-    if (cancellableCount > 0) {
-      items.push({
-        id: 'cancel-all',
-        label: t('downloadBulk.cancelAll'),
-        destructive: true,
-        onPress: () => setCancelAllConfirm(true),
-      });
+  const playNow = () => {
+    const playable = playableDownloads();
+    if (playable.length === 0) {
+      info('f411', 'guideInfo.playWhileDownloading')();
+    } else if (playable.length === 1) {
+      playWhileDownloading(playable[0]!.id);
+    } else {
+      setPlayChoices(
+        playable.map(({ id, title }) => ({
+          id,
+          label: title,
+          onPress: () => {
+            setPlayChoices(null);
+            playWhileDownloading(id);
+          },
+        })),
+      );
     }
-    return items;
-  }, [cancellableCount, openPasteLink, t]);
+  };
+
+  const bindings: GuideBindings<10> = {
+    f322: { onPress: () => update('downloadsTotalSpeed', !totalSpeedOn), selected: totalSpeedOn, testID: 'downloads-total-speed-pill' },
+    f327: {
+      onPress: () => {
+        clearError();
+        // One question for all of them, only when some cannot continue where they stopped.
+        if (summary.pauseRestartCount > 0) {
+          setDialog('pause');
+        } else {
+          void pauseAll();
+        }
+      },
+      disabled: summary.pausableIds.length === 0 || busy != null,
+      hint: t('downloadBulk.pauseAllHint'),
+      testID: 'downloads-pause-all',
+    },
+    f328: {
+      onPress: () => {
+        clearError();
+        void resumeAll();
+      },
+      disabled: summary.resumableIds.length === 0 || busy != null,
+      hint: t('downloadBulk.resumeAllHint'),
+      testID: 'downloads-resume-all',
+    },
+    f329: {
+      onPress: () => {
+        clearError();
+        setDialog('cancel');
+      },
+      disabled: summary.cancellableIds.length === 0 || busy != null,
+      testID: 'downloads-cancel-all',
+    },
+    f311: { onPress: () => update('cardSpeed', !cardSpeed), selected: cardSpeed, testID: 'downloads-show-speed' },
+    f312: { onPress: () => update('cardAverageSpeed', !cardAverageSpeed), selected: cardAverageSpeed, testID: 'downloads-show-average' },
+    f308: { onPress: () => update('cardRemaining', !cardRemaining), selected: cardRemaining, testID: 'downloads-show-remaining' },
+    f314: { onPress: () => update('cardElapsed', !cardElapsed), selected: cardElapsed, testID: 'downloads-show-elapsed' },
+    f316: { onPress: () => update('cardGraph', !cardGraph), selected: cardGraph, testID: 'downloads-show-graph' },
+    f335: { onPress: () => update('tapToToggle', !tapToToggle), selected: tapToToggle, hint: t('downloadBulk.tapToToggleHint'), testID: 'downloads-tap-to-toggle' },
+    f334: {
+      onPress: () => (isQueueOrderSupported() && summary.cancellableIds.length > 0 ? setReorderMode(true) : info('f334', 'guideInfo.movePriority')()),
+      hint: t('queueOrder.reorderA11y'),
+      testID: 'downloads-move-priority',
+    },
+    f411: { onPress: playNow, testID: 'downloads-play-while-downloading' },
+  };
 
   // "3 active · 14.2 MB/s" while something downloads; otherwise how many downloads the list holds.
   const subtitle =
@@ -286,19 +302,9 @@ export const DownloadsScreen = memo(function DownloadsScreen() {
         : undefined;
 
   const header = (
-    <View style={{ gap: 10, marginBottom: 10 }}>
-      <DsHeader
-        title={t('downloads.title')}
-        subtitle={subtitle}
-        action={{
-          icon: 'heart',
-          accessibilityLabel: t('downloads.openFavoritesA11y'),
-          accessibilityHint: t('downloads.openFavoritesHint'),
-          onPress: openFavorites,
-          testID: 'downloads-favorites-button',
-        }}
-        testID="downloads-header"
-      />
+    <View style={{ gap: 14, paddingTop: 16, marginBottom: 10 }}>
+      <GuideOptions screen={10} bindings={bindings} />
+      {totalSpeedOn ? <DownloadsTotalSpeed variant="card" /> : null}
       <DownloadsHeaderControls
         searchDraft={searchDraft}
         statusFilter={statusFilter}
@@ -313,19 +319,20 @@ export const DownloadsScreen = memo(function DownloadsScreen() {
         onSelectSort={onSelectSort}
         onReset={resetControls}
       />
-      <DownloadsTotalSpeed variant="card" />
-      <DownloadsBulkBar bulk={bulk} cancelConfirmVisible={cancelAllConfirm} onCancelConfirmClosed={closeCancelAllConfirm} />
-      {error && status === 'ready' ? (
+      {bulk.error || (error && status === 'ready') ? (
         <DsText variant="rowSub" color="error" accessibilityLiveRegion="polite">
-          {error}
+          {bulk.error ? t(`downloadBulk.${bulk.error}`) : error}
         </DsText>
       ) : null}
     </View>
   );
 
   return (
-    <DsScreen scroll={false} testID="downloads-screen">
-      {status !== 'ready' ? <View style={{ paddingHorizontal: ds.space.screenX }}>{header}</View> : null}
+    <DsScreen
+      scroll={false}
+      testID="downloads-screen"
+      fixedHeader={<GuideTopBar screen={10} bindings={bindings} title={t('downloads.title')} subtitle={subtitle} />}>
+      {status === 'loading' || status === 'error' ? <View style={{ paddingHorizontal: ds.space.screenX }}>{header}</View> : null}
 
       {status === 'loading' ? <DownloadSkeleton /> : null}
 
@@ -334,19 +341,19 @@ export const DownloadsScreen = memo(function DownloadsScreen() {
       ) : null}
 
       {status === 'empty' ? (
-        <DownloadEmptyState onActionPress={openBrowser} refreshing={refreshing} onRefresh={handleRefresh} />
+        <DownloadEmptyState header={header} onActionPress={openBrowser} refreshing={refreshing} onRefresh={handleRefresh} />
       ) : null}
 
       {status === 'empty-search' ? (
-        <DownloadEmptyState variant="search" refreshing={refreshing} onRefresh={handleRefresh} />
+        <DownloadEmptyState header={header} variant="search" refreshing={refreshing} onRefresh={handleRefresh} />
       ) : null}
 
       {status === 'empty-filter' ? (
-        <DownloadEmptyState variant="filter" refreshing={refreshing} onRefresh={handleRefresh} />
+        <DownloadEmptyState header={header} variant="filter" refreshing={refreshing} onRefresh={handleRefresh} />
       ) : null}
 
       {status === 'empty-completed' ? (
-        <DownloadEmptyState variant="completed" refreshing={refreshing} onRefresh={handleRefresh} />
+        <DownloadEmptyState header={header} variant="completed" refreshing={refreshing} onRefresh={handleRefresh} />
       ) : null}
 
       {status === 'ready' ? (
@@ -372,21 +379,17 @@ export const DownloadsScreen = memo(function DownloadsScreen() {
         />
       ) : null}
 
-      <AddLinkFab
-        label={t('lightDownloads.addLink')}
-        onPress={openAddLink}
-        onLongPress={openMoreSheet}
-        accessibilityHint={t('lightDownloads.addLinkHint')}
-        testID="downloads-add-link-fab"
-      />
+      <GuideFab label={t('lightDownloads.addLink')} hint={t('lightDownloads.addLinkHint')} onPress={openAdd} testID="downloads-add-link-fab" />
 
+      <DownloadsBulkDialogs bulk={bulk} open={dialog} onClose={closeDialog} />
       <ActionSheetModal
-        visible={moreSheetVisible}
-        onClose={closeMoreSheet}
-        title={t('lightDownloads.moreTitle')}
-        actions={moreActions}
-        testID="downloads-more-sheet"
+        visible={playChoices != null}
+        onClose={() => setPlayChoices(null)}
+        title={t('guide.f411')}
+        actions={playChoices ?? []}
+        testID="downloads-play-sheet"
       />
+      {infoSheet}
 
       <DownloadDeleteDialog
         visible={Boolean(deleteTargetId)}
@@ -406,7 +409,7 @@ export const DownloadsScreen = memo(function DownloadsScreen() {
             position: 'absolute',
             left: ds.space.screenX,
             right: ds.space.screenX,
-            bottom: FAB_BOTTOM + ds.size.fab + 12,
+            bottom: TOAST_BOTTOM,
             zIndex: 40,
             paddingHorizontal: 16,
             paddingVertical: 12,

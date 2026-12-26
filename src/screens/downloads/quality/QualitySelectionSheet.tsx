@@ -51,9 +51,9 @@ function hostOf(url: string): string | null {
 }
 
 /**
- * Design 33 "Video detected · Sheet": "Download video" over the page's host, the hero preview, Video · Audio only ·
- * Subtitles chips, the quality rows (a tap downloads that quality) and the Rename · Save to · Trim card. The same
- * bottom sheet as before (it opens over the browser), driven by the same controller; only its content changed.
+ * Guide screen 33 "Video detected": the page's host, the preview, Video / Audio only, the quality rows (a tap downloads
+ * that quality) and the guide's Choose rows. The same bottom sheet as before (it opens over the browser), driven by
+ * the same controller.
  */
 export const QualitySelectionSheet = memo(function QualitySelectionSheet({
   controller,
@@ -93,6 +93,8 @@ export const QualitySelectionSheet = memo(function QualitySelectionSheet({
   } = controller;
 
   const [track, setTrack] = useState<Track>('video');
+  const [previewing, setPreviewing] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
   // A row tap selects its quality and, once the selection landed, starts the download — one tap, as the design.
   const pendingConfirmRef = useRef<string | null>(null);
 
@@ -343,11 +345,12 @@ export const QualitySelectionSheet = memo(function QualitySelectionSheet({
             <View style={[styles.handle, { backgroundColor: theme.colors.switchOff }]} />
 
             <ScrollView
+              ref={scrollRef}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
               contentContainerStyle={{ paddingHorizontal: ds.space.screenX, paddingBottom: 8, gap: ds.space.stack }}>
               <DsHeader
-                title={showInput ? t('downloads.qualitySheetTitle') : phase === 'empty' && flowKind === 'direct' && selection?.options.length === 0 ? t('downloads.downloadFileAction') : t('lightVideoSheet.title')}
+                title={showInput ? t('downloads.qualitySheetTitle') : phase === 'empty' && flowKind === 'direct' && selection?.options.length === 0 ? t('downloads.downloadFileAction') : t('guideNotes.videoDetected')}
                 subtitle={subtitle ?? t('downloads.qualitySheetSubtitle')}
                 action={{
                   icon: 'settings',
@@ -431,7 +434,7 @@ export const QualitySelectionSheet = memo(function QualitySelectionSheet({
 
               {phase === 'ready' && selection ? (
                 <>
-                  <DownloadPreview option={selectedOption} thumbnailUrl={selection.thumbnailUrl} />
+                  <DownloadPreview option={selectedOption} thumbnailUrl={selection.thumbnailUrl} open={previewing} onOpenChange={setPreviewing} />
                   {/* P8 #514 Source check: the page or pasted link, the media URL and where it redirected to. */}
                   <SourceCheckBadge
                     urls={[url, selection.sourceUrl, selectedOption?.sourceUrl, selection.finalUrl]}
@@ -440,7 +443,6 @@ export const QualitySelectionSheet = memo(function QualitySelectionSheet({
                   <DsChipRow testID="quality-selection-tracks">
                     <DsChip label={t('lightVideoSheet.chipVideo')} selected={effectiveTrack === 'video'} onPress={() => setTrack('video')} testID="quality-chip-video" />
                     <DsChip label={t('lightVideoSheet.chipAudio')} selected={effectiveTrack === 'audio'} onPress={chooseAudio} testID="quality-chip-audio" />
-                    <DsChip label={t('lightVideoSheet.chipSubtitles')} selected={subtitlesOn} onPress={openSubtitles} testID="quality-chip-subtitles" />
                   </DsChipRow>
                   {shownOptions.length > 0 ? (
                     <DsRowGroup testID="quality-selection-options">
@@ -458,7 +460,16 @@ export const QualitySelectionSheet = memo(function QualitySelectionSheet({
                       ))}
                     </DsRowGroup>
                   ) : null}
-                  <DownloadOptionsPanel selection={selection} selectedOption={selectedOption} />
+                  <DownloadOptionsPanel
+                    selection={selection}
+                    selectedOption={selectedOption}
+                    onPreview={() => {
+                      setPreviewing(true);
+                      scrollRef.current?.scrollTo({ y: 0, animated: true });
+                    }}
+                    subtitlesOn={subtitlesOn}
+                    onSubtitles={openSubtitles}
+                  />
                 </>
               ) : null}
             </ScrollView>

@@ -10,12 +10,14 @@ import { Divider } from '@/components/common/Divider';
 import { TextField } from '@/components/inputs/TextField';
 import {
   DEFAULT_SEARCH_SHORTCUTS_JSON,
+  isPageShortcut,
   MAX_SEARCH_SHORTCUTS,
   parseSearchShortcuts,
   serializeSearchShortcuts,
   validateShortcut,
   type SearchShortcut,
 } from '@/browser/search/search-shortcuts';
+import { addressForRow } from '@/browser/search-screen/suggestion-rows';
 import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
@@ -236,7 +238,9 @@ export const SearchShortcutsSheet = memo(function SearchShortcutsSheet({
                             {shortcut.name}
                           </Text>
                           <Text variant="caption" color="textSecondary" numberOfLines={1}>
-                            {t('browserAddress.shortcutExample', { keyword: shortcut.keyword, query: 'Lahore' })}
+                            {isPageShortcut(shortcut)
+                              ? t('browserAddress.shortcutOpens', { keyword: shortcut.keyword, address: addressForRow(shortcut.template!) })
+                              : t('browserAddress.shortcutExample', { keyword: shortcut.keyword, query: 'Lahore' })}
                           </Text>
                         </Box>
                       </Pressable>
@@ -262,7 +266,7 @@ export const SearchShortcutsSheet = memo(function SearchShortcutsSheet({
                     accessibilityLabel={t('browserAddress.addShortcut')}
                     accessibilityState={{ disabled: atLimit }}
                     disabled={atLimit}
-                    onPress={() => setEditing({ index: null, keyword: '', name: '', template: 'https://' })}
+                    onPress={() => setEditing({ index: null, keyword: '', name: '', template: '' })}
                     testID="browser-shortcut-add"
                     style={[styles.wide, { backgroundColor: theme.colors.primary, borderRadius: theme.radius.lg }]}>
                     <Icon name="plus" size={20} color="onPrimary" />

@@ -1,4 +1,4 @@
-import { memo, useCallback, useState } from 'react';
+import { memo, useState } from 'react';
 
 import { ConfirmModal } from '@/components/modals/ConfirmModal';
 import {
@@ -6,11 +6,12 @@ import {
   openDevtoolsPanel,
   setRemoteDebugging,
   useDevtoolsVersion,
+  useUserScripts,
 } from '@/browser/devtools/devtools.service';
 import { useBrowserStore } from '@/browser/stores';
-import { DsHeader, DsRow, DsRowGroup, DsScreen } from '@/design';
+import { GuideScreen, type GuideBindings } from '@/guide';
 import { useTranslation } from '@/localization';
-import { navigation, routePaths } from '@/navigation';
+import { navigation } from '@/navigation';
 import { UserScriptsSheet } from '@/screens/settings/browser-settings/DeveloperSettingsSection';
 import { useSettingsStore } from '@/store/settings';
 
@@ -19,9 +20,8 @@ import { notify } from './not-available';
 type PanelSection = 'console' | 'network' | 'inspect' | 'source' | 'storage' | 'performance' | 'security' | 'scripts' | 'device';
 
 /**
- * Design 8 "Developer tools": each row opens B19's panel on the page in front at that tool. Off = nothing is injected
- * into pages, so opening a tool turns Developer tools on first (the user's consent); the User scripts switch is that
- * master switch.
+ * Guide screen 8 "Developer": each entry opens B19's panel on the page in front at that tool. Off = nothing is injected
+ * into pages, so opening a tool turns Developer tools on first (the user's consent).
  */
 export const BrowserDeveloperScreen = memo(function BrowserDeveloperScreen() {
   'use no memo';
@@ -29,11 +29,10 @@ export const BrowserDeveloperScreen = memo(function BrowserDeveloperScreen() {
   useDevtoolsVersion();
   const update = useSettingsStore((s) => s.updateSetting);
   const devTools = useSettingsStore((s) => s.devTools === true);
+  const userScripts = useUserScripts();
   const remote = isRemoteDebugging();
   const [warn, setWarn] = useState(false);
   const [scripts, setScripts] = useState(false);
-  const back = useCallback(() => navigation.back(), []);
-  const openSettings = useCallback(() => navigation.push(routePaths.browserSettings), []);
 
   const openTool = (section: PanelSection) => {
     const tabId = useBrowserStore.getState().activeTabId;
@@ -51,48 +50,40 @@ export const BrowserDeveloperScreen = memo(function BrowserDeveloperScreen() {
     setScripts(true);
   };
 
-  const remoteValue = remote ? t('common.on') : t('common.off');
+  const tool = (section: PanelSection) => ({ onPress: () => openTool(section) });
+  const bindings: GuideBindings<8> = {
+    f222: tool('inspect'),
+    f223: tool('console'),
+    f224: tool('network'),
+    f225: tool('source'),
+    f230: tool('storage'),
+    f231: tool('security'),
+    xPerformanceProfiler: tool('performance'),
+    f199: { onPress: openScripts, value: String(userScripts.length), testID: 'browser-developer-scripts' },
+    f226: tool('device'),
+    f227: tool('device'),
+    f228: {
+      onPress: () => (remote ? void setRemoteDebugging(false) : setWarn(true)),
+      value: remote ? t('common.on') : t('common.off'),
+      hint: t('browserDevtools.remoteHint'),
+      testID: 'browser-developer-remote',
+    },
+  };
 
   return (
-    <DsScreen testID="browser-developer-screen">
-      <DsHeader
-        title={t('lightDeveloper.title')}
-        subtitle={t('lightDeveloper.subtitle')}
-        action={{
-          icon: 'settings',
-          accessibilityLabel: t('lightPrivacy.openSettingsA11y'),
-          onPress: openSettings,
-          testID: 'browser-developer-settings',
-        }}
-      />
-      <DsRowGroup testID="browser-developer-rows">
-        <DsRow icon="flask-conical" title={t('lightDeveloper.inspect')} onPress={() => openTool('inspect')} testID="browser-developer-inspect" />
-        <DsRow icon="terminal" title={t('lightDeveloper.console')} onPress={() => openTool('console')} testID="browser-developer-console" />
-        <DsRow icon="cast" title={t('lightDeveloper.network')} onPress={() => openTool('network')} testID="browser-developer-network" />
-        <DsRow icon="file-text" title={t('lightDeveloper.source')} onPress={() => openTool('source')} testID="browser-developer-source" />
-        <DsRow icon="smartphone" title={t('lightDeveloper.device')} onPress={() => openTool('device')} testID="browser-developer-device" />
-        <DsRow
-          icon="battery-medium"
-          title={t('lightDeveloper.remote')}
-          value={remoteValue}
-          trailing="chevron"
-          onPress={() => (remote ? void setRemoteDebugging(false) : setWarn(true))}
-          accessibilityLabel={`${t('lightDeveloper.remote')}, ${remoteValue}`}
-          accessibilityHint={t('browserDevtools.remoteHint')}
-          testID="browser-developer-remote"
-        />
-        <DsRow icon="gauge" title={t('lightDeveloper.profiler')} onPress={() => openTool('performance')} testID="browser-developer-profiler" />
-        <DsRow icon="database" title={t('lightDeveloper.storage')} onPress={() => openTool('storage')} testID="browser-developer-storage" />
-        <DsRow
-          icon="layers"
-          title={t('lightDeveloper.userScripts')}
-          toggle={{ value: devTools, onValueChange: (next) => update('devTools', next), accessibilityLabel: t('browserDevtools.enable') }}
-          onPress={openScripts}
-          accessibilityHint={t('lightDeveloper.userScriptsA11y')}
-          testID="browser-developer-scripts"
-        />
-      </DsRowGroup>
-
+    <GuideScreen
+      screen={8}
+      bindings={bindings}
+      testID="browser-developer-screen"
+      other={[
+        {
+          id: 'browser-developer-enable',
+          label: t('browserDevtools.enable'),
+          note: t('browserDevtools.enableHint'),
+          value: devTools,
+          onChange: (next) => update('devTools', next),
+        },
+      ]}>
       <ConfirmModal
         visible={warn}
         variant="warning"
@@ -109,6 +100,6 @@ export const BrowserDeveloperScreen = memo(function BrowserDeveloperScreen() {
         testID="browser-developer-remote-warning"
       />
       <UserScriptsSheet visible={scripts} onClose={() => setScripts(false)} />
-    </DsScreen>
+    </GuideScreen>
   );
 });

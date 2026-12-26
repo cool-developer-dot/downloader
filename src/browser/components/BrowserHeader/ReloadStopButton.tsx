@@ -27,11 +27,8 @@ export const ReloadStopButton = memo(function ReloadStopButton({
     return null;
   }
 
-  // B6 #42: a long press on Reload reloads without the cache. Kept while loading (as a no-op): the button turns
-  // into Stop as the reload starts, and without a long-press handler the release would count as a tap on Stop.
-  const hardReload = () => {
-    if (!isLoading) hardReloadRequests.request(useBrowserStore.getState().activeTabId);
-  };
+  // B6 #42: a long press on Reload reloads without the cache, also while the page is still loading (it starts over).
+  const hardReload = () => hardReloadRequests.request(useBrowserStore.getState().activeTabId);
 
   return (
     <Pressable

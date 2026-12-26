@@ -8,10 +8,9 @@ import { BatchAddBody } from './BatchAddBody';
 import { useBatchAdd } from './useBatchAdd';
 
 /**
- * Batch Add (#292): paste several links (or import a .txt file, #293) — or a numbered pattern (#485) or a playlist
+ * Batch Add (#292): several links (pasted, or from a .txt file, #293) — or a numbered pattern (#485) or a playlist
  * (#368) — choose which to add (#369), within the download rules (#505); each one is checked and, if possible, added.
- * The same editor sits under the Batch chip of Add download (design 11); this route keeps the Link Grabber's and the
- * settings' entry points working.
+ * Opened from Add (guide screen 11) and the Link grabber (43).
  */
 export const BatchAddScreen = memo(function BatchAddScreen() {
   const { t } = useTranslation();
@@ -20,7 +19,7 @@ export const BatchAddScreen = memo(function BatchAddScreen() {
 
   return (
     <DsScreen testID="batch-add-screen">
-      <DsHeader title={t('linkIntake.batchTitle')} subtitle={t('linkIntake.batchRowHint')} onBack={goBack} testID="batch-add-header" />
+      <DsHeader title={t('linkIntake.batchTitle')} onBack={goBack} testID="batch-add-header" />
       <BatchAddBody batch={batch} />
     </DsScreen>
   );

@@ -5,22 +5,32 @@
 
 import { useEventListener } from 'expo';
 import type { VideoPlayer } from 'expo-video';
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 
 import { getAutoPlayNext } from '../auto-next-preference';
 import { isRealPlayToEnd, readPlayerDuration } from '../end-of-playback';
 import { isSleepAtEndOfVideo } from '../engine/sleep-limits';
+import { getPlaybackExtras } from '../extras/playback-extras';
+import { markQueueMove, nextAfterBroken } from '../extras/skip-broken';
 import { setPlayQueueCurrent, usePlayQueueStore } from '../play-queue';
 import { loadQueueMediaIndex, nextInFolder } from '../queue-media';
 import { getEndOfPlaybackAction } from '../repeat-preference';
+import type { PlayerErrorCode } from '../types';
 import { openPlayerSession, usePlayerSessionHostStore } from './player-session-store';
 import { markSessionAutoAdvance, runSessionEndOfPlayback } from './session-end-of-playback';
+
+function openNext(mediaId: string): void {
+  markSessionAutoAdvance(mediaId);
+  markQueueMove(mediaId);
+  setPlayQueueCurrent(mediaId);
+  openPlayerSession(mediaId);
+}
 
 export function useSessionEndOfPlayback(input: {
   player: VideoPlayer;
   mediaId: string | null;
   isReady: boolean;
-  hasError: boolean;
+  error: PlayerErrorCode | null;
   replay: () => void;
 }): void {
   const latest = useRef(input);
@@ -30,8 +40,8 @@ export function useSessionEndOfPlayback(input: {
 
   useEventListener(input.player, 'playToEnd', () => {
     // Not the empty player's "end" before the video loads (see isRealPlayToEnd).
-    const { isReady, hasError, player } = latest.current;
-    if (!isRealPlayToEnd({ isReady, hasError, playerDurationSeconds: readPlayerDuration(player) })) {
+    const { isReady, error, player } = latest.current;
+    if (!isRealPlayToEnd({ isReady, hasError: error != null, playerDurationSeconds: readPlayerDuration(player) })) {
       return;
     }
     // After the session's own handler (it marks the video finished), like the full Player's `use-repeat.ts`.
@@ -44,12 +54,21 @@ export function useSessionEndOfPlayback(input: {
         folderNextId: async (mediaId) => nextInFolder(await loadQueueMediaIndex(), mediaId),
         sleepAtEnd: isSleepAtEndOfVideo,
         replay: () => latest.current.replay(),
-        openNext: (mediaId) => {
-          markSessionAutoAdvance(mediaId);
-          setPlayQueueCurrent(mediaId);
-          openPlayerSession(mediaId);
-        },
+        openNext,
       }),
     );
   });
+
+  // #662: the queue came to a file that can't be played (the full Player skips by itself while it shows).
+  const { error, mediaId } = input;
+  useEffect(() => {
+    if (!error || usePlayerSessionHostStore.getState().fullPlayerCount > 0) return;
+    const next = nextAfterBroken({
+      error,
+      mediaId,
+      ids: usePlayQueueStore.getState().ids,
+      skipCorrupt: getPlaybackExtras().skipCorrupt,
+    });
+    if (next) openNext(next);
+  }, [error, mediaId]);
 }

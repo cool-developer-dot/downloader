@@ -13,6 +13,7 @@ import {
   type RenameMode,
   type RenameResult,
 } from '@/files/rename/batch-rename';
+import { askClash } from '@/files/ops/file-ops';
 import { createClashResolver, findClash, keepBothName, type ClashChoice } from '@/files/rename/name-clash';
 import { deleteForReplace, renameFileTo } from '@/files/rename/rename-runtime';
 import { renamedCountForms, renameTitleForms } from '@/files/ui/count-wordings';
@@ -22,10 +23,10 @@ import { useTheme } from '@/hooks/use-theme';
 import { translatePlural, useTranslation, type TranslationKey } from '@/localization';
 import { navigation } from '@/navigation';
 
-import { announce } from './announce';
+import { announce, stoppedByReadOnly } from './announce';
 import { ListCardCell } from './components/ListCardCell';
-import { NameClashDialog, useNameClash } from './components/NameClashDialog';
 import { PROBLEM_KEYS } from './components/RenameFileDialog';
+import { filesExtras } from '@/files/ui/files-extras';
 import { listAllFiles } from './hooks/use-files-data';
 import { useFilesSettingsAction } from './hooks/use-files-settings-action';
 
@@ -61,7 +62,7 @@ export const BatchRenameScreen = memo(function BatchRenameScreen() {
   const idsParam = useLocalSearchParams<{ ids?: string | string[] }>().ids;
   const ids = useMemo(() => (Array.isArray(idsParam) ? idsParam.join(',') : (idsParam ?? '')).split(',').filter(Boolean), [idsParam]);
   const [files, setFiles] = useState<FileEntry[] | null>(null);
-  const [kind, setKind] = useState<ModeKind>('replace');
+  const [kind, setKind] = useState<ModeKind>(() => (filesExtras().numbering ? 'number' : 'replace'));
   const [find, setFind] = useState('');
   const [replaceWith, setReplaceWith] = useState('');
   const [matchCase, setMatchCase] = useState(false);
@@ -74,7 +75,6 @@ export const BatchRenameScreen = memo(function BatchRenameScreen() {
   const [caseTo, setCaseTo] = useState<CaseTo>('title');
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [failures, setFailures] = useState<Failure[] | null>(null);
-  const clash = useNameClash();
 
   useEffect(() => {
     let live = true;
@@ -107,7 +107,7 @@ export const BatchRenameScreen = memo(function BatchRenameScreen() {
   const canApply = canApplyRename(results) && !progress;
 
   const apply = useCallback(async () => {
-    if (!files) return;
+    if (!files || stoppedByReadOnly()) return;
     const failed: Failure[] = [];
     // "Do this for all" (#797): each clash asks until an answer is for all.
     let resolve: (() => Promise<ClashChoice>) | null = null;
@@ -132,7 +132,7 @@ export const BatchRenameScreen = memo(function BatchRenameScreen() {
           pendingName = next;
           const path = file.folderId ? await folderPath(file.folderId) : [];
           pendingFolder = path[path.length - 1]?.name ?? t('filesTab.title');
-          resolve ??= createClashResolver(() => clash.ask(pendingName, pendingFolder, true));
+          resolve ??= createClashResolver(() => askClash(pendingName, pendingFolder, true));
           const choice = await resolve();
           if (choice === 'skip') {
             failed.push({ name: fileLabel(file), reason: 'skipped' });
@@ -158,7 +158,7 @@ export const BatchRenameScreen = memo(function BatchRenameScreen() {
     } else {
       setFailures(failed);
     }
-  }, [clash, files, language, results, t]);
+  }, [files, language, results, t]);
 
   const problemText = useCallback(
     (problem: NonNullable<RenameResult['problem']>) => t(PROBLEM_KEYS[problem], { characters: ILLEGAL_NAME_CHARACTERS.join(' ') }),
@@ -304,7 +304,6 @@ export const BatchRenameScreen = memo(function BatchRenameScreen() {
         contentContainerStyle={{ paddingHorizontal: ds.space.screenX, paddingBottom: 24 }}
         keyboardShouldPersistTaps="handled"
       />
-      <NameClashDialog {...clash.dialogProps} />
     </DsScreen>
   );
 });

@@ -132,9 +132,10 @@ describe('B3 tab sleep', () => {
   ];
   const base = { tabs, activeTabId: 'front', nowMs: 60 * 60_000, isPlaying: (id: string) => id === 'music' };
 
-  test('default is off (today); choices map to minutes', () => {
-    assert.equal(DEFAULT_TAB_SLEEP_AFTER, 'off');
-    assert.equal(normalizeTabSleepAfter('forever'), 'off');
+  test('on by default, after an hour; choices map to minutes', () => {
+    assert.equal(DEFAULT_TAB_SLEEP_AFTER, '1h');
+    assert.equal(normalizeTabSleepAfter('forever'), '1h');
+    assert.equal(normalizeTabSleepAfter('off'), 'off');
     assert.equal(tabSleepAfterMs('off'), null);
     assert.equal(tabSleepAfterMs('30m'), 30 * 60_000);
   });

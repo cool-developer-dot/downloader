@@ -1,19 +1,9 @@
 import * as Clipboard from 'expo-clipboard';
-import { router } from 'expo-router';
 import { memo, useCallback, useMemo, useState } from 'react';
-import { AccessibilityInfo, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, View } from 'react-native';
 
-import {
-  DsButton,
-  DsButtonRow,
-  DsHeader,
-  DsRow,
-  DsRowGroup,
-  DsScreen,
-  DsSearchField,
-  DsText,
-  ds,
-} from '@/design';
+import { DsButton, DsButtonRow, DsSearchField, DsText } from '@/design';
+import { GuideScreen, guideKey, useGuideInfo, type GuideBindings } from '@/guide';
 import { useTranslation, type TranslationKey } from '@/localization';
 import { navigation, routePaths } from '@/navigation';
 import { parseNetworkStreamLink, type NetworkStreamLink, type NetworkStreamRefusal } from '@/player/engine/network-stream';
@@ -21,7 +11,10 @@ import { openNetworkStream } from '@/player/engine/network-stream.runtime';
 import { requestStreamDownload } from '@/player/engine/stream-download-handoff';
 import { STREAM_QUALITIES, setStreamQuality, useStreamQuality, type StreamQuality } from '@/player/engine/stream-quality';
 import { streamCapLabel } from '@/player/engine/use-player-engine';
+import { BUFFER_SIZES, setPlaybackExtras, usePlaybackExtras, type BufferSize } from '@/player/extras/playback-extras';
 import { EngineChoiceSheet, type EngineChoice } from '@/screens/player/engine/EngineChoiceSheet';
+
+import { IptvPanel } from './IptvPanel';
 
 type LinkError = Exclude<NetworkStreamLink, { ok: true }>['reason'] | NetworkStreamRefusal;
 
@@ -39,10 +32,17 @@ const ERROR_KEYS: Record<LinkError, TranslationKey> = {
   unsupported: 'playerEngine.streamErrorUnsupported',
 };
 
+const BUFFER_LABELS: Record<BufferSize, TranslationKey> = {
+  auto: 'playerGuide.bufferAuto',
+  small: 'playerGuide.bufferSmall',
+  large: 'playerGuide.bufferLarge',
+};
+
 /**
- * Screen 52, "Open stream" (P14): play a video link from the web without downloading it (#663), or hand it to the
- * downloader instead (#672), and the stream quality cap (#670). The link is never saved: it lives in this screen and,
- * once playing, in memory for the Player (no history, no library row).
+ * Guide screen 52 "Network stream" (P14): play a video link from the web without downloading it (#663), or a channel of
+ * the user's own IPTV list (#674); then the stream quality cap (#670), the buffer (#669), and handing the link to the
+ * downloader instead (#672). The link is never saved: it lives in this screen and, once playing, in memory for the
+ * Player (no history, no library row).
  */
 export const NetworkStreamScreen = memo(function NetworkStreamScreen() {
   const { t } = useTranslation();
@@ -50,7 +50,10 @@ export const NetworkStreamScreen = memo(function NetworkStreamScreen() {
   const [link, setLink] = useState('');
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState<LinkError | null>(null);
-  const [qualityOpen, setQualityOpen] = useState(false);
+  const [open, setOpen] = useState<'quality' | 'buffer' | null>(null);
+  const [source, setSource] = useState<'link' | 'iptv'>('link');
+  const { buffer } = usePlaybackExtras();
+  const { info, sheet: infoSheet } = useGuideInfo();
 
   const fail = useCallback(
     (reason: LinkError) => {
@@ -65,11 +68,11 @@ export const NetworkStreamScreen = memo(function NetworkStreamScreen() {
     setError(null);
   }, []);
 
-  const play = useCallback(async () => {
+  const play = useCallback(async (url: string) => {
     if (checking) {
       return;
     }
-    const parsed = parseNetworkStreamLink(link);
+    const parsed = parseNetworkStreamLink(url);
     if (!parsed.ok) {
       fail(parsed.reason);
       return;
@@ -85,7 +88,7 @@ export const NetworkStreamScreen = memo(function NetworkStreamScreen() {
     } finally {
       setChecking(false);
     }
-  }, [checking, fail, link, t]);
+  }, [checking, fail, t]);
 
   const paste = useCallback(async () => {
     try {
@@ -108,7 +111,7 @@ export const NetworkStreamScreen = memo(function NetworkStreamScreen() {
       return;
     }
     requestStreamDownload({ url: parsed.url, referer: null });
-    router.dismissTo(routePaths.downloads as Parameters<typeof router.dismissTo>[0]);
+    navigation.navigate(routePaths.downloads);
   }, [fail, link]);
 
   const qualityChoices = useMemo<EngineChoice<StreamQuality>[]>(
@@ -128,17 +131,28 @@ export const NetworkStreamScreen = memo(function NetworkStreamScreen() {
 
   const selectQuality = useCallback((value: StreamQuality) => {
     setStreamQuality(value);
-    setQualityOpen(false);
+    setOpen(null);
   }, []);
 
-  return (
-    <DsScreen testID="network-stream-screen">
-      <DsHeader
-        title={t('playerDesign.openStreamTitle')}
-        subtitle={t('playerEngine.streamSubtitle')}
-        onBack={() => navigation.back()}
-        testID="network-stream-header"
-      />
+  const bindings: GuideBindings<52> = {
+    f663: { onPress: () => setSource('link'), selected: source === 'link' },
+    f674: { onPress: () => setSource('iptv'), selected: source === 'iptv' },
+    f666: { onPress: info('f666', 'playerGuide.networkAccess', { label: 'playerGuide.openAdd', run: () => navigation.navigate(routePaths.downloadsAdd) }) },
+    f670: { onPress: () => setOpen('quality'), value: streamCapLabel(t, quality), testID: 'network-stream-quality' },
+    f669: { onPress: () => setOpen('buffer'), value: t(BUFFER_LABELS[buffer]) },
+    f672: { onPress: downloadInstead, note: t('playerEngine.streamDownloadInsteadSub'), testID: 'network-stream-download' },
+  };
+
+  const errorLine = error ? (
+    <View accessibilityLiveRegion="polite">
+      <DsText variant="rowSub" color="error" testID="network-stream-error">
+        {t(ERROR_KEYS[error])}
+      </DsText>
+    </View>
+  ) : null;
+
+  const linkPanel = (
+    <View style={{ gap: 10 }}>
       <DsSearchField
         icon="link"
         value={link}
@@ -148,18 +162,12 @@ export const NetworkStreamScreen = memo(function NetworkStreamScreen() {
         autoCorrect={false}
         keyboardType="url"
         returnKeyType="go"
-        onSubmitEditing={() => void play()}
+        onSubmitEditing={() => void play(link)}
         accessibilityLabel={t('playerEngine.streamLinkA11y')}
         actions={link ? [{ icon: 'x', accessibilityLabel: t('common.clearInput'), onPress: () => changeLink('') }] : undefined}
         testID="network-stream-link"
       />
-      {error ? (
-        <View style={styles.message} accessibilityLiveRegion="polite">
-          <DsText variant="rowSub" color="error" testID="network-stream-error">
-            {t(ERROR_KEYS[error])}
-          </DsText>
-        </View>
-      ) : null}
+      {errorLine}
       <DsButtonRow>
         <DsButton
           label={t('playerEngine.streamPaste')}
@@ -174,49 +182,57 @@ export const NetworkStreamScreen = memo(function NetworkStreamScreen() {
           icon="play"
           flex
           disabled={checking}
-          onPress={() => void play()}
+          onPress={() => void play(link)}
           testID="network-stream-play"
         />
       </DsButtonRow>
-      <DsRowGroup testID="network-stream-rows">
-        <DsRow
-          icon="download"
-          title={t('playerEngine.streamDownloadInstead')}
-          subtitle={t('playerEngine.streamDownloadInsteadSub')}
-          onPress={downloadInstead}
-          testID="network-stream-download"
-        />
-        <DsRow
-          icon="globe"
-          title={t('playerDesign.rowAdaptive')}
-          subtitle={t('playerEngine.streamQualitySubtitle')}
-          value={streamCapLabel(t, quality)}
-          onPress={() => setQualityOpen(true)}
-          testID="network-stream-quality"
-        />
-      </DsRowGroup>
-      <View style={styles.message}>
-        <DsText variant="rowSub" testID="network-stream-formats">
-          {t('playerEngine.streamFormats')}
-        </DsText>
-      </View>
+      <DsText variant="rowSub" testID="network-stream-formats">
+        {t('playerEngine.streamFormats')}
+      </DsText>
+    </View>
+  );
+
+  return (
+    <GuideScreen
+      screen={52}
+      bindings={bindings}
+      subtitle={t('playerEngine.streamSubtitle')}
+      under={{
+        hOpen:
+          source === 'link' ? (
+            linkPanel
+          ) : (
+            <View style={{ gap: 10 }}>
+              {errorLine}
+              <IptvPanel onPlay={(url) => void play(url)} />
+            </View>
+          ),
+      }}
+      testID="network-stream-screen">
+      {infoSheet}
       <EngineChoiceSheet
-        visible={qualityOpen}
-        title={t('playerEngine.streamQuality')}
+        visible={open === 'quality'}
+        title={t(guideKey('f670'))}
         subtitle={t('playerEngine.streamQualitySubtitle')}
         choices={qualityChoices}
         selected={quality}
         onSelect={selectQuality}
-        onClose={() => setQualityOpen(false)}
+        onClose={() => setOpen(null)}
         testID="network-stream-quality-sheet"
       />
-    </DsScreen>
+      <EngineChoiceSheet
+        visible={open === 'buffer'}
+        title={t(guideKey('f669'))}
+        subtitle={t('playerGuide.bufferSize')}
+        choices={BUFFER_SIZES.map((value) => ({ value, label: t(BUFFER_LABELS[value]) }))}
+        selected={buffer}
+        onSelect={(value) => {
+          setPlaybackExtras({ buffer: value });
+          setOpen(null);
+        }}
+        onClose={() => setOpen(null)}
+        testID="network-stream-buffer-sheet"
+      />
+    </GuideScreen>
   );
-});
-
-const styles = StyleSheet.create({
-  message: {
-    paddingHorizontal: ds.space.screenX,
-    paddingVertical: 8,
-  },
 });

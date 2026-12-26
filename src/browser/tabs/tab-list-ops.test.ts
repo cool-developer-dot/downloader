@@ -184,6 +184,12 @@ describe('sort orders (#17)', () => {
     assert.equal(ids(sortTabsForDisplay(list, 'site', site)), 'p,b,d,a,c');
   });
 
+  test('title: A to Z, pinned still first, ties keep manual order', () => {
+    const titles: Record<string, string> = { p: 'zebra', a: 'Urdu news', b: 'apple', c: '', d: 'Banana' };
+    const order = ids(sortTabsForDisplay(list, 'title', site, (t) => titles[t.id] ?? ''));
+    assert.equal(order.replace(',c', ''), 'p,b,d,a');
+  });
+
   test('last used: newest first, pinned still first', () => {
     assert.equal(ids(sortTabsForDisplay(list, 'lastUsed', site)), 'p,c,a,b,d');
   });

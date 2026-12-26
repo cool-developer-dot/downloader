@@ -26,7 +26,7 @@ export function createSettingsTokens(theme: Theme) {
   const destructive = errorAlphas(c.error);
 
   return {
-    background: isDark ? c.background : c.surface,
+    background: c.background,
     card: c.card,
     cardBorder: withAlpha(c.textPrimary, isDark ? 0.08 : 0.06),
     sectionIconBg: isDark ? primary.emphasis : primary.subtle,
@@ -49,7 +49,7 @@ export function createSettingsTokens(theme: Theme) {
       icon: radius.md,
     },
     spacing: {
-      screenX: spacing[20],
+      screenX: spacing[16],
       sectionGap: 28,
       cardPadding: spacing[20],
       headerTop: spacing[8],

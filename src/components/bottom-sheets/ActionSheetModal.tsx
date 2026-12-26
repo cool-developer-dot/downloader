@@ -41,7 +41,7 @@ export const ActionSheetModal = memo(function ActionSheetModal({
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { t, rtl } = useTranslation();
-  const resolvedCancel = cancelLabel ?? t('common.cancel');
+  const resolvedCancel = cancelLabel ?? t('common.close');
 
   const handleActionPress = useCallback(
     (action: ActionSheetItem) => {

@@ -45,7 +45,7 @@ describe('B6 page messages', () => {
   it('scroll reports carry the page and window heights (0 when missing or bad)', () => {
     assert.deepEqual(parseBrowserChromeMessage(envelope('scroll', { scrollY: 10.4, height: 5000, viewHeight: 800 })), {
       type: 'scroll',
-      payload: { scrollY: 10, pageUrl: '', height: 5000, viewHeight: 800 },
+      payload: { scrollY: 10, pageUrl: '', height: 5000, viewHeight: 800, touching: false, lifted: false },
     });
     const old = parseBrowserChromeMessage(envelope('scroll', { scrollY: 3, height: 'x', viewHeight: -1 }));
     assert.deepEqual(old?.type === 'scroll' && [old.payload.height, old.payload.viewHeight], [0, 0]);

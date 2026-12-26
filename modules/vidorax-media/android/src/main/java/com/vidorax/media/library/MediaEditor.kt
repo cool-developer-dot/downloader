@@ -75,7 +75,10 @@ internal data class EditRequest(
   val merge: MergeSettings? = null,
   /** P12 SPEED only: the speed and the part. */
   val speed: SpeedSettings? = null,
-)
+) {
+  /** A trim, or the audio cutter (#652): audio only, of the part between `startMs` and `endMs`. */
+  val clips: Boolean get() = kind == EditKind.TRIM || (kind == EditKind.AUDIO && endMs != null)
+}
 
 /** What JavaScript sends to `startEdit` (src/media-edit/edit-plan.ts decides the plan). */
 data class EditRequestRecord(
@@ -342,7 +345,7 @@ internal class MediaEditor(
     if (request.kind != EditKind.AUDIO && info.video == null) throw EditRefusedException("This file has no video")
     var start = 0L
     var end: Long? = null
-    if (request.kind == EditKind.TRIM) {
+    if (request.clips) {
       start = request.startMs.coerceIn(0, maxOf(0, durationMs - MIN_TRIM_MS))
       end = (request.endMs ?: durationMs).coerceIn(start + MIN_TRIM_MS, durationMs)
       if (end - start < MIN_TRIM_MS) throw InvalidRequestException("A trim keeps at least one second")
@@ -441,7 +444,7 @@ internal class MediaEditor(
 
   private fun editedItem(source: LibraryItem, request: EditRequest, plan: Plan): EditedMediaItem {
     val media = MediaItem.Builder().setUri(Uri.fromFile(source.file))
-    if (request.kind == EditKind.TRIM) {
+    if (request.clips) {
       val clipping = MediaItem.ClippingConfiguration.Builder()
         .setStartPositionMs(plan.clipStartMs)
         // A keyframe start lets Transformer copy the video; otherwise it re-encodes from the exact start.

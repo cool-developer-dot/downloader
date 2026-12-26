@@ -1,4 +1,4 @@
-import { memo, useEffect, useState, useSyncExternalStore } from 'react';
+import { memo, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 
 import { Pressable } from '@/components/base/Pressable';
@@ -33,7 +33,7 @@ function Row({ title, url, onOpen, testID }: { title: string; url: string; onOpe
  * B18 #285 — the lightweight start page: text only (no pictures, icons, backgrounds or animation), Quick Access and the
  * bookmarks in the top folder. Shown when "Lightweight start page" or Lite mode is on.
  */
-export const LightweightHome = memo(function LightweightHome({ onOpen }: { onOpen: (url: string) => void }) {
+export const LightweightHome = memo(function LightweightHome({ onOpen, footer }: { onOpen: (url: string) => void; footer?: ReactNode }) {
   const theme = useTheme();
   const { t } = useTranslation();
   const version = useSyncExternalStore(bookmarkChanges.subscribe, bookmarkChanges.getVersion, bookmarkChanges.getVersion);
@@ -82,6 +82,7 @@ export const LightweightHome = memo(function LightweightHome({ onOpen }: { onOpe
           ))
         )}
       </View>
+      {footer}
     </ScrollView>
   );
 });

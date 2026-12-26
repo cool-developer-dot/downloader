@@ -6,26 +6,39 @@ import { ActivityIndicator, View } from 'react-native';
 import { Pressable } from '@/components/base/Pressable';
 import { TextField } from '@/components/inputs/TextField';
 import { AppModal } from '@/components/modals/AppModal';
-import { ds, DsButton, DsButtonRow, DsCard, DsHeader, DsIcon, DsRow, DsRowGroup, DsScreen, DsText, DsThumb } from '@/design';
-import { completedActionErrorMessageKey } from '@/downloads/completed-file/action-errors';
+import { ds, DsButton, DsButtonRow, DsCard, DsHeader, DsIcon, DsScreen, DsText, DsThumb } from '@/design';
 import { fileIntegrity, storedChecksum } from '@/downloads/v2/file-integrity';
 import { getV2Engine } from '@/downloads/v2/engine-port';
+import { isLocalFileId, localFile, restoreLocalVersion, useLocalFilesStore } from '@/files/local/local-files';
+import { holdFiles, pasteInto, shareAnyFile, useFilesClipboard } from '@/files/ops/file-ops';
+import { useFilesHistory } from '@/files/ops/history';
+import { isActive, useFileJobs } from '@/files/ops/jobs';
 import { rowSizeExactForms } from '@/files/ui/count-wordings';
+import { CONFLICT_CHOICES, filesExtras, setFilesExtras, useFilesExtra, type ConflictChoice } from '@/files/ui/files-extras';
+import { isLibraryFileId, isSystemDownloadId } from '@/files/ui/library-files';
+import { GuideGroups, useGuideInfo, type GuideBindings } from '@/guide';
 import { fileBytes, fileLabel } from '@/files/ui/file-fields';
 import { fileTypeOf, folderPath, fullPathOf, type FileEntry } from '@/files/ui/files-source';
 import { useItemNotesStore, useItemTagsStore } from '@/library/item-organize-store';
 import { formatDuration } from '@/media-detection/utils/format';
 import { intlLocaleForLanguage, translatePlural, useTranslation, type TranslationKey } from '@/localization';
-import { fileChecksumPath, navigation, openPlayer } from '@/navigation';
+import { fileChecksumPath, navigation, routePaths } from '@/navigation';
 import { DownloadSafetySection } from '@/screens/downloads/components/DownloadSafetySection';
 import { useDownloadDetailsScreen } from '@/screens/downloads/hooks/useDownloadDetailsScreen';
 import { formatDownloadDate, formatDurableBitrate, formatSourceHost } from '@/screens/downloads/utils/download-format';
 
-import { announce } from './announce';
+import { announce, announceOpen, announceShare, stoppedByReadOnly } from './announce';
+import { askChoice, pickFiles } from './ask';
+import { PlacesSheet, type Places } from './browse/PlacesSheet';
+import { openJobsSheet } from './components/JobsHost';
+import { RenameFileDialog } from './components/RenameFileDialog';
+import { TagsDialog } from './components/TagsDialog';
+import { appFacts, factPlaces, photoFacts, type Fact } from './details/file-facts';
 import { listAllFiles } from './hooks/use-files-data';
 import { useFilesSettingsAction } from './hooks/use-files-settings-action';
 import { exactBytes, formatLine, pathLine, tagsOf, wholeBytes } from './utils/details-rows';
-import { fileTypeIcon, formatFileBytes } from './utils/file-rows';
+import { openFileEntry } from './open-file';
+import { fileTypeIcon, formatFileBytes, formatFileDate } from './utils/file-rows';
 
 /** What the native library knows about the file (codecs, picture size, length, its page). */
 type MediaInfo = {
@@ -40,16 +53,12 @@ type MediaInfo = {
   thumbnailUri: string | null;
 };
 
-type Expanded = 'size' | 'format' | 'modified' | 'path' | null;
-
 /**
- * Design 56 "File details" (Files F3, `/files/details/[id]`): the preview card (#866 — a video's poster with ▶ that
- * opens the Player, an image itself, a music icon with the length, or the type's icon), Size (tap: the exact bytes),
- * Format "MP4 · 640×356" (tap: codecs, bitrate and length, #829), Modified (tap: created and downloaded, #833), Path
- * "Files › Movies" (tap: the full path from `fullPathOf`, with Copy), Checksum (its own page), Notes (#941, the
- * existing notes store: add, edit, delete), Tags (read only; F7 edits them), Source page, and Play / Share. An APK
- * keeps P8's malware warning and never gets an install button. The download's data comes from Download details' own
- * hook (`useDownloadDetailsScreen`), not a copy of it.
+ * Guide screen 56 "File details" on design 56 (`/files/details/[id]`): the preview card (#866 — a video's poster with ▶
+ * that opens the Player, a picture, a music icon with the length, or the type's icon), Play / Share, then the guide's
+ * Info, Actions, Copy progress and Notes & history. An APK keeps P8's malware warning and never gets an install
+ * button. What a download knows comes from Download details' own hook (`useDownloadDetailsScreen`); a file made in
+ * VidoraX, or one of Android's Downloads, shows what the Files list and the file itself say.
  */
 export const FileDetailsScreen = memo(function FileDetailsScreen() {
   const { t, language } = useTranslation();
@@ -58,11 +67,22 @@ export const FileDetailsScreen = memo(function FileDetailsScreen() {
   const settingsAction = useFilesSettingsAction();
   const locale = intlLocaleForLanguage(language);
   const [media, setMedia] = useState<MediaInfo | null>(null);
-  const [entry, setEntry] = useState<FileEntry | null>(null);
+  // undefined: not looked up yet; null: not in Files.
+  const [entry, setEntry] = useState<FileEntry | null | undefined>(undefined);
+  const [sheet, setSheet] = useState<Places | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const [tagging, setTagging] = useState(false);
+  const { info, sheet: infoSheet } = useGuideInfo();
+  const numbering = useFilesExtra('numbering');
+  const keepDates = useFilesExtra('keepDates');
+  const conflict = useFilesExtra('conflict');
+  const clipboard = useFilesClipboard((state) => state.clipboard);
+  const jobs = useFileJobs((state) => state.jobs.filter(isActive).length);
+  const opened = useFilesHistory((state) => (id ? state.opened[id] : undefined));
+  const versions = useLocalFilesStore((state) => (id ? state.files[id]?.versions : undefined));
   const [folderNames, setFolderNames] = useState<string[]>([]);
-  const [fullPath, setFullPath] = useState<string | null | undefined>(undefined);
   const [sha256, setSha256] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState<Expanded>(null);
+  const [loads, setLoads] = useState(0);
   const [noteOpen, setNoteOpen] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
   const note = useItemNotesStore((s) => (id ? (s.notesById[id] ?? '') : ''));
@@ -75,7 +95,8 @@ export const FileDetailsScreen = memo(function FileDetailsScreen() {
       return undefined;
     }
     let live = true;
-    void getV2Engine()
+    // Files made in VidoraX and Android's own downloads are not in the native library.
+    void (isLibraryFileId(id) ? getV2Engine() : null)
       ?.getLibraryItem(id)
       .then((libraryItem) => {
         if (live && libraryItem) {
@@ -102,16 +123,17 @@ export const FileDetailsScreen = memo(function FileDetailsScreen() {
           setFolderNames(path.map((folder) => folder.name));
         }
       })
-      .catch(() => undefined);
+      .catch(() => live && setEntry(null));
     void storedChecksum(fileIntegrity(), id).then((state) => {
       if (live) setSha256(state?.sha256 ?? null);
     });
     return () => {
       live = false;
     };
-  }, [id]);
+  }, [id, loads]);
+  const reload = useCallback(() => setLoads((count) => count + 1), []);
 
-  const name = item?.fileName?.trim() || item?.title?.trim() || (entry ? fileLabel(entry) : '');
+  const name = (entry ? fileLabel(entry) : '') || item?.fileName?.trim() || item?.title?.trim() || '';
   const type = fileTypeOf(item?.mimeType ?? entry?.mimeType ?? null, name);
   const audioOnly = type === 'audio';
   const sizeBytes = Number(item?.fileSize ?? 0) || (entry ? fileBytes(entry) : 0);
@@ -130,29 +152,13 @@ export const FileDetailsScreen = memo(function FileDetailsScreen() {
   const source = item?.sourceUrl || media?.pageUrl || '';
   const playable = type === 'video' || type === 'audio';
 
-  const toggle = useCallback((row: Expanded) => setExpanded((current) => (current === row ? null : row)), []);
-
-  const showPath = useCallback(() => {
-    toggle('path');
-    if (fullPath === undefined && id) {
-      void fullPathOf(id).then((paths) => setFullPath(paths?.appPath ?? null));
-    }
-  }, [fullPath, id, toggle]);
-
   const play = useCallback(() => {
-    if (id) openPlayer(id, [id]);
-  }, [id]);
-
+    if (!entry) return;
+    void openFileEntry(entry, [entry.id]).then((result) => result !== 'opened' && result !== 'cancelled' && announceOpen(result, t));
+  }, [entry, t]);
   const share = useCallback(async () => {
-    if (!id) return;
-    try {
-      const { shareCompletedFile } = await import('@/downloads/completed-file/action-service');
-      const result = await shareCompletedFile(id);
-      if (!result.ok) announce(t(completedActionErrorMessageKey(result.error.code) as TranslationKey));
-    } catch {
-      announce(t('files.shareFailed'));
-    }
-  }, [id, t]);
+    if (entry) announceShare(await shareAnyFile(entry), t);
+  }, [entry, t]);
 
   const preview = useMemo(() => {
     if (type === 'video') {
@@ -162,8 +168,9 @@ export const FileDetailsScreen = memo(function FileDetailsScreen() {
         </Pressable>
       );
     }
-    if (type === 'image' && media?.fileUri) {
-      return <Image source={{ uri: media.fileUri }} style={{ width: PREVIEW_WIDTH, height: PREVIEW_HEIGHT, borderRadius: ds.radius.tile }} contentFit="contain" accessibilityLabel={name} />;
+    const picture = media?.fileUri ?? entry?.thumbnailUri;
+    if (type === 'image' && picture) {
+      return <Image source={{ uri: picture }} style={{ width: PREVIEW_WIDTH, height: PREVIEW_HEIGHT, borderRadius: ds.radius.tile }} contentFit="contain" accessibilityLabel={name} />;
     }
     return (
       <View style={{ alignItems: 'center', gap: 6, paddingVertical: 12 }}>
@@ -173,7 +180,7 @@ export const FileDetailsScreen = memo(function FileDetailsScreen() {
     );
   }, [durationSeconds, entry?.thumbnailUri, media?.fileUri, media?.thumbnailUri, name, play, t, type]);
 
-  if (!id || model.status === 'missing' || model.status === 'error') {
+  if (!id || (entry === null && (model.status === 'missing' || model.status === 'error'))) {
     return (
       <DsScreen edges={['top', 'bottom']} testID="files-details-missing">
         <DsHeader title={t('fileManager.details')} onBack={model.goBack} action={settingsAction} />
@@ -184,7 +191,7 @@ export const FileDetailsScreen = memo(function FileDetailsScreen() {
     );
   }
 
-  if (!item) {
+  if (!entry) {
     return (
       <DsScreen edges={['top', 'bottom']}>
         <DsHeader title={t('fileManager.details')} onBack={model.goBack} action={settingsAction} />
@@ -192,6 +199,126 @@ export const FileDetailsScreen = memo(function FileDetailsScreen() {
       </DsScreen>
     );
   }
+
+  const mimeType = item?.mimeType ?? entry.mimeType;
+  const system = isSystemDownloadId(id);
+  const place = pathLine(t('filesTab.title'), folderNames);
+  const lines = (title: string, facts: readonly Fact[], extra: Partial<Places> = {}) =>
+    setSheet({ title, empty: t('filesGuide.factsNone'), ...extra, places: factPlaces(facts) });
+  const read = (title: string, load: () => Promise<Fact[]>) => () => {
+    void load().then(
+      (facts) => lines(title, facts),
+      () => announce(t('files.openFailed')),
+    );
+  };
+  const exactSize = translatePlural(wholeBytes(sizeBytes), rowSizeExactForms, { bytes: exactBytes(sizeBytes, locale) }, language);
+  const showProperties = async () => {
+    // #830: an app says its package, version and permissions here too.
+    const app = type === 'apk' ? await appFacts(entry).catch(() => []) : [];
+    lines(t('guide.f826'), [
+      { label: t('fileManager.sortName'), value: name },
+      { label: t('fileManager.rowFormat'), value: format ?? '—' },
+      { label: t('fileManager.rowSize'), value: `${formatFileBytes(sizeBytes) ?? '—'} · ${exactSize}` },
+      { label: t('fileManager.rowPath'), value: place },
+      { label: t('fileManager.rowSource'), value: source ? (formatSourceHost(source) ?? source) : t('fileManager.sourceNone') },
+      ...app,
+    ]);
+  };
+  const showPath = async () => {
+    const full = isLocalFileId(id) ? decodeURIComponent((localFile(id)?.uri ?? '').replace(/^file:\/\//, '')) : ((await fullPathOf(id).catch(() => null))?.appPath ?? '');
+    lines(t('guide.f834'), [{ label: place, value: full || t('fileManager.fullPathUnknown') }], full ? { action: { label: t('fileManager.copy'), run: () => void Clipboard.setStringAsync(full).then(() => announce(t('fileManager.copied'))) } } : {});
+  };
+  const yesNo = (yes: boolean) => t(yes ? 'filesGuide.yes' : 'filesGuide.no');
+  const showPermissions = () =>
+    lines(t('guide.f831'), [
+      { label: t('filesGuide.mayRead'), value: yesNo(entry.localAvailability !== 'missing') },
+      { label: t('filesGuide.mayChange'), value: yesNo(!system && !filesExtras().readOnly) },
+      { label: t('filesGuide.mayDelete'), value: yesNo(!filesExtras().readOnly) },
+      { label: t('filesGuide.othersRead'), value: system ? yesNo(true) : t('filesGuide.othersShare') },
+    ]);
+  const hold = (mode: 'copy' | 'cut') => () => {
+    if (mode === 'cut' && stoppedByReadOnly()) return;
+    holdFiles(mode, [entry]);
+    announce(t('filesGuide.held'));
+  };
+  const paste = async () => {
+    if (stoppedByReadOnly()) return;
+    const count = await pasteInto(entry.folderId, folderNames[folderNames.length - 1] ?? t('filesTab.title')).catch(() => 0);
+    announce(count > 0 ? t('filesGuide.pasted', { count }) : t('filesGuide.pastedNone'));
+  };
+  const batchRename = async () => {
+    if (stoppedByReadOnly()) return;
+    const picked = await pickFiles({ title: t('guide.f793'), filter: canRename });
+    if (picked && picked.length > 0) navigation.push(`${routePaths.filesBatchRename}?ids=${encodeURIComponent(picked.map((file) => file.id).join(','))}`);
+  };
+  const when = (at: number) => formatFileDate(new Date(at).toISOString(), locale, 'long') ?? '';
+  const showHistory = () =>
+    setSheet({
+      title: t('guide.f958'),
+      empty: t('filesGuide.openedNone'),
+      places: [
+        ...(downloaded ? [{ id: 'added', icon: 'download' as const, label: t('fileManager.modifiedDownloaded', { date: downloaded }) }] : []),
+        ...(opened ?? []).map((at, index) => ({ id: `${at}-${index}`, icon: 'eye' as const, label: t('filesGuide.openedAt'), sub: when(at) })),
+      ],
+    });
+  const showVersions = () =>
+    setSheet({
+      title: t('guide.f959'),
+      empty: t('filesGuide.versionsNone'),
+      places: (versions ?? []).map((version) => ({
+        id: String(version.at),
+        icon: 'history',
+        label: when(version.at),
+        sub: `${formatFileBytes(version.sizeBytes) ?? '0 B'} · ${t('filesGuide.versionBack')}`,
+        open: () => {
+          if (stoppedByReadOnly()) return;
+          void restoreLocalVersion(id, version.at).then(
+            () => announce(t('filesGuide.versionRestored')),
+            () => announce(t('errors.unexpected')),
+          );
+        },
+      })),
+    });
+  const askConflict = async () => {
+    const picked = await askChoice({ title: t('guide.f797'), options: CONFLICT_CHOICES.map((choice) => ({ value: choice, label: t(CONFLICT_LABELS[choice]) })), selected: conflict });
+    if (picked) setFilesExtras({ conflict: picked });
+  };
+  const tagNote = tags.length > 0 ? tags.join(', ') : t('fileManager.tagsNone');
+
+  const bindings: GuideBindings<56> = {
+    f826: { onPress: () => void showProperties(), note: [format, formatFileBytes(sizeBytes)].filter(Boolean).join(' · ') },
+    f833: { onPress: () => lines(t('guide.f833'), [...(created ? [{ label: t('filesGuide.dateCreated'), value: created }] : []), ...(downloaded ? [{ label: t('fileManager.rowModified'), value: downloaded }] : [])]), note: downloaded ?? created ?? '—' },
+    f834: { onPress: () => void showPath(), note: place },
+    f835: { onPress: () => lines(t('guide.f835'), [{ label: name, value: mimeType ?? t('filesGuide.mimeUnknown') }]), note: mimeType ?? undefined },
+    f827: { onPress: () => navigation.push(fileChecksumPath(id)), note: sha256 ? `${t('lightFileActions.sha256')} · ${sha256.slice(0, 16)}…` : t('lightFileActions.sha256') },
+    f828: { onPress: read(t('guide.f828'), () => photoFacts(entry)), disabled: type !== 'image', note: type === 'image' ? undefined : t('filesGuide.exifOnly') },
+    f829: { onPress: () => lines(t('guide.f829'), formatDetails.map((line) => ({ label: line.split(': ')[0]!, value: line.split(': ').slice(1).join(': ') || line }))), disabled: !playable, note: playable ? (durationSeconds ? (formatDuration(durationSeconds) ?? undefined) : undefined) : t('filesGuide.mediaOnly') },
+    f831: { onPress: showPermissions },
+    f785: { onPress: () => stoppedByReadOnly() || setRenaming(true), disabled: system },
+    f781: { onPress: hold('copy') },
+    f782: { onPress: hold('cut'), disabled: system },
+    f783: { onPress: () => void paste(), disabled: !clipboard, value: clipboard ? String(clipboard.files.length) : undefined },
+    f793: { onPress: () => void batchRename() },
+    f794: { value: numbering, onChange: (next) => setFilesExtras({ numbering: next }), hint: t('filesGuide.numberingHint') },
+    f795: { onPress: openJobsSheet, value: jobs > 0 ? String(jobs) : undefined },
+    f796: { onPress: openJobsSheet },
+    f797: { onPress: () => void askConflict(), value: t(CONFLICT_LABELS[conflict]) },
+    f798: { onPress: openJobsSheet },
+    f799: { onPress: info('f799', 'filesGuide.backgroundText') },
+    f939: { onPress: () => setTagging(true), note: tagNote },
+    f941: {
+      onPress: () => {
+        setNoteDraft(note);
+        setNoteOpen(true);
+      },
+      note: note || t('fileManager.notesAdd'),
+    },
+    f977: { onPress: () => setTagging(true), note: t('filesGuide.colorTagsNote') },
+    f958: { onPress: showHistory, value: opened?.length ? String(opened.length) : undefined },
+    f959: { onPress: showVersions, value: versions?.length ? String(versions.length) : undefined },
+    f957: { onPress: () => navigation.push(routePaths.filesLog) },
+    f968: { value: keepDates, onChange: (next) => setFilesExtras({ keepDates: next }), note: t('filesGuide.keepDatesNote') },
+  };
 
   return (
     <DsScreen edges={['top', 'bottom']} testID="files-details-screen">
@@ -201,88 +328,17 @@ export const FileDetailsScreen = memo(function FileDetailsScreen() {
       </DsCard>
       {/* P8 #461: an APK (or a file that isn't what its name says) keeps the malware warning. Never an install button. */}
       <DownloadSafetySection id={id} fileName={name} />
-      <DsRowGroup testID="files-details-rows">
-        <DsRow
-          icon="sliders-horizontal"
-          title={t('fileManager.rowSize')}
-          subtitle={
-            expanded === 'size'
-              ? translatePlural(wholeBytes(sizeBytes), rowSizeExactForms, { bytes: exactBytes(sizeBytes, locale) }, language)
-              : (formatFileBytes(sizeBytes) ?? '—')
-          }
-          onPress={() => toggle('size')}
-          testID="files-details-size"
-        />
-        <DsRow
-          icon="film"
-          title={t('fileManager.rowFormat')}
-          subtitle={[format ?? '—', ...(expanded === 'format' ? formatDetails : [])].join('\n')}
-          onPress={() => toggle('format')}
-          testID="files-details-format"
-        />
-        <DsRow
-          icon="calendar"
-          title={t('fileManager.rowModified')}
-          subtitle={
-            expanded === 'modified'
-              ? [created ? t('fileManager.modifiedCreated', { date: created }) : null, downloaded ? t('fileManager.modifiedDownloaded', { date: downloaded }) : null]
-                  .filter(Boolean)
-                  .join('\n')
-              : (downloaded ?? created ?? '—')
-          }
-          onPress={() => toggle('modified')}
-          testID="files-details-modified"
-        />
-        <DsRow
-          icon="folder"
-          title={t('fileManager.rowPath')}
-          subtitle={
-            expanded === 'path'
-              ? `${pathLine(t('filesTab.title'), folderNames)}\n${fullPath === undefined ? t('common.loading') : (fullPath ?? t('fileManager.fullPathUnknown'))}`
-              : pathLine(t('filesTab.title'), folderNames)
-          }
-          onPress={showPath}
-          trailing={
-            expanded === 'path' && fullPath ? (
-              <DsButton
-                label={t('fileManager.copy')}
-                variant="secondary"
-                onPress={() => void Clipboard.setStringAsync(fullPath).then(() => announce(t('fileManager.copied')))}
-                testID="files-details-copy-path"
-              />
-            ) : undefined
-          }
-          testID="files-details-path"
-        />
-        <DsRow
-          icon="check"
-          title={t('fileManager.rowChecksum')}
-          subtitle={sha256 ? `${t('lightFileActions.sha256')} · ${sha256.slice(0, 16)}…` : t('lightFileActions.sha256')}
-          onPress={() => navigation.push(fileChecksumPath(id))}
-          testID="files-details-checksum"
-        />
-        <DsRow
-          icon="notebook-pen"
-          title={t('fileManager.rowNotes')}
-          subtitle={note || t('fileManager.notesAdd')}
-          onPress={() => {
-            setNoteDraft(note);
-            setNoteOpen(true);
-          }}
-          testID="files-details-notes"
-        />
-        <DsRow icon="tag" title={t('fileManager.rowTags')} subtitle={tags.length > 0 ? tags.join(', ') : t('fileManager.tagsNone')} testID="files-details-tags" />
-        <DsRow
-          icon="globe"
-          title={t('fileManager.rowSource')}
-          subtitle={source ? (formatSourceHost(source) ?? source) : t('fileManager.sourceNone')}
-          testID="files-details-source"
-        />
-      </DsRowGroup>
       <DsButtonRow>
         {playable ? <DsButton label={t('common.play')} icon="play" onPress={play} flex testID="files-details-play" /> : null}
         <DsButton label={t('common.share')} icon="share-2" variant="secondary" onPress={() => void share()} flex testID="files-details-share" />
       </DsButtonRow>
+      <View style={{ gap: 18, marginTop: 6 }}>
+        <GuideGroups screen={56} bindings={bindings} />
+      </View>
+      <PlacesSheet sheet={sheet} onClose={() => setSheet(null)} />
+      {infoSheet}
+      <RenameFileDialog file={renaming ? entry : null} onClose={() => setRenaming(false)} onRenamed={reload} />
+      <TagsDialog file={tagging ? entry : null} onClose={() => setTagging(false)} />
 
       <AppModal visible={noteOpen} onClose={() => setNoteOpen(false)} title={t('fileManager.notesTitle')} showCloseButton testID="files-details-note-modal">
         <View style={{ gap: 12 }}>
@@ -317,5 +373,12 @@ export const FileDetailsScreen = memo(function FileDetailsScreen() {
   );
 });
 
+const CONFLICT_LABELS: Record<ConflictChoice, TranslationKey> = {
+  ask: 'filesGuide.conflictAsk',
+  'keep-both': 'filesGuide.conflictBoth',
+  replace: 'filesGuide.conflictReplace',
+  skip: 'filesGuide.conflictSkip',
+};
+const canRename = (file: FileEntry) => !isSystemDownloadId(file.id);
 const PREVIEW_WIDTH = 300;
 const PREVIEW_HEIGHT = 170;

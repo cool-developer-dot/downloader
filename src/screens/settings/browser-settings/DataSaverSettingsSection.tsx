@@ -157,7 +157,7 @@ export const DataSaverSettingsSection = memo(function DataSaverSettingsSection()
 });
 
 /** B18 #183: the sites that always show pictures (add by typing; remove). */
-const ImageExceptionsSheet = memo(function ImageExceptionsSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export const ImageExceptionsSheet = memo(function ImageExceptionsSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { t, rtl } = useTranslation();
   const update = useSettingsStore((s) => s.updateSetting);
   const list = parseImageExceptions(useSettingsStore((s) => s.imageExceptions));

@@ -28,3 +28,7 @@ export function tabIdForViewTag(viewTag: number): string | null {
   }
   return null;
 }
+
+export function forEachTabWebViewTag(visit: (viewTag: number) => void): void {
+  for (const tag of [...tagsByTab.values()]) visit(tag);
+}

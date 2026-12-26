@@ -1,25 +1,33 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 
 import { ActionSheetModal } from '@/components/bottom-sheets/ActionSheetModal';
-import { DsCard, DsHeader, DsRow, DsRowGroup, DsScreen, DsSectionLabel, DsText } from '@/design';
+import { DsCard, DsRow, DsRowGroup, DsText } from '@/design';
+import { GuideScreen, useGuideInfo, type GuideBindings } from '@/guide';
 import { useTranslation } from '@/localization';
-import { navigation, openPlayer, routePaths } from '@/navigation';
+import { navigation, openPlayer } from '@/navigation';
 import { playlistPath } from '@/navigation/constants/route-paths';
 import { suggestPlaylistName } from '@/playlists/playlist-names';
-import { announcePlaylist, createPlaylistWith, importPlaylistFile } from '@/playlists/playlists-service';
+import { announcePlaylist, createPlaylistWith, exportPlaylist, importPlaylistFile, playlistLines, sharePlaylist } from '@/playlists/playlists-service';
+import { requestPlayerOption } from '@/player/extras/pending-option';
+import type { EndOfPlaybackAction } from '@/player/end-of-playback';
 import { usePlaylists } from '@/playlists/use-playlists';
-import { queueNeighbours, usePlayQueueStore } from '@/player/play-queue';
+import { playNextInQueue, queueNeighbours, setPlayQueueShuffle, usePlayQueueStore } from '@/player/play-queue';
+import { setEndOfPlaybackAction, useEndOfPlaybackAction } from '@/player/repeat-preference';
 import { EMPTY_QUEUE_MEDIA_INDEX, loadQueueMediaIndex, queueMediaTitle, type QueueMediaIndex } from '@/player/queue-media';
 import { usePlayerSessionHostStore } from '@/player/session-host/player-session-store';
+
+import { usePlayerRun } from '@/screens/player-guide/use-player-run';
 
 import { ImportResultModal, type ImportResult } from './components/ImportResultModal';
 import { PlaylistNameModal } from './components/PlaylistNameModal';
 
+/** What a picked playlist is for. */
+type Picking = 'edit' | 'export' | 'share';
+
 /**
- * Design 48 "Playlists" (P7 #617 / #618 / #629, from the Player tab's Playlists chip): the user's playlists (name and
- * number of videos), the play queue of the video playing (Now / Next, P6 #619), then Create playlist, Edit · Reorder
- * (a playlist's own screen), and Import / Export (an M3U / M3U8 file of videos in the library; export is in each
- * playlist's ⋮). The design's music icons stand for audio playlists, which VidoraX doesn't have (Not planned).
+ * Guide screen 48 "Playlists" (P7 #617 / #618 / #629): the user's playlists and the queue of the video playing (Now /
+ * Next, P6 #619), then what the guide puts there: edit, import / export (an M3U / M3U8 file) and share a playlist, the
+ * play queue, and the play order. With several playlists, edit, export and share first ask which one.
  */
 export const PlaylistsScreen = memo(function PlaylistsScreen() {
   const { t, tp } = useTranslation();
@@ -27,9 +35,14 @@ export const PlaylistsScreen = memo(function PlaylistsScreen() {
   const [naming, setNaming] = useState(false);
   const [importing, setImporting] = useState(false);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState<Picking | null>(null);
+  const [transfer, setTransfer] = useState(false);
+  const { info, sheet: infoSheet } = useGuideInfo();
+  const { pick, sheet: pickSheet } = usePlayerRun();
+  const shuffled = usePlayQueueStore((s) => s.shuffled);
+  const endAction = useEndOfPlaybackAction();
 
-  // Design 48's PLAY QUEUE: the video playing now (full Player or mini player) and the one after it.
+  // The queue: the video playing now (full Player or mini player) and the one after it.
   const live = usePlayerSessionHostStore((s) => s.live);
   const queueIds = usePlayQueueStore((s) => s.ids);
   const nowId = live?.requestedMediaId ?? null;
@@ -46,17 +59,26 @@ export const PlaylistsScreen = memo(function PlaylistsScreen() {
   }, [nowId]);
   const nowTitle = live?.session.displayName ?? (nowId ? queueMediaTitle(mediaIndex, nowId) : null);
   const nextTitle = nextId ? queueMediaTitle(mediaIndex, nextId) : null;
+  const act = useCallback((what: Picking, playlist: { id: string; name: string }) => {
+    if (what === 'edit') navigation.push(playlistPath(playlist.id));
+    else
+      void playlistLines(playlist.id).then(
+        (lines) => (what === 'share' ? sharePlaylist : exportPlaylist)(playlist.name, lines),
+        () => announcePlaylist(t('playlists.exportFailed')),
+      );
+  }, [t]);
+  const choose = (what: Picking) => () => (playlists.length === 1 && playlists[0] ? act(what, playlists[0]) : setPicking(what));
   const pickActions = useMemo(
     () =>
       playlists.map((playlist) => ({
         id: playlist.id,
         label: playlist.name,
         onPress: () => {
-          setPicking(false);
-          navigation.push(playlistPath(playlist.id));
+          setPicking(null);
+          if (picking) act(picking, playlist);
         },
       })),
-    [playlists],
+    [act, picking, playlists],
   );
 
   const subtitle =
@@ -80,48 +102,70 @@ export const PlaylistsScreen = memo(function PlaylistsScreen() {
     }
   }, [importing, t]);
 
+  const none = playlists.length === 0;
+  const repeat = (action: EndOfPlaybackAction) => ({ onPress: () => setEndOfPlaybackAction(endAction === action ? 'stop' : action), selected: endAction === action });
+  const bindings: GuideBindings<48> = {
+    f617: { onPress: () => setNaming(true), testID: 'playlists-new' },
+    f618: { onPress: choose('edit'), disabled: none, note: t('playerDesign.rowEditReorderSub') },
+    f629: { onPress: () => setTransfer(true), disabled: importing, note: importing ? t('playlists.importing') : t('playerDesign.rowImportExportSub') },
+    f728: { onPress: choose('share'), disabled: none },
+    f619: {
+      onPress: nowId
+        ? () => {
+            requestPlayerOption(nowId, 'p6.queue');
+            openPlayer(nowId);
+          }
+        : info('f619', 'playerGuide.queueNone'),
+      value: queueIds.length > 1 && nowId ? String(queueIds.length) : undefined,
+    },
+    f620: {
+      onPress: nowId
+        ? pick('f620', 'any', (item) => {
+            playNextInQueue(item.id, nowId);
+            announcePlaylist(t('playerGuide.playsNext', { title: item.title || item.fileName }));
+          })
+        : info('f620', 'playerGuide.queueNone'),
+    },
+    f542: { onPress: () => setPlayQueueShuffle(!shuffled), selected: shuffled, disabled: queueIds.length < 2 },
+    f539: repeat('repeatOne'),
+    f540: repeat('repeatAll'),
+  };
+
   return (
-    <DsScreen testID="playlists-screen" edges={['top', 'bottom']}>
-      <DsHeader
-        title={t('playlists.title')}
-        subtitle={subtitle}
-        onBack={() => navigation.back()}
-        action={{
-          icon: 'settings',
-          accessibilityLabel: t('playerDesign.playerSettings'),
-          onPress: () => navigation.push(routePaths.playerSettings),
-          testID: 'playlists-settings',
-        }}
-        testID="playlists-header"
-      />
-
-      {status === 'error' ? <DsText variant="rowSub">{t('playlists.loadFailed')}</DsText> : null}
-
-      {status === 'ready' && playlists.length === 0 ? (
-        <DsCard testID="playlists-empty" style={{ gap: 4 }}>
-          <DsText variant="bodyStrong">{t('playlists.emptyTitle')}</DsText>
-          <DsText variant="rowSub">{t('playlists.emptyBody')}</DsText>
-        </DsCard>
-      ) : null}
-
-      {playlists.length > 0 ? (
-        <DsRowGroup testID="playlists-list">
-          {playlists.map((playlist) => (
-            <DsRow
-              key={playlist.id}
-              icon="film"
-              title={playlist.name}
-              subtitle={tp('plurals.videosOther', playlist.itemCount)}
-              onPress={() => navigation.push(playlistPath(playlist.id))}
-              testID={`playlists-row-${playlist.id}`}
-            />
-          ))}
-        </DsRowGroup>
-      ) : null}
-
-      {nowId ? (
+    <GuideScreen
+      screen={48}
+      bindings={bindings}
+      subtitle={subtitle}
+      testID="playlists-screen"
+      before={
         <>
-          <DsSectionLabel>{t('playerDesign.playQueue')}</DsSectionLabel>
+          {status === 'error' ? <DsText variant="rowSub">{t('playlists.loadFailed')}</DsText> : null}
+
+          {status === 'ready' && playlists.length === 0 ? (
+            <DsCard testID="playlists-empty" style={{ gap: 4 }}>
+              <DsText variant="bodyStrong">{t('playlists.emptyTitle')}</DsText>
+              <DsText variant="rowSub">{t('playlists.emptyBody')}</DsText>
+            </DsCard>
+          ) : null}
+
+          {playlists.length > 0 ? (
+            <DsRowGroup testID="playlists-list">
+              {playlists.map((playlist) => (
+                <DsRow
+                  key={playlist.id}
+                  icon="film"
+                  title={playlist.name}
+                  subtitle={tp('plurals.videosOther', playlist.itemCount)}
+                  onPress={() => navigation.push(playlistPath(playlist.id))}
+                  testID={`playlists-row-${playlist.id}`}
+                />
+              ))}
+            </DsRowGroup>
+          ) : null}
+        </>
+      }
+      under={{
+        hQueue: nowId ? (
           <DsRowGroup testID="playlists-queue">
             <DsRow
               icon="play"
@@ -137,35 +181,41 @@ export const PlaylistsScreen = memo(function PlaylistsScreen() {
               testID="playlists-queue-next"
             />
           </DsRowGroup>
-        </>
-      ) : null}
-
-      <DsRowGroup testID="playlists-actions">
-        <DsRow icon="plus" title={t('playerDesign.rowCreatePlaylist')} onPress={() => setNaming(true)} testID="playlists-new" />
-        <DsRow
-          icon="pencil"
-          title={t('playerDesign.rowEditReorder')}
-          subtitle={t('playerDesign.rowEditReorderSub')}
-          disabled={playlists.length === 0}
-          onPress={() => (playlists.length === 1 && playlists[0] ? navigation.push(playlistPath(playlists[0].id)) : setPicking(true))}
-          testID="playlists-edit"
-        />
-        <DsRow
-          icon="sliders-horizontal"
-          title={importing ? t('playlists.importing') : t('playerDesign.rowImportExport')}
-          subtitle={t('playerDesign.rowImportExportSub')}
-          disabled={importing}
-          accessibilityHint={t('playlists.importHint')}
-          onPress={() => {
-            void onImport();
-          }}
-          testID="playlists-import"
-        />
-      </DsRowGroup>
-
+        ) : null,
+      }}>
+      {infoSheet}
+      {pickSheet}
       <ActionSheetModal
-        visible={picking}
-        onClose={() => setPicking(false)}
+        visible={transfer}
+        onClose={() => setTransfer(false)}
+        title={t('playerDesign.rowImportExport')}
+        actions={[
+          {
+            id: 'import',
+            label: t('playerGuide.playlistImport'),
+            onPress: () => {
+              setTransfer(false);
+              void onImport();
+            },
+          },
+          ...(none
+            ? []
+            : [
+                {
+                  id: 'export',
+                  label: t('playerGuide.playlistExport'),
+                  onPress: () => {
+                    setTransfer(false);
+                    choose('export')();
+                  },
+                },
+              ]),
+        ]}
+        testID="playlists-transfer"
+      />
+      <ActionSheetModal
+        visible={picking != null}
+        onClose={() => setPicking(null)}
         title={t('playerDesign.pickPlaylist')}
         actions={pickActions}
         testID="playlists-pick"
@@ -195,6 +245,6 @@ export const PlaylistsScreen = memo(function PlaylistsScreen() {
           navigation.push(playlistPath(id));
         }}
       />
-    </DsScreen>
+    </GuideScreen>
   );
 });

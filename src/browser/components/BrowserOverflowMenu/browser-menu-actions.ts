@@ -406,9 +406,10 @@ export function useBrowserMenuActions({
     navigation.navigate(routePaths.downloads);
   }, [onClose]);
 
+  // The browser's own settings, as its menu means in any browser; the app's are the Settings tab.
   const handleSettings = useCallback(() => {
     onClose();
-    navigation.navigate(routePaths.settings);
+    navigation.push(routePaths.browserSettings);
   }, [onClose]);
 
   // B9 #78: Edit bookmark for the page in front (already bookmarked).

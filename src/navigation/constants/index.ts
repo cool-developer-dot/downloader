@@ -18,6 +18,7 @@ export {
   filesFolderPath,
   fileDetailsPath,
   fileChecksumPath,
+  fileViewPath,
   filesTypeBySizePath,
   filesSearchWithPath,
   type PlayerRoute,

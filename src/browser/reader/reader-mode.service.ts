@@ -40,6 +40,8 @@ const EXTRACT_TIMEOUT_MS = 15_000;
 let state: ReaderModeState = INITIAL_READER_STATE;
 const listeners = new Set<() => void>();
 let requestCounter = 0;
+/** #173 from the Page menu: the reader starts reading as soon as the article is there. */
+let readWhenOpen = false;
 let checkTimer: ReturnType<typeof setTimeout> | null = null;
 let extractTimer: ReturnType<typeof setTimeout> | null = null;
 let unwatch: (() => void) | null = null;
@@ -138,7 +140,8 @@ export const readerMode = {
   },
 
   /** Opens the reader for the page in front (from the address bar button or the menu). */
-  open(): void {
+  open(options: { readAloud?: boolean } = {}): void {
+    readWhenOpen = options.readAloud === true;
     const browser = useBrowserStore.getState();
     const tabId = browser.activeTabId;
     const url = browser.currentUrl;
@@ -156,7 +159,15 @@ export const readerMode = {
     }, EXTRACT_TIMEOUT_MS);
   },
 
+  /** Once per open: whether to start reading now. */
+  takeReadAloud(): boolean {
+    const now = readWhenOpen;
+    readWhenOpen = false;
+    return now;
+  },
+
   close(): void {
+    readWhenOpen = false;
     set(onClose(state));
   },
 };

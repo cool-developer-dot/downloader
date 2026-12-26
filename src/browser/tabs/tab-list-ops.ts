@@ -15,9 +15,9 @@ export type OrderableTab = {
 };
 
 /** "Sort by" in the tab switcher (#17). `manual` is the drag order. */
-export type TabSortOrder = 'manual' | 'site' | 'lastUsed' | 'opened';
+export type TabSortOrder = 'manual' | 'site' | 'title' | 'lastUsed' | 'opened';
 
-export const TAB_SORT_ORDERS: readonly TabSortOrder[] = ['manual', 'site', 'lastUsed', 'opened'];
+export const TAB_SORT_ORDERS: readonly TabSortOrder[] = ['manual', 'site', 'title', 'lastUsed', 'opened'];
 export const DEFAULT_TAB_SORT_ORDER: TabSortOrder = 'manual';
 
 export function normalizeTabSortOrder(value: unknown): TabSortOrder {
@@ -196,21 +196,23 @@ export function sortTabsForDisplay<T extends OrderableTab>(
   tabs: readonly T[],
   order: TabSortOrder,
   siteKey: (url: string) => string,
+  /** What `title` sorts on; '' (the start page) goes last. */
+  titleKey: (tab: T) => string = () => '',
 ): T[] {
   const ordered = normalizePinnedOrder(tabs);
   if (order === 'manual') return ordered;
   const pinned = ordered.filter((t) => t.pinned);
   const rest = ordered
     .filter((t) => !t.pinned)
-    .map((tab, index) => ({ tab, index, site: order === 'site' ? siteKey(tab.url) : '' }));
+    .map((tab, index) => ({ tab, index, key: order === 'site' ? siteKey(tab.url) : order === 'title' ? titleKey(tab) : '' }));
   rest.sort((a, b) => {
     let diff = 0;
-    if (order === 'site') {
+    if (order === 'site' || order === 'title') {
       // Start-page and unknown hosts ('') sort last.
-      if (a.site !== b.site) {
-        if (!a.site) return 1;
-        if (!b.site) return -1;
-        diff = a.site < b.site ? -1 : 1;
+      if (a.key !== b.key) {
+        if (!a.key) return 1;
+        if (!b.key) return -1;
+        diff = order === 'title' ? a.key.localeCompare(b.key) : a.key < b.key ? -1 : 1;
       }
     } else if (order === 'lastUsed') {
       diff = b.tab.lastActiveAt - a.tab.lastActiveAt;

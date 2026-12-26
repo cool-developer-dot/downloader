@@ -5,9 +5,11 @@
  * `replaceState`, frames) and a tap would then land on another page than the one shown. Redirects never add an entry
  * (the WebView replaces it), a reload adds none, and each `pushState` adds one, exactly as Back sees them.
  *
- * A parked tab (its WebView unmounted to save memory, B1) has no list until it is shown again: Back then goes to the
- * start page as before. Pure.
+ * A tab whose WebView was unmounted (B1, sleep, closed and reopened) has lost that list: the browser's own trail
+ * (`tab-trail.ts`) continues where the WebView's list ends. Pure.
  */
+
+import { isSamePage, type TrailPage } from './tab-trail';
 
 export type WebViewHistoryInput = {
   currentIndex: number;
@@ -15,7 +17,7 @@ export type WebViewHistoryInput = {
 };
 
 export type BackHistoryEntry = {
-  /** Steps to pass to `goBackOrForward` (always negative). */
+  /** Steps to pass to `goBackOrForward` (negative); 0 for a page only the trail knows, which is loaded again. */
   steps: number;
   url: string;
   title: string;
@@ -51,4 +53,23 @@ export function buildBackHistory(
     });
   }
   return out;
+}
+
+/**
+ * The WebView's pages, then the trail's older ones it no longer has (all of them when its list is empty). Both are
+ * walked together: the WebView also lists pages the trail leaves out (an error page), and those must not hide what
+ * comes before them.
+ */
+export function withTrail(
+  native: readonly BackHistoryEntry[],
+  trail: readonly TrailPage[],
+  limit: number = BACK_HISTORY_LIMIT,
+): BackHistoryEntry[] {
+  let from = 0;
+  for (const entry of native) {
+    const meets = trail.findIndex((page, index) => index >= from && isSamePage(page, entry));
+    if (meets >= 0) from = meets + 1;
+  }
+  const older = trail.slice(from).filter((page) => isListable(page.url));
+  return [...native, ...older.map((page) => ({ steps: 0, url: page.url, title: page.title.trim() }))].slice(0, limit);
 }

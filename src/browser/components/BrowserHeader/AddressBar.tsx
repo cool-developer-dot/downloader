@@ -30,6 +30,7 @@ import { normalizeAddressBarPosition } from '@/browser/address-bar/address-bar-s
 import { splitForDomainHighlight } from '@/browser/address-bar/domain';
 import { EngineBadge } from '@/browser/components/EngineBadge';
 import { useSearchEngineDefinition } from '@/browser/hooks/useSearchEngineDefinition';
+import { selectCurrentUrl, useBrowserStore } from '@/browser/stores';
 import { useSettingsStore } from '@/store/settings';
 
 import { OmniboxTrailing } from './OmniboxTrailing';
@@ -84,14 +85,16 @@ export const AddressBar = memo(function AddressBar({
     dismissSuggestions,
   } = useAddressBar();
 
+  const currentUrl = useBrowserStore(selectCurrentUrl);
   const focusProgress = useSharedValue(0);
   const position = normalizeAddressBarPosition(useSettingsStore((state) => state.addressBarPosition));
   // Follows an engine change in Browser settings (B5).
   const engine = useSearchEngineDefinition();
   // B4 #37: the registrable domain in full colour, the rest dimmed (not while editing).
+  const highlightOn = useSettingsStore((state) => state.domainHighlight !== false);
   const highlight = useMemo(
-    () => (!isFocused && value ? splitForDomainHighlight(value) : null),
-    [isFocused, value],
+    () => (highlightOn && !isFocused && value ? splitForDomainHighlight(value) : null),
+    [highlightOn, isFocused, value],
   );
   const showEngineBadge = !isFocused && !value;
 
@@ -207,7 +210,12 @@ export const AddressBar = memo(function AddressBar({
               },
             ]}>
             {highlight.before}
-            <Text style={{ color: highlight.idnWarning ? theme.colors.warning : theme.colors.textPrimary }}>
+            {/* #37: bold as well as darker — the colour alone was hard to see in several themes. */}
+            <Text
+              style={{
+                fontFamily: theme.typography.label.fontFamily,
+                color: highlight.idnWarning ? theme.colors.warning : theme.colors.textPrimary,
+              }}>
               {highlight.domain}
             </Text>
             {highlight.after}
@@ -263,6 +271,7 @@ export const AddressBar = memo(function AddressBar({
         onClear={clear}
         onSelect={selectSuggestion}
         onDismiss={dismissSuggestions}
+        offerPaste={draft.length === 0 || draft === currentUrl}
       />
     </Box>
   );

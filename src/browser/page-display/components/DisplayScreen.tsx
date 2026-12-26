@@ -1,15 +1,18 @@
 import { memo, useCallback, useMemo, useState } from 'react';
-import { AccessibilityInfo, ToastAndroid, View } from 'react-native';
+import { View } from 'react-native';
 
 import { Text } from '@/components/base/Text';
-import { DsHeader, DsRow, DsRowGroup, DsScreen } from '@/design';
+import { SectionSheet } from '@/browser/settings-screens/SectionSheet';
+import { DsCard, DsText } from '@/design';
+import { GuideScreen, useGuideSwitches, type GuideBindings } from '@/guide';
 import { RadioRow } from '@/browser/startup/components/RadioRow';
 import { SheetFrame } from '@/browser/startup/components/SheetFrame';
 import { StartPageBackgroundSheet } from '@/browser/startup/components/StartPageBackgroundSheet';
 import { PercentSlider } from '@/browser/tab-sound/components/PercentSlider';
 import { useTranslation, type TranslationKey } from '@/localization';
-import { navigation, routePaths } from '@/navigation';
 import { ChoiceSheet, type ChoiceOption } from '@/screens/settings/browser-settings/ChoiceSheet';
+import { SitesSheet } from '@/screens/settings/browser-settings/PageDisplaySettingsSection';
+import { LanguageInputSection } from '@/screens/settings/browser-settings/UrduSettingsSection';
 import { useSettingsStore } from '@/store/settings';
 
 import {
@@ -22,6 +25,7 @@ import {
   normalizePageBrightness,
   normalizePageFontStyle,
   normalizeTextZoom,
+  parseSiteDisplays,
   PAGE_FONT_STYLES,
   TEXT_ZOOM_MAX,
   TEXT_ZOOM_MIN,
@@ -49,16 +53,11 @@ const FILTER_LABELS: Record<ColorFilter, TranslationKey> = {
 const TEXT_ZOOM_CHOICES: string[] = [];
 for (let zoom = TEXT_ZOOM_MIN; zoom <= TEXT_ZOOM_MAX; zoom += TEXT_ZOOM_STEP) TEXT_ZOOM_CHOICES.push(String(zoom));
 
-type Sheet = 'fontSize' | 'fontStyle' | 'filters' | 'brightness' | 'background' | null;
-
-function toast(message: string): void {
-  ToastAndroid.show(message, ToastAndroid.SHORT);
-  AccessibilityInfo.announceForAccessibility(message);
-}
+type Sheet = 'fontSize' | 'fontStyle' | 'filters' | 'brightness' | 'background' | 'urduInput' | 'sites' | null;
 
 /**
- * Design 39 "Display & Urdu" — the browser's reading-comfort settings (B16 Page display, B21 start page background)
- * as the design's rows. Every value is the settings store's; the pickers are the ones Browser settings uses.
+ * Guide screen 39 "Display & Urdu": how pages look (B16 Page display, B21 start page background) and Urdu reading and
+ * typing. Every value is the settings store's; the night light's strength is under its switch while it is on.
  */
 export const DisplayScreen = memo(function DisplayScreen() {
   const { t } = useTranslation();
@@ -76,7 +75,15 @@ export const DisplayScreen = memo(function DisplayScreen() {
 
   const [sheet, setSheet] = useState<Sheet>(null);
   const close = useCallback(() => setSheet(null), []);
-  const openSettings = useCallback(() => navigation.push(routePaths.browserSettings), []);
+  const spellCheck = useSettingsStore((s) => s.spellCheck !== false);
+  const sitesRaw = useSettingsStore((s) => s.pageDisplaySites);
+  const sites = Object.keys(parseSiteDisplays(sitesRaw)).length;
+  const switches = useGuideSwitches({
+    f272: { value: urdu, onChange: (next) => update('pageUrduNastaliq', next), text: 'browserPageDisplay.urduHint' },
+    f237: { value: spellCheck, onChange: (next) => update('spellCheck', next), text: 'browserStartup.spellCheckHint' },
+    f165: { value: forceZoom, onChange: (next) => update('pageForceZoom', next), text: 'browserPageDisplay.forceZoomHint' },
+    f169: { value: reflow, onChange: (next) => update('pageTextReflow', next), text: 'browserPageDisplay.reflowHint' },
+  });
 
   const zoomOptions = useMemo(
     (): ChoiceOption<string>[] => TEXT_ZOOM_CHOICES.map((value) => ({ value, label: `${value}%` })),
@@ -87,65 +94,53 @@ export const DisplayScreen = memo(function DisplayScreen() {
     [t],
   );
 
-  return (
-    <DsScreen testID="display-screen">
-      <DsHeader
-        title={t('lightDisplay.title')}
-        subtitle={t('lightDisplay.subtitle')}
-        action={{ icon: 'settings', accessibilityLabel: t('lightDisplay.settingsA11y'), onPress: openSettings, testID: 'display-settings' }}
-      />
-      <DsRowGroup testID="display-rows">
-        <DsRow
-          icon="type"
-          title={t('lightDisplay.fontSize')}
-          subtitle={`${textZoom}%`}
-          onPress={() => setSheet('fontSize')}
-          accessibilityLabel={`${t('lightDisplay.fontSize')}, ${t('browserPageDisplay.percentA11y', { value: textZoom })}`}
-          testID="display-font-size"
-        />
-        <DsRow
-          icon="type"
-          title={t('lightDisplay.fontStyle')}
-          subtitle={t(FONT_LABELS[fontStyle])}
-          onPress={() => setSheet('fontStyle')}
-          testID="display-font-style"
-        />
-        <DsRow
-          icon="pencil"
-          title={t('lightDisplay.urduFont')}
-          toggle={{ value: urdu, onValueChange: (next) => update('pageUrduNastaliq', next), accessibilityLabel: t('browserPageDisplay.urdu') }}
-          testID="display-urdu-font"
-        />
-        {/* Urdu typing works in every field (the keyboard's job); there is no off state, so the switch stays on. */}
-        <DsRow
-          icon="terminal"
-          title={t('lightDisplay.urduInput')}
-          toggle={{ value: true, onValueChange: () => toast(t('lightDisplay.urduInputAlwaysOn')), accessibilityLabel: t('lightDisplay.urduInput') }}
-          testID="display-urdu-input"
-        />
-        <DsRow
-          icon="search"
-          title={t('lightDisplay.zoomReflow')}
-          toggle={{
-            value: forceZoom && reflow,
-            onValueChange: (next) => {
-              update('pageForceZoom', next);
-              update('pageTextReflow', next);
-            },
-          }}
-          testID="display-zoom-reflow"
-        />
-        <DsRow
-          icon="moon"
-          title={t('lightDisplay.forceDark')}
-          toggle={{ value: forceDark !== 'off', onValueChange: (next) => update('pageForceDark', next ? 'on' : 'off') }}
-          testID="display-force-dark"
-        />
-        <DsRow icon="sliders-vertical" title={t('lightDisplay.filters')} onPress={() => setSheet('filters')} testID="display-filters" />
-        <DsRow icon="sun" title={t('lightDisplay.brightness')} onPress={() => setSheet('brightness')} testID="display-brightness" />
-        <DsRow icon="image" title={t('lightDisplay.background')} onPress={() => setSheet('background')} testID="display-background" />
-      </DsRowGroup>
+  const bindings: GuideBindings<39> = {
+    f164: { onPress: () => setSheet('fontSize'), value: `${textZoom}%`, testID: 'display-font-size' },
+    f170: { onPress: () => setSheet('fontStyle'), value: t(FONT_LABELS[fontStyle]), testID: 'display-font-style' },
+    f272: { ...switches.row('f272'), testID: 'display-urdu-font' },
+    f271: { onPress: () => setSheet('urduInput'), testID: 'display-urdu-input' },
+    f237: { ...switches.row('f237'), testID: 'display-spell-check' },
+    f165: { ...switches.row('f165'), testID: 'display-page-zoom' },
+    f169: { ...switches.row('f169'), testID: 'display-text-reflow' },
+    f163: { value: forceDark !== 'off', onChange: (next) => update('pageForceDark', next ? 'on' : 'off'), testID: 'display-force-dark' },
+    f179: { onPress: () => setSheet('filters'), value: t(FILTER_LABELS[filter]), testID: 'display-filters' },
+    f180: { value: night, onChange: (next) => update('pageNightLight', next), note: t('browserPageDisplay.nightLightHint'), testID: 'display-night' },
+    f181: { onPress: () => setSheet('brightness'), value: brightness === BRIGHTNESS_SYSTEM ? t('browserPageDisplay.phoneBrightness') : `${brightness}%`, testID: 'display-brightness' },
+    f245: { onPress: () => setSheet('background'), testID: 'display-background' },
+  };
 
+  return (
+    <GuideScreen
+      screen={39}
+      bindings={bindings}
+      testID="display-screen"
+      under={
+        night
+          ? {
+              hScreenComfort: (
+                <DsCard>
+                  <DsText variant="body">{t('browserPageDisplay.nightStrength', { value: strength })}</DsText>
+                  <PercentSlider
+                    value={strength}
+                    onChange={(value) => update('pageNightLightStrength', normalizeNightLightStrength(value))}
+                    accessibilityLabel={t('browserPageDisplay.nightStrength', { value: strength })}
+                    testID="display-night-strength"
+                  />
+                </DsCard>
+              ),
+            }
+          : undefined
+      }
+      other={[
+        { id: 'display-sites', label: t('browserPageDisplay.sites'), value: String(sites), onPress: () => setSheet('sites') },
+        {
+          id: 'display-force-dark-app',
+          label: t('guideNotes.forceDarkApp'),
+          note: t('guideNotes.forceDarkAppNote'),
+          value: forceDark === 'app',
+          onChange: (next) => update('pageForceDark', next ? 'app' : 'off'),
+        },
+      ]}>
       <ChoiceSheet
         visible={sheet === 'fontSize'}
         title={t('lightDisplay.fontSize')}
@@ -182,21 +177,6 @@ export const DisplayScreen = memo(function DisplayScreen() {
               ))}
             </View>
           </View>
-          <SwitchLine
-            title={t('browserPageDisplay.nightLight')}
-            hint={t('browserPageDisplay.nightLightHint')}
-            value={night}
-            onChange={(value) => update('pageNightLight', value)}
-            testID="display-night"
-          />
-          {night ? (
-            <PercentSlider
-              value={strength}
-              onChange={(value) => update('pageNightLightStrength', normalizeNightLightStrength(value))}
-              accessibilityLabel={t('browserPageDisplay.nightStrength', { value: strength })}
-              testID="display-night-strength"
-            />
-          ) : null}
         </View>
       </SheetFrame>
       <SheetFrame visible={sheet === 'brightness'} title={t('lightDisplay.brightness')} onClose={close} testID="display-brightness-sheet">
@@ -219,6 +199,12 @@ export const DisplayScreen = memo(function DisplayScreen() {
         </View>
       </SheetFrame>
       <StartPageBackgroundSheet visible={sheet === 'background'} onClose={close} />
-    </DsScreen>
+      <SectionSheet visible={sheet === 'urduInput'} title={t('guide.f271')} onClose={close} testID="display-urdu-input-sheet">
+        <LanguageInputSection />
+        <DsText variant="body">{t('lightDisplay.urduInputAlwaysOn')}</DsText>
+      </SectionSheet>
+      <SitesSheet visible={sheet === 'sites'} onClose={close} />
+      {switches.sheet}
+    </GuideScreen>
   );
 });

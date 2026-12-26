@@ -15,7 +15,7 @@ import { usePrivateVaultPrefs } from '@/private-vault/vault-prefs-store';
 import { useAppLockStore } from '@/security/app-lock';
 import { PrivateCheckbox } from '@/screens/private/PrivateCheckbox';
 
-import { announce } from '../announce';
+import { announce, stoppedByReadOnly } from '../announce';
 
 export type PrivateBatchMoveDialogProps = {
   /** The files to move; null when closed. */
@@ -46,7 +46,7 @@ export const PrivateBatchMoveDialog = memo(function PrivateBatchMoveDialog({ fil
   }, [onClose, progress]);
 
   const move = useCallback(async () => {
-    if (!files) return;
+    if (!files || stoppedByReadOnly()) return;
     const prefs = usePrivateVaultPrefs.getState();
     if (!prefs.dataLossAcknowledged) {
       if (!understood) return;

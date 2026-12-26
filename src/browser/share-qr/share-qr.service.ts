@@ -4,7 +4,7 @@ import * as Clipboard from 'expo-clipboard';
 import { getVidoraWeb, isVidoraWebAvailable } from '@modules/vidorax-web';
 
 import { getSearchEngine } from '@/browser/search/search-engines';
-import { loadUrlActiveTab } from '@/browser/services';
+import { openInTab } from '@/browser/services/pasted-link.service';
 import { translate } from '@/localization';
 import { withExpectedSystemScreen } from '@/security/app-lock/expected-system-screen';
 
@@ -113,12 +113,12 @@ export function closeScanResult(): void {
 
 export function openScannedUrl(url: string): void {
   closeScanResult();
-  loadUrlActiveTab(url);
+  openInTab(url);
 }
 
 export function searchScannedText(text: string): void {
   closeScanResult();
-  loadUrlActiveTab(getSearchEngine().buildSearchUrl(text.slice(0, 300)));
+  openInTab(getSearchEngine().buildSearchUrl(text.slice(0, 300)));
 }
 
 export async function copyScannedText(text: string): Promise<void> {

@@ -15,10 +15,13 @@ import { ONBOARDING_PAGE_COUNT } from './constants';
 import { OnboardingSurfacesProvider } from './onboarding-surfaces-context';
 import { GatewayScreen } from './gateway';
 import { LibraryScreen, type LibraryScreenHandle } from './library';
+import { PermissionsPage } from './setup/PermissionsPage';
+import { WelcomePage } from './setup/WelcomePage';
 import { TrustScreen } from './trust';
 
 /**
- * Cold-start cinematic splash pages (Splash 2–4): Gateway → Trust → Library.
+ * Cold-start cinematic splash pages (Splash 2–4): Gateway → Trust, the guide's Welcome (31) and Permissions (32), then
+ * Library, whose exit opens the app.
  * Surfaces follow selected theme (LIGHT / LOGO / neutral DARK).
  */
 export function OnboardingScreen() {
@@ -97,6 +100,10 @@ export function OnboardingScreen() {
           <GatewayScreen footer={footer} enabled />
         ) : pageIndex === 1 ? (
           <TrustScreen footer={footer} enabled />
+        ) : pageIndex === 2 ? (
+          <WelcomePage footer={footer} />
+        ) : pageIndex === 3 ? (
+          <PermissionsPage footer={footer} />
         ) : (
           <LibraryScreen ref={libraryRef} footer={footer} enabled />
         )}

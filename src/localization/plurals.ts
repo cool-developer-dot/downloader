@@ -35,6 +35,10 @@ export function resolvePluralForms(key: TranslationKey): {
       other: 'plurals.simultaneousDownloadsOther',
     };
   }
+  // Any other `…Other` text has its `…One` beside it.
+  if (key.endsWith('Other')) {
+    return { one: `${key.slice(0, -'Other'.length)}One` as TranslationKey, other: key };
+  }
   return {
     one: key,
     other: key,

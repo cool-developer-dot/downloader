@@ -79,6 +79,10 @@ export const ds = {
     thumbHeight: 45,
     hero: 45,
     stat: 34,
+    /** The placement guide's pills (26.5 dp drawn, a little taller to touch), its top-bar buttons and its rows. */
+    guidePill: 32,
+    guideTopPill: 28,
+    guideRow: 50,
   },
   stroke: {
     tile: 2,

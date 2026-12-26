@@ -1,5 +1,6 @@
 /**
- * VidoraX colour tokens — the six themes of the CEO's handoff `VidoraX-6-Themes-65-Screens.pdf`.
+ * VidoraX colour tokens — the six themes of the CEO's handoff `VidoraX-6-Themes-65-Screens.pdf`, and Blue, the colours
+ * of the client's placement guide `VidoraX-65-Screens-Placement-Guide.pdf`.
  *
  * Every theme draws the same 65 screens; only the colours change, so one builder (`designTheme`) turns a measured
  * palette into the full token set. The palettes were read from the PDF's vector data, not from screenshots:
@@ -11,6 +12,7 @@
  * - cream    — #FBF6EC page, #FFFDF8 cards, #C8321F accent
  * - midnight — #0D1424 page, #151D31 cards, #FF4A3D accent
  * - blush    — #FFF5F7 page, white cards, #E0313F accent
+ * - blue     — #F3F5FA page, white cards, #1D4ED8 accent; the header is an accent band, the bottom bar is white
  *
  * Green appears only as the semantic `success` (completed / positive status). Legacy `logo` preferences resolve to
  * `red` (`normalizeThemePreference`).
@@ -67,8 +69,13 @@ export type DesignPalette = {
   success: string;
   /** Dark page and cards (Android night mode, dark navigation / Paper bases, force-dark web pages). */
   dark: boolean;
-  /** `band`: the header and the bottom bar are painted in the accent with white text (the Red theme). */
-  chrome: 'flat' | 'band';
+  /**
+   * `band`: the header and the bottom bar are painted in the accent with white text (the Red theme).
+   * `top`: only the header is; the bottom bar stays on the card colour (the Blue theme).
+   */
+  chrome: 'flat' | 'band' | 'top';
+  /** Tabs of the bottom bar that aren't open. `textSecondary` when left out. */
+  navInactive?: string;
 };
 
 const semanticShared = {
@@ -80,7 +87,8 @@ const semanticShared = {
 
 /** Builds the token set every screen reads from one measured palette. */
 export function designTheme(p: DesignPalette) {
-  const band = p.chrome === 'band';
+  const band = p.chrome !== 'flat';
+  const bottomBand = p.chrome === 'band';
   return {
     ...semanticShared,
     success: p.success,
@@ -115,7 +123,7 @@ export function designTheme(p: DesignPalette) {
     cardBorder: p.cardBorder,
     textOnPrimary: WHITE,
     /** `band`: a full-width accent header (85 dp, white title) and an accent bottom bar with a white active pill. */
-    headerStyle: p.chrome,
+    headerStyle: (band ? 'band' : 'flat') as 'band' | 'flat',
     headerBackground: band ? p.accent : p.page,
     headerText: band ? WHITE : p.text,
     headerIcon: band ? WHITE : p.text,
@@ -124,18 +132,18 @@ export function designTheme(p: DesignPalette) {
     headerButtonBackground: band ? withAlpha(WHITE, 0.15) : p.card,
     headerButtonPressed: band ? withAlpha(WHITE, 0.28) : p.pressed,
     headerButtonBorder: band ? 'transparent' : p.cardBorder,
-    bottomNavBackground: band ? p.accent : p.card,
-    bottomNavActive: band ? WHITE : p.accent,
-    bottomNavInactive: band ? withAlpha(WHITE, 0.7) : p.textSecondary,
-    bottomNavBorder: band ? p.accent : p.divider,
-    bottomNavPressed: band ? withAlpha(WHITE, 0.14) : withAlpha(p.accent, 0.08),
-    bottomNavActivePill: band ? withAlpha(WHITE, 0.2) : 'transparent',
+    bottomNavBackground: bottomBand ? p.accent : p.card,
+    bottomNavActive: bottomBand ? WHITE : p.accent,
+    bottomNavInactive: bottomBand ? withAlpha(WHITE, 0.7) : p.navInactive ?? p.textSecondary,
+    bottomNavBorder: bottomBand ? p.accent : p.divider,
+    bottomNavPressed: bottomBand ? withAlpha(WHITE, 0.14) : withAlpha(p.accent, 0.08),
+    bottomNavActivePill: bottomBand ? withAlpha(WHITE, 0.2) : 'transparent',
     link: p.accent,
     statusBarStyle: (p.dark || band ? 'light' : 'dark') as 'light' | 'dark',
   } as const;
 }
 
-/** The six measured palettes, in the PDF's order. */
+/** The six measured palettes, in the PDF's order, then Blue as measured in the placement guide. */
 export const designPalettes = {
   light: {
     page: '#FAF9FB',
@@ -245,6 +253,25 @@ export const designPalettes = {
     dark: false,
     chrome: 'flat',
   },
+  blue: {
+    page: '#F3F5FA',
+    card: '#FFFFFF',
+    cardBorder: '#D9DEE9',
+    divider: '#D9DEE9',
+    accent: '#1D4ED8',
+    accentPressed: '#1A41B0',
+    accentSoft: '#E4EBFD',
+    accentMuted: '#5B8DEF',
+    text: '#161A24',
+    textSecondary: '#6B7385',
+    textDisabled: '#A3ABBD',
+    pressed: '#EDF1F9',
+    switchOff: '#C9D0DE',
+    success: '#12B76A',
+    dark: false,
+    chrome: 'top',
+    navInactive: '#6B7385',
+  },
 } as const satisfies Record<string, DesignPalette>;
 
 export const colors = {
@@ -254,6 +281,7 @@ export const colors = {
   cream: designTheme(designPalettes.cream),
   midnight: designTheme(designPalettes.midnight),
   blush: designTheme(designPalettes.blush),
+  blue: designTheme(designPalettes.blue),
 } as const;
 
 export type ThemeMode = keyof typeof colors;

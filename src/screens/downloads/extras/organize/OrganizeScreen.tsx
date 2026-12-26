@@ -1,19 +1,20 @@
 import { memo, useCallback, useMemo, useState } from 'react';
 
-import { DsHeader, DsRow, DsRowGroup, DsScreen } from '@/design';
 import { DUPLICATE_ACTIONS, type DuplicateAction } from '@/downloads/v2/duplicate-action';
 import { FILE_EXTENSION_CHOICES, normalizeFileExtensionChoice, type FileExtensionChoice } from '@/downloads/v2/file-extension';
 import { useDuplicateActionStore } from '@/downloads/v2/duplicate-action-store';
 import { useSaveLocationStore } from '@/downloads/v2/save-location-store';
 import { DOWNLOAD_RULES_ROUTE } from '@/screens/download-rules/route';
 import { navigation, routePaths } from '@/navigation';
+import { GuideScreen, useGuideSwitches, type GuideBindings } from '@/guide';
+import { ORGANIZE_BY, type OrganizeBy } from '@/files/organize/auto-organize';
 import { useTranslation } from '@/localization';
 import type { TranslationKey } from '@/localization/types';
+import { runAutoOrganize } from '@/screens/files/utils/auto-organize-runner';
 import { ChoiceSheet } from '@/screens/settings/browser-settings/ChoiceSheet';
 import { selectFileExtension, selectFilenameTemplate, useSettingsStore } from '@/store/settings';
 
 import { toast } from '../shared/toast';
-import { useSettingsHeaderAction } from '../shared/use-settings-header-action';
 
 import { FilenameTemplateModal } from './FilenameTemplateModal';
 
@@ -31,14 +32,19 @@ const DUPLICATE_HINTS: Record<DuplicateAction, TranslationKey> = {
   replace: 'duplicates.replaceSettingHint',
 };
 
+const ORGANIZE_LABELS: Record<OrganizeBy, TranslationKey> = {
+  type: 'fileManager.organizeByType',
+  site: 'fileManager.organizeBySite',
+  month: 'fileManager.organizeByMonth',
+};
+
 /**
- * Design 42 "Organize": the save-location copy's folder layout (Auto categorize / Per-type = #382 #383 `byType`,
- * Per-site = #384 `bySite`), the filename template (H10), the duplicate action (H12), the size filter (download rules),
- * Tags (Files' own tags: Search finds them) and Custom extension (#494) — Urdu names are always kept (required).
+ * Guide screen 42 "Auto organize". Downloads: the save-location copy's folder layout (#382 / #383 by type, #384 by
+ * site), the filename template (H10), the duplicate action (H12), the size filter (download rules), tags and the
+ * extension (#494). Files: finished downloads go into folders on their own (#937), by type, site or month (#938 / #943).
  */
 export const OrganizeScreen = memo(function OrganizeScreen() {
   const { t } = useTranslation();
-  const settingsAction = useSettingsHeaderAction();
   const byType = useSaveLocationStore((s) => s.byType);
   const bySite = useSaveLocationStore((s) => s.bySite);
   const template = useSettingsStore(selectFilenameTemplate);
@@ -78,60 +84,47 @@ export const OrganizeScreen = memo(function OrganizeScreen() {
     [t],
   );
 
-  return (
-    <DsScreen testID="organize-screen">
-      <DsHeader title={t('lightOrganize.title')} subtitle={t('lightOrganize.subtitle')} action={settingsAction} />
-      <DsRowGroup testID="organize-rows">
-        <DsRow
-          icon="folder"
-          title={t('lightOrganize.autoCategorize')}
-          toggle={{ value: byType, onValueChange: setByType }}
-          testID="organize-auto-categorize"
-        />
-        <DsRow
-          icon="folder"
-          title={t('lightOrganize.perTypeFolder')}
-          subtitle={t('lightOrganize.perTypeFolderHint')}
-          toggle={{ value: byType, onValueChange: setByType }}
-          testID="organize-per-type"
-        />
-        <DsRow
-          icon="globe"
-          title={t('lightOrganize.perSiteFolder')}
-          toggle={{ value: bySite, onValueChange: setBySite }}
-          testID="organize-per-site"
-        />
-        <DsRow
-          icon="tag"
-          title={t('downloadNaming.template')}
-          subtitle={template}
-          onPress={() => setTemplateOpen(true)}
-          testID="organize-template"
-        />
-        <DsRow
-          icon="layers"
-          title={t('lightOrganize.duplicateAction')}
-          subtitle={t(DUPLICATE_LABELS[duplicateAction])}
-          onPress={() => setDuplicateOpen(true)}
-          testID="organize-duplicate"
-        />
-        <DsRow
-          icon="sliders-vertical"
-          title={t('lightOrganize.sizeFilter')}
-          subtitle={t('lightDownloadSettings.rulesSub')}
-          onPress={() => navigation.push(DOWNLOAD_RULES_ROUTE)}
-          testID="organize-size-filter"
-        />
-        <DsRow icon="tag" title={t('organize.tags')} onPress={openTags} testID="organize-tags" />
-        <DsRow
-          icon="type"
-          title={t('lightOrganize.customExtensionUrdu')}
-          subtitle={`${extension === 'auto' ? t('downloadNaming.extensionAuto') : `.${extension}`} · ${t('lightOrganize.urduAlwaysOn')}`}
-          onPress={() => setExtensionOpen(true)}
-          testID="organize-urdu-filenames"
-        />
-      </DsRowGroup>
+  const autoOrganize = useSettingsStore((state) => state.autoOrganizeFiles === true);
+  const organizeBy = useSettingsStore((state) => state.autoOrganizeBy);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const setAuto = useCallback((on: boolean, by?: OrganizeBy) => {
+    const update = useSettingsStore.getState().updateSetting;
+    if (by) update('autoOrganizeBy', by);
+    update('autoOrganizeFiles', on);
+    if (on) void runAutoOrganize();
+  }, []);
+  const ruleOptions = useMemo(() => ORGANIZE_BY.map((value) => ({ value, label: t(ORGANIZE_LABELS[value]) })), [t]);
 
+  const switches = useGuideSwitches({
+    f383: { value: byType, onChange: setByType, text: t('lightOrganize.perTypeFolderHint') },
+    f384: { value: bySite, onChange: setBySite, text: t('guideInfo.perSiteFolder') },
+  });
+  const bindings: GuideBindings<42> = {
+    f382: { value: byType, onChange: setByType, testID: 'organize-auto-categorize' },
+    f383: { ...switches.row('f383'), testID: 'organize-per-type' },
+    f384: { ...switches.row('f384'), testID: 'organize-per-site' },
+    f379: { onPress: () => setTemplateOpen(true), value: template, testID: 'organize-template' },
+    f386: { onPress: () => setDuplicateOpen(true), value: t(DUPLICATE_LABELS[duplicateAction]), testID: 'organize-duplicate' },
+    f396: { onPress: () => navigation.push(DOWNLOAD_RULES_ROUTE), note: t('lightDownloadSettings.rulesSub'), testID: 'organize-size-filter' },
+    f387: { onPress: openTags, testID: 'organize-tags' },
+    f494: {
+      onPress: () => setExtensionOpen(true),
+      value: extension === 'auto' ? t('downloadNaming.extensionAuto') : `.${extension}`,
+      note: t('lightOrganize.urduAlwaysOn'),
+      testID: 'organize-urdu-filenames',
+    },
+    f937: { value: autoOrganize, onChange: (value) => setAuto(value), note: t('guideNotes.autoOrganize'), testID: 'organize-auto' },
+    f938: { onPress: () => setRulesOpen(true), value: t(ORGANIZE_LABELS[organizeBy]), testID: 'organize-rules' },
+    f943: {
+      value: autoOrganize && organizeBy === 'month',
+      onChange: (value) => setAuto(value || autoOrganize, value ? 'month' : 'type'),
+      note: t('guideNotes.autoDateFolders'),
+      testID: 'organize-date-folders',
+    },
+  };
+
+  return (
+    <GuideScreen screen={42} bindings={bindings} testID="organize-screen">
       <FilenameTemplateModal visible={templateOpen} onClose={() => setTemplateOpen(false)} />
       <ChoiceSheet
         visible={duplicateOpen}
@@ -151,6 +144,16 @@ export const OrganizeScreen = memo(function OrganizeScreen() {
         onClose={() => setExtensionOpen(false)}
         testID="organize-extension-sheet"
       />
-    </DsScreen>
+      <ChoiceSheet
+        visible={rulesOpen}
+        title={t('guide.f938')}
+        options={ruleOptions}
+        value={organizeBy}
+        onSelect={(value) => setAuto(autoOrganize, value)}
+        onClose={() => setRulesOpen(false)}
+        testID="organize-rules-sheet"
+      />
+      {switches.sheet}
+    </GuideScreen>
   );
 });

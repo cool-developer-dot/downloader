@@ -4,7 +4,7 @@ import { ToastAndroid, View } from 'react-native';
 import { browserMediaActionService } from '@/browser/media-actions/browser-media-action.service';
 import { previewBrowserDownloadTitle } from '@/browser/media-actions/browser-media-download.service';
 import { directMediaFileTitle } from '@/browser/media-actions/download-title';
-import { DsChip, DsChipRow, DsRow, DsRowGroup, DsSearchField, DsText, ds } from '@/design';
+import { DsCard, DsChip, DsChipRow, DsSearchField, DsText } from '@/design';
 import { resolveDisplayTitle, type AnalyzedMediaSelection, type DownloadQualityOption } from '@/downloads/quality';
 import type { GalleryChoice, WifiChoice } from '@/downloads/v2/download-options';
 import {
@@ -13,6 +13,7 @@ import {
   useDownloadOptionsDraft,
 } from '@/downloads/v2/download-options-store';
 import { applyFilenameTemplate, MAX_NAME_LENGTH, sanitizeFileName } from '@/downloads/v2/filename-template';
+import { GuideGroups, GuideOther, type GuideBindings } from '@/guide';
 import { useTranslation } from '@/localization';
 import type { TranslationKey } from '@/localization/types';
 import { useFoldersStore } from '@/store/organization/folders';
@@ -49,18 +50,23 @@ function previewTitle(
 }
 
 /**
- * Quality sheet → the design's second card (design 33): Rename (#296), Save to (#155) and the Trim · Subtitle ·
- * Metadata toggle, which opens the rest of the options (H8: per-download Save to Gallery and Wi-Fi only, #480).
- * The controls are live for a browser offer (the v2 handoff applies the draft); for a pasted link, which has no
- * draft today, the rows show the values and say how to rename or file it after it downloads. Left alone, nothing
- * changes.
+ * Guide screen 33 "Choose": Rename Before Download (#296), Choose Save Location (#155 / #297), Preview Before Download
+ * (#381) and Subtitle Download (#370), then this download's own gallery and Wi-Fi choices (H8, #480). The name and
+ * the folder are live for a browser offer (the v2 handoff applies the draft); for a pasted link, which has no draft
+ * today, the rows show the values and say how to rename or file it after it downloads. Left alone, nothing changes.
  */
 export const DownloadOptionsPanel = memo(function DownloadOptionsPanel({
   selection,
   selectedOption,
+  onPreview,
+  subtitlesOn,
+  onSubtitles,
 }: {
   selection: AnalyzedMediaSelection;
   selectedOption: DownloadQualityOption | null;
+  onPreview: () => void;
+  subtitlesOn: boolean;
+  onSubtitles: () => void;
 }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
@@ -138,102 +144,112 @@ export const DownloadOptionsPanel = memo(function DownloadOptionsPanel({
     [live, notYet],
   );
 
+  const bindings: GuideBindings<33> = {
+    f296: { onPress: onRename, note: name, hint: t('lightVideoSheet.renameHint'), testID: 'quality-download-options-rename' },
+    f297: { onPress: onSaveTo, value: folderLabel, hint: t('lightVideoSheet.saveToHint'), testID: 'quality-download-options-folder' },
+    f381: { onPress: onPreview, disabled: !selectedOption?.downloadable, testID: 'quality-download-options-preview' },
+    f370: { onPress: onSubtitles, value: subtitlesOn ? t('common.on') : t('common.off'), testID: 'quality-chip-subtitles' },
+  };
+
   return (
-    <DsRowGroup testID="quality-download-options">
-      <DsRow
-        icon="pencil"
-        title={t('lightVideoSheet.rename')}
-        subtitle={name}
-        onPress={onRename}
-        accessibilityHint={t('lightVideoSheet.renameHint')}
-        testID="quality-download-options-rename"
+    <View style={{ gap: 14 }} testID="quality-download-options">
+      <GuideGroups
+        screen={33}
+        bindings={bindings}
+        under={{
+          hChoose: (
+            <>
+              {editingName && live && identity ? (
+                <DsCard>
+                  <View style={{ gap: 6 }}>
+                    <DsSearchField
+                      icon={null}
+                      value={name}
+                      onChangeText={(text) => updateDownloadOptionsDraft({ identity, title: text, titleEdited: true })}
+                      maxLength={MAX_NAME_LENGTH}
+                      placeholder={prefill}
+                      accessibilityLabel={t('downloadOptions.name')}
+                      testID="quality-download-options-name"
+                    />
+                    <DsText variant="rowSub">{t('downloadOptions.nameHint')}</DsText>
+                  </View>
+                </DsCard>
+              ) : null}
+              {choosingFolder && live && identity ? (
+                <DsCard>
+                  <View>
+                    <DsChipRow scroll={false}>
+                      <DsChip
+                        label={t('downloadOptions.unfiled')}
+                        selected={folderId == null}
+                        onPress={() => updateDownloadOptionsDraft({ identity, folderId: null })}
+                        testID="quality-download-options-folder-unfiled"
+                      />
+                      {folderIds.map((id) => {
+                        const folder = foldersById[id];
+                        return folder ? (
+                          <DsChip
+                            key={id}
+                            label={folder.name}
+                            selected={folderId === id}
+                            onPress={() => updateDownloadOptionsDraft({ identity, folderId: id })}
+                            testID={`quality-download-options-folder-${id}`}
+                          />
+                        ) : null;
+                      })}
+                    </DsChipRow>
+                  </View>
+                </DsCard>
+              ) : null}
+            </>
+          ),
+        }}
       />
-      {editingName && live && identity ? (
-        <View style={{ padding: ds.space.cardPad, gap: 6 }}>
-          <DsSearchField
-            icon={null}
-            value={name}
-            onChangeText={(text) => updateDownloadOptionsDraft({ identity, title: text, titleEdited: true })}
-            maxLength={MAX_NAME_LENGTH}
-            placeholder={prefill}
-            accessibilityLabel={t('downloadOptions.name')}
-            testID="quality-download-options-name"
-          />
-          <DsText variant="rowSub">{t('downloadOptions.nameHint')}</DsText>
-        </View>
-      ) : null}
-      <DsRow
-        icon="folder"
-        title={t('lightVideoSheet.saveTo')}
-        subtitle={folderLabel}
-        onPress={onSaveTo}
-        accessibilityHint={t('lightVideoSheet.saveToHint')}
-        testID="quality-download-options-folder"
-      />
-      {choosingFolder && live && identity ? (
-        <View style={{ padding: ds.space.cardPad }}>
-          <DsChipRow scroll={false}>
-            <DsChip
-              label={t('downloadOptions.unfiled')}
-              selected={folderId == null}
-              onPress={() => updateDownloadOptionsDraft({ identity, folderId: null })}
-              testID="quality-download-options-folder-unfiled"
-            />
-            {folderIds.map((id) => {
-              const folder = foldersById[id];
-              return folder ? (
-                <DsChip
-                  key={id}
-                  label={folder.name}
-                  selected={folderId === id}
-                  onPress={() => updateDownloadOptionsDraft({ identity, folderId: id })}
-                  testID={`quality-download-options-folder-${id}`}
-                />
-              ) : null;
-            })}
-          </DsChipRow>
-        </View>
-      ) : null}
-      <DsRow
-        icon="scissors"
-        title={t('lightVideoSheet.trim')}
-        subtitle={changed ? t('downloadOptions.changed') : undefined}
-        toggle={{ value: expanded && live, onValueChange: onToggle, accessibilityLabel: t('lightVideoSheet.trim') }}
-        accessibilityHint={t('lightVideoSheet.trimHint')}
-        testID="quality-download-options-toggle"
+      <GuideOther
+        items={[
+          {
+            id: 'quality-download-options-toggle',
+            label: t('guideNotes.sheetMore'),
+            note: changed ? t('downloadOptions.changed') : undefined,
+            value: expanded && live,
+            onChange: onToggle,
+          },
+        ]}
       />
       {expanded && live && identity ? (
-        <View style={{ padding: ds.space.cardPad, gap: 12 }}>
-          <View style={{ gap: 6 }}>
-            <DsText variant="rowSub">{t('downloadOptions.gallery')}</DsText>
-            <DsChipRow scroll={false}>
-              {GALLERY_CHOICES.map((choice) => (
-                <DsChip
-                  key={choice.value}
-                  label={t(choice.label)}
-                  selected={(current?.saveToGallery ?? 'default') === choice.value}
-                  onPress={() => updateDownloadOptionsDraft({ identity, saveToGallery: choice.value })}
-                  testID={`quality-download-options-gallery-${choice.value}`}
-                />
-              ))}
-            </DsChipRow>
+        <DsCard>
+          <View style={{ gap: 12 }}>
+            <View style={{ gap: 6 }}>
+              <DsText variant="rowSub">{t('downloadOptions.gallery')}</DsText>
+              <DsChipRow scroll={false}>
+                {GALLERY_CHOICES.map((choice) => (
+                  <DsChip
+                    key={choice.value}
+                    label={t(choice.label)}
+                    selected={(current?.saveToGallery ?? 'default') === choice.value}
+                    onPress={() => updateDownloadOptionsDraft({ identity, saveToGallery: choice.value })}
+                    testID={`quality-download-options-gallery-${choice.value}`}
+                  />
+                ))}
+              </DsChipRow>
+            </View>
+            <View style={{ gap: 6 }}>
+              <DsText variant="rowSub">{t('downloadOptions.wifiOnly')}</DsText>
+              <DsChipRow scroll={false}>
+                {WIFI_CHOICES.map((choice) => (
+                  <DsChip
+                    key={choice.value}
+                    label={t(choice.label)}
+                    selected={(current?.wifiOnly ?? 'default') === choice.value}
+                    onPress={() => updateDownloadOptionsDraft({ identity, wifiOnly: choice.value })}
+                    testID={`quality-download-options-wifi-${choice.value}`}
+                  />
+                ))}
+              </DsChipRow>
+            </View>
           </View>
-          <View style={{ gap: 6 }}>
-            <DsText variant="rowSub">{t('downloadOptions.wifiOnly')}</DsText>
-            <DsChipRow scroll={false}>
-              {WIFI_CHOICES.map((choice) => (
-                <DsChip
-                  key={choice.value}
-                  label={t(choice.label)}
-                  selected={(current?.wifiOnly ?? 'default') === choice.value}
-                  onPress={() => updateDownloadOptionsDraft({ identity, wifiOnly: choice.value })}
-                  testID={`quality-download-options-wifi-${choice.value}`}
-                />
-              ))}
-            </DsChipRow>
-          </View>
-        </View>
+        </DsCard>
       ) : null}
-    </DsRowGroup>
+    </View>
   );
 });

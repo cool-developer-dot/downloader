@@ -22,19 +22,21 @@ export type PlayerQuickAction = {
 
 export type PlayerQuickActionsProps = {
   actions: readonly PlayerQuickAction[];
+  /** #710 One-Hand Mode: just above the play buttons, low at the same side. */
+  oneHand?: boolean;
 };
 
 /**
  * The one-tap buttons on the video, along its top start edge under the top bar: lock, mute, audio only, speed and
  * subtitles (the user's Customize controls choices decide lock, mute and speed). Everything else is under ⋮.
  */
-export const PlayerQuickActions = memo(function PlayerQuickActions({ actions }: PlayerQuickActionsProps) {
+export const PlayerQuickActions = memo(function PlayerQuickActions({ actions, oneHand = false }: PlayerQuickActionsProps) {
   const theme = useTheme();
   if (actions.length === 0) {
     return null;
   }
   return (
-    <View pointerEvents="box-none" style={styles.wrap} testID="player-quick-actions">
+    <View pointerEvents="box-none" style={[styles.wrap, oneHand ? styles.wrapOneHand : null]} testID="player-quick-actions">
         {actions.map((action) => (
           <Pressable
             key={action.id}
@@ -66,6 +68,7 @@ export const PlayerQuickActions = memo(function PlayerQuickActions({ actions }: 
 
 const styles = StyleSheet.create({
   wrap: { position: 'absolute', top: ROW_TOP, start: 12, zIndex: 4, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  wrapOneHand: { top: undefined, start: undefined, end: 12, bottom: 76 },
   button: {
     minWidth: 44,
     height: 44,

@@ -1,7 +1,8 @@
 import { memo, useCallback } from 'react';
 import { TextInput, View } from 'react-native';
 
-import { DsButton, DsButtonRow, DsCard, DsCheckTile, DsRow, DsRowGroup, DsSectionLabel, DsText, ds } from '@/design';
+import { shortLink } from '@/browser/services/plain-file-link';
+import { DsButton, DsButtonRow, DsCard, DsCheckTile, DsRow, DsRowGroup, DsSectionLabel, DsText, ds, type DsIconName } from '@/design';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
 import type { TranslationKey } from '@/localization/types';
@@ -18,15 +19,21 @@ const OUTCOME_LABEL: Record<string, TranslationKey> = {
   refused: 'linkIntake.outcomeRefused',
 };
 
+const ROW_ICON: Record<string, DsIconName> = { added: 'check', duplicate: 'check', 'needs-review': 'globe', refused: 'ban' };
+
 export function batchRowLabel(row: BatchRow, t: (key: TranslationKey) => string): string {
   if (row.status === 'pending') return t('linkIntake.statusWaiting');
   if (row.status === 'running') return t('linkIntake.statusChecking');
   if (row.result?.detail === 'SIZE_RULE') return t('bulkAdd.skippedBySize');
   if (row.result?.detail === 'NOT_FOUND') return t('bulkAdd.notFound');
+  if (row.result?.detail === 'TRANSIENT_FAILURE') return t('bulkAdd.noAnswer');
+  if (row.result?.detail === 'FILE_SAVED') return t('bulkAdd.fileSaved');
+  if (row.result?.detail === 'PROGRAM_FILE') return t('bulkAdd.programFile');
+  if (row.result?.detail === 'PROTECTED_FILE') return t('bulkAdd.protectedFile');
   return row.result ? t(OUTCOME_LABEL[row.result.outcome] ?? 'linkIntake.outcomeReview') : '';
 }
 
-function playlistNoticeText(notice: PlaylistNotice, t: (key: TranslationKey, values?: Record<string, number>) => string): string | null {
+export function playlistNoticeText(notice: PlaylistNotice, t: (key: TranslationKey, values?: Record<string, number>) => string): string | null {
   if (!notice) return null;
   if (notice.kind === 'loaded') return t('bulkAdd.playlistLoaded', { count: notice.count });
   if (notice.kind === 'stream') return t('bulkAdd.playlistStream');
@@ -46,15 +53,14 @@ export type BatchAddBodyProps = {
 };
 
 /**
- * Batch Add (#292 / #293) as design-kit blocks: the links field (numbered patterns #485 and `link | mirror` lines
- * #347), Import from file · Check and add (or Stop), Open playlist (#368) and Download rules (#505), the choice of
- * which links to add (#369), the result rows and the "needs review" rows. Shown on its own screen
- * (`/downloads/batch-add`) and under the Batch chip of Add download (design 11); both drive the same `useBatchAdd`.
+ * Batch Add (#292) as design-kit blocks: the links field (numbered patterns #485 and `link | mirror` lines #347),
+ * Check and add (or Stop), Open playlist (#368) and Download rules (#505), the choice of which links to add (#369),
+ * and the result rows (tapping one that needs review opens it in the browser). Import Links from File (#293) is on the Add screen and lands here.
  */
 export const BatchAddBody = memo(function BatchAddBody({ batch, testID = 'batch-add' }: BatchAddBodyProps) {
   const theme = useTheme();
   const { t, rtl } = useTranslation();
-  const reviewRows = batch.rows.filter((row) => row.result?.outcome === 'needs-review');
+  const hasReview = batch.rows.some((row) => row.result?.outcome === 'needs-review');
   const notice = playlistNoticeText(batch.playlistNotice, t);
   const showChoice = !batch.running && batch.rows.length === 0 && batch.candidates.length > 1;
   const openRules = useCallback(() => navigation.push(DOWNLOAD_RULES_ROUTE), []);
@@ -126,29 +132,18 @@ export const BatchAddBody = memo(function BatchAddBody({ batch, testID = 'batch-
           {notice}
         </DsText>
       ) : null}
-      <DsButtonRow>
+      {batch.running ? (
+        <DsButton label={t('linkIntake.stop')} variant="secondary" fullWidth onPress={batch.stop} testID={`${testID}-stop`} />
+      ) : (
         <DsButton
-          label={t('linkIntake.importFile')}
-          variant="secondary"
-          icon="file-text"
-          flex
-          onPress={() => void batch.importFromFile()}
-          disabled={batch.running}
-          testID={`${testID}-import-file`}
+          label={t(batch.rows.length > 0 && batch.remaining > 0 ? 'bulkAdd.tryRest' : 'linkIntake.start')}
+          icon="download"
+          fullWidth
+          onPress={() => void batch.start()}
+          disabled={batch.remaining === 0}
+          testID={`${testID}-start`}
         />
-        {batch.running ? (
-          <DsButton label={t('linkIntake.stop')} variant="secondary" flex onPress={batch.stop} testID={`${testID}-stop`} />
-        ) : (
-          <DsButton
-            label={t('linkIntake.start')}
-            icon="download"
-            flex
-            onPress={() => void batch.start()}
-            disabled={batch.links.length === 0}
-            testID={`${testID}-start`}
-          />
-        )}
-      </DsButtonRow>
+      )}
       {showChoice ? (
         <View style={{ gap: ds.space.stack }} testID={`${testID}-choice`}>
           <DsSectionLabel>{t('bulkAdd.choose')}</DsSectionLabel>
@@ -177,48 +172,28 @@ export const BatchAddBody = memo(function BatchAddBody({ batch, testID = 'batch-
           </DsRowGroup>
         </View>
       ) : null}
-      {batch.fileError ? (
-        <DsText variant="body" color="primary" accessibilityLiveRegion="polite">
-          {batch.fileError === 'too-large' ? t('linkIntake.fileTooLarge') : t('linkIntake.fileUnreadable')}
-        </DsText>
-      ) : null}
-
       {batch.rows.length > 0 ? (
         <View style={{ gap: ds.space.stack }}>
           <DsSectionLabel>{t('linkIntake.results')}</DsSectionLabel>
+          {hasReview ? <DsText variant="rowSub">{t('linkIntake.needsReviewHint')}</DsText> : null}
           <DsRowGroup>
             {batch.rows.map((row) => (
               <DsRow
                 key={row.url}
-                icon={row.result?.outcome === 'added' ? 'check' : row.result?.outcome === 'refused' ? 'ban' : 'link'}
-                title={row.result?.title || batch.titles[row.url] || row.url}
+                icon={ROW_ICON[row.result?.outcome ?? ''] ?? 'link'}
+                title={row.result?.title || batch.titles[row.url] || shortLink(row.url)}
                 subtitle={batchRowSubtitle(row, t)}
-                trailing="none"
+                maxLines={2}
+                trailing={row.result?.outcome === 'needs-review' ? undefined : 'none'}
+                onPress={row.result?.outcome === 'needs-review' ? () => batch.openInBrowser(row.url) : undefined}
                 accessibilityLabel={`${row.url}. ${batchRowLabel(row, t)}`}
+                testID={`${testID}-row-${row.url}`}
               />
             ))}
           </DsRowGroup>
         </View>
       ) : null}
 
-      {reviewRows.length > 0 ? (
-        <View style={{ gap: ds.space.stack }}>
-          <DsSectionLabel>{t('linkIntake.needsReview')}</DsSectionLabel>
-          <DsText variant="body">{t('linkIntake.needsReviewHint')}</DsText>
-          <DsRowGroup>
-            {reviewRows.map((row) => (
-              <DsRow
-                key={`review-${row.url}`}
-                icon="globe"
-                title={row.url}
-                subtitle={t('linkIntake.open')}
-                onPress={() => batch.openInBrowser(row.url)}
-                testID={`${testID}-open-${row.url}`}
-              />
-            ))}
-          </DsRowGroup>
-        </View>
-      ) : null}
     </>
   );
 });

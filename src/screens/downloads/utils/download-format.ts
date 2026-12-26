@@ -266,7 +266,8 @@ export function buildMetaLine(item: DownloadItem, options?: { hideSize?: boolean
     options?.hideSize || (item.status === 'COMPLETED' && item.fileSize === '0')
       ? null
       : formatDownloadFileSize(item.fileSize);
-  const platform = formatPlatform(item.platform);
+  // A generic website has no name worth a place on the card.
+  const platform = item.platform?.toUpperCase() === 'OTHER' ? null : formatPlatform(item.platform);
 
   if (mediaType) {
     parts.push(mediaType);
@@ -279,9 +280,6 @@ export function buildMetaLine(item: DownloadItem, options?: { hideSize?: boolean
   }
   if (platform) {
     parts.push(platform);
-  }
-  if (item.status === 'COMPLETED') {
-    parts.push(getStatusLabel('COMPLETED'));
   }
 
   return parts.join(' · ');

@@ -77,7 +77,7 @@ function summary(site: SiteDisplay, t: ReturnType<typeof useTranslation>['t']): 
   return parts.join(' · ');
 }
 
-const SitesSheet = memo(function SitesSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export const SitesSheet = memo(function SitesSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { t, rtl } = useTranslation();
   const editor = useSiteDisplayEditor();
   const entries = Object.entries(editor.sites);

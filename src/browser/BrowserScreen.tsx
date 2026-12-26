@@ -62,6 +62,8 @@ import {
   useBrowserHardwareBack,
 } from '@/browser/hooks';
 import { pendingNavigationService } from '@/browser/services';
+import { tabTrail } from '@/browser/navigation/tab-trail.service';
+import { ensureTouchScroll } from '@/browser/scroll/touch-scroll.service';
 import { useBrowserStore } from '@/browser/stores';
 import { tabControllerRegistry } from '@/browser/tabs/tab-controller-registry';
 import { tabSnapshots } from '@/browser/tabs/tab-snapshots';
@@ -245,6 +247,9 @@ const BrowserScreenBody = memo(function BrowserScreenBody() {
   useEffect(() => ensurePdfChoice(), []);
   // B2: tab groups follow the tab list (closed tabs leave their groups; the optional opener grouping).
   useEffect(() => ensureTabGroups(), []);
+  // #44: each tab's pages, for Back after its page was unloaded. #53: the finger's scroll speed.
+  useEffect(() => tabTrail.ensure(), []);
+  useEffect(() => ensureTouchScroll(), []);
   useEffect(() => scheduleCacheLimitCheck(), []);
   const { loadUrl } = useBrowserEngineContext();
   // The Tabs screen (design 2) is a route of the Browser stack now, not a Modal over this screen: it keeps the
@@ -258,7 +263,7 @@ const BrowserScreenBody = memo(function BrowserScreenBody() {
   useSelectionMenu();
   // B21 #246: keyboard shortcuts (physical keyboard) through B6's key channel.
   useKeyboardShortcuts();
-  // B3 #15: unused tabs sleep (Browser settings → Tabs; off by default).
+  // B3 #15: unused tabs sleep (Tabs screen → Tab settings; after an hour by default).
   useTabSleep();
   const pageControlsVisible = !webFullscreenActive;
   // The page area: the tour shows where "Video available" appears (its bottom edge, above the toolbar).
@@ -367,11 +372,12 @@ const BrowserScreenBody = memo(function BrowserScreenBody() {
         <DrawOnPageHost />
         {pageControlsVisible ? <TranslateOfferBanner /> : null}
         <ScrollJumpButton visible={pageControlsVisible} bottom={PAGE_CONTROLS_BOTTOM} />
-        <AutoScrollControl visible={pageControlsVisible} bottom={PAGE_CONTROLS_BOTTOM} />
         <SwipeArrow shared={swipe.shared} bottom={24} />
         {/* B7: the find bar over the top of the page. */}
         {pageControlsVisible ? <FindInPageBar /> : null}
       </Box>
+      {/* B6 #54: between the page and the bars below it. */}
+      <AutoScrollControl visible={pageControlsVisible} />
       {addressBarPosition === 'bottom' ? <BrowserProgressBar /> : null}
       {addressBarPosition === 'bottom' ? (
         <AutoHideHeader position="bottom">

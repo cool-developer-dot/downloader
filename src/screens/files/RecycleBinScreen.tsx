@@ -5,13 +5,17 @@ import { ConfirmModal } from '@/components/modals/ConfirmModal';
 import { ds, DsButton, DsButtonRow, DsCard, DsHeader, DsIcon, DsRow, DsRowGroup, DsScreen, DsText } from '@/design';
 import { binRowLabels, binSubtitleLabels, KEEP_DAYS_CHOICES, keepLabel, type KeepDays, type Label } from '@/files/ui/bin-labels';
 import { setFilesViewSettings, useFilesViewSettings } from '@/files/ui/files-view-settings';
+import { requestDelete } from '@/files/trash/useDeleteWithUndo';
+import { fileLabel } from '@/files/ui/file-fields';
 import { emptyBin, restoreFromBin, setBinSettings } from '@/files/ui/trash-port';
+import { GuideGroups, type GuideBindings } from '@/guide';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation, type TranslateFn } from '@/localization';
 import { navigation } from '@/navigation';
 import { ChoiceSheet, type ChoiceOption } from '@/screens/settings/browser-settings/ChoiceSheet';
 
-import { announce } from './announce';
+import { announce, stoppedByReadOnly } from './announce';
+import { pickFiles } from './ask';
 import { ListCardCell } from './components/ListCardCell';
 import { useFilesSettingsAction } from './hooks/use-files-settings-action';
 import { useRecycleBin, type BinItem } from './hooks/use-recycle-bin';
@@ -39,7 +43,8 @@ export const RecycleBinScreen = memo(function RecycleBinScreen() {
   const viewSettings = useFilesViewSettings();
   const { items, settings, status, reload } = useRecycleBin();
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const [confirmEmpty, setConfirmEmpty] = useState(false);
+  /** What goes forever once confirmed: the checked files or the whole bin. */
+  const [confirmDelete, setConfirmDelete] = useState<readonly string[] | null>(null);
   const [keepOpen, setKeepOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const now = Date.now();
@@ -57,9 +62,9 @@ export const RecycleBinScreen = memo(function RecycleBinScreen() {
     });
   }, []);
 
-  const restore = useCallback(async () => {
-    const ids = chosen.length > 0 ? chosen : items.map((item) => item.id);
-    if (ids.length === 0) return;
+  const restore = useCallback(async (wanted?: readonly string[]) => {
+    const ids = [...(wanted ?? (chosen.length > 0 ? chosen : items.map((item) => item.id)))];
+    if (ids.length === 0 || stoppedByReadOnly()) return;
     setBusy(true);
     try {
       await restoreFromBin(ids);
@@ -73,20 +78,20 @@ export const RecycleBinScreen = memo(function RecycleBinScreen() {
     }
   }, [chosen, items, reload, t]);
 
-  const empty = useCallback(async () => {
+  const empty = useCallback(async (ids: readonly string[]) => {
     setBusy(true);
     try {
-      await emptyBin();
+      await emptyBin(ids.length === items.length ? undefined : [...ids]);
       announce(t('fileManager.binEmptied'));
       setSelected(new Set());
     } catch {
       announce(t('fileManager.binFailed'));
     } finally {
       setBusy(false);
-      setConfirmEmpty(false);
+      setConfirmDelete(null);
       void reload();
     }
-  }, [reload, t]);
+  }, [items.length, reload, t]);
 
   const keepOptions = useMemo<ChoiceOption<KeepValue>[]>(
     () => KEEP_DAYS_CHOICES.map((days) => ({ value: toValue(days), label: say(keepLabel(days), t) })),
@@ -121,6 +126,34 @@ export const RecycleBinScreen = memo(function RecycleBinScreen() {
     [items.length, now, selected, t, toggle],
   );
 
+  const pickAndDelete = async () => {
+    if (stoppedByReadOnly()) return;
+    const files = await pickFiles({ title: t('guide.f784') });
+    if (files && files.length > 0) requestDelete({ ids: files.map((file) => file.id), source: 'batch', name: files.length === 1 ? fileLabel(files[0]!) : undefined, onDone: () => void reload() });
+  };
+  /** #804: the last delete comes back. */
+  const undoLast = async () => {
+    const newest = Math.max(...items.map((item) => item.trashedAt));
+    // One delete puts all its files in the bin within a few seconds.
+    const last = items.filter((item) => newest - item.trashedAt < 5000).map((item) => item.id);
+    if (last.length > 0) await restore(last);
+  };
+  const binOn = settings.enabled;
+  const bindings: GuideBindings<58> = {
+    f784: { onPress: () => void pickAndDelete(), note: t(binOn ? 'filesGuide.deleteToBin' : 'filesGuide.deleteForever') },
+    f800: { value: viewSettings.confirmDelete, onChange: (on) => setFilesViewSettings({ confirmDelete: on }), hint: t('fileManager.confirmDeleteHint'), testID: 'files-bin-confirm-delete' },
+    f802: {
+      onPress: () => {
+        if (!stoppedByReadOnly()) setConfirmDelete(chosen.length > 0 ? chosen : items.map((item) => item.id));
+      },
+      disabled: items.length === 0 || busy,
+      note: t(chosen.length > 0 ? 'filesGuide.foreverPicked' : 'filesGuide.foreverAll'),
+      testID: 'files-bin-delete-forever',
+    },
+    f801: { value: binOn, onChange: (enabled) => setBinSettings({ enabled }), note: t('filesGuide.binNote'), testID: 'files-bin-switch' },
+    f804: { onPress: () => void undoLast(), disabled: items.length === 0 || busy, note: t('filesGuide.undoNote'), testID: 'files-bin-undo' },
+  };
+
   const footer = (
     <View style={{ gap: ds.space.stack, paddingTop: ds.space.stack }}>
       {items.length > 0 ? (
@@ -131,9 +164,10 @@ export const RecycleBinScreen = memo(function RecycleBinScreen() {
             disabled={busy}
             testID="files-bin-restore"
           />
-          <DsButton label={t('fileManager.binEmptyBin')} variant="secondary" onPress={() => setConfirmEmpty(true)} disabled={busy} testID="files-bin-empty" />
+          <DsButton label={t('fileManager.binEmptyBin')} variant="secondary" onPress={() => stoppedByReadOnly() || setConfirmDelete(items.map((item) => item.id))} disabled={busy} testID="files-bin-empty" />
         </DsButtonRow>
       ) : null}
+      <GuideGroups screen={58} bindings={bindings} />
       <DsRowGroup>
         <DsRow
           icon="trash-2"
@@ -141,16 +175,6 @@ export const RecycleBinScreen = memo(function RecycleBinScreen() {
           subtitle={keepDaysLabel ? say(keepDaysLabel, t) : undefined}
           onPress={() => setKeepOpen(true)}
           testID="files-bin-keep"
-        />
-        <DsRow
-          icon="alert-triangle"
-          title={t('fileManager.confirmDelete')}
-          toggle={{
-            value: viewSettings.confirmDelete,
-            onValueChange: (on) => setFilesViewSettings({ confirmDelete: on }),
-            accessibilityHint: t('fileManager.confirmDeleteHint'),
-          }}
-          testID="files-bin-confirm-delete"
         />
       </DsRowGroup>
     </View>
@@ -199,16 +223,16 @@ export const RecycleBinScreen = memo(function RecycleBinScreen() {
         testID="files-bin-list"
       />
       <ConfirmModal
-        visible={confirmEmpty}
+        visible={confirmDelete !== null}
         variant="delete"
-        title={items.length === 1 ? t('fileManager.binEmptyConfirmOne') : t('fileManager.binEmptyConfirmOther', { count: items.length })}
+        title={confirmDelete?.length === 1 ? t('fileManager.binEmptyConfirmOne') : t('fileManager.binEmptyConfirmOther', { count: confirmDelete?.length ?? items.length })}
         message={t('fileManager.binCantUndo')}
         confirmLabel={t('common.delete')}
         cancelLabel={t('common.cancel')}
         loading={busy}
-        onConfirm={() => void empty()}
+        onConfirm={() => void empty(confirmDelete ?? [])}
         onCancel={() => {
-          if (!busy) setConfirmEmpty(false);
+          if (!busy) setConfirmDelete(null);
         }}
         testID="files-bin-empty-confirm"
       />

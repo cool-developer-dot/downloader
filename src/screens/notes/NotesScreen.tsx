@@ -12,7 +12,7 @@ import { SearchField } from '@/components/inputs/SearchField';
 import { TextField } from '@/components/inputs/TextField';
 import { ConfirmModal } from '@/components/modals/ConfirmModal';
 import { deleteNote, listNotes, updateNote, useNotesVersion } from '@/browser/notes/notes.service';
-import { loadUrlActiveTab } from '@/browser/services';
+import { openInTab } from '@/browser/services/pasted-link.service';
 import { SheetFrame } from '@/browser/startup/components/SheetFrame';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
@@ -131,7 +131,7 @@ export const NotesScreen = memo(function NotesScreen() {
                     close();
                     // Notes sits inside the Browser tab: back to the Browser under it, never a second one (§4.54).
                     navigation.returnToBrowser();
-                    loadUrlActiveTab(editing.pageUrl);
+                    openInTab(editing.pageUrl);
                   }}
                   testID="notes-open-page"
                 />

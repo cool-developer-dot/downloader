@@ -1,5 +1,4 @@
 export {
-  assignWebViewUrl,
   blankWebView,
   goBackWebView,
   goForwardWebView,

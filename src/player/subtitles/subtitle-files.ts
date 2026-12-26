@@ -91,6 +91,19 @@ export async function pickSubtitleFile(): Promise<SubtitlePickOutcome> {
   }
 }
 
+/** #604: the subtitles the user edited, kept as a new .srt copy; the file they came from is never changed. */
+export function saveEditedSubtitle(from: SubtitleFileRef, srt: string): SubtitleFileRef {
+  const directory = copiesDirectory();
+  if (!directory.exists) {
+    directory.create({ intermediates: true });
+  }
+  const stamp = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const stem = from.name.replace(/\.[^.]*$/, '');
+  const copy = directory.createFile(`${stamp}-${safeName(stem)}.srt`, null);
+  copy.write(srt);
+  return { ...from, id: `picked:${stamp}`, name: `${stem}.srt`, uri: copy.uri, format: 'srt', encoding: 'utf-8', origin: 'picked' };
+}
+
 /** `movie.ur.srt` → `ur`; null when the name carries no language tag. */
 function languageFromName(name: string): string | null {
   const parts = name.split('.');

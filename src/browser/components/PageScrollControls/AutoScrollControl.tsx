@@ -1,6 +1,5 @@
 import { memo, useEffect, useRef, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, View } from 'react-native';
-import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 
 import { Icon, type IconName } from '@/components/base/Icon';
 import { Pressable } from '@/components/base/Pressable';
@@ -37,14 +36,11 @@ function ControlButton({
   );
 }
 
-/** B6 #54: the floating Auto scroll control — pause / resume, slower, faster, stop — while it is on. */
-export const AutoScrollControl = memo(function AutoScrollControl({
-  visible,
-  bottom,
-}: {
-  visible: boolean;
-  bottom: number;
-}) {
+/**
+ * B6 #54: Auto scroll's bar — pause / resume, slower, faster, stop — while it is on. It has a row of its own between
+ * the page and the bars below: floating over the page it covered the text being read and the download bar.
+ */
+export const AutoScrollControl = memo(function AutoScrollControl({ visible }: { visible: boolean }) {
   const theme = useTheme();
   const { t, rtl } = useTranslation();
   const { autoScroll } = useSyncExternalStore(pageActivity.subscribe, pageActivity.getSnapshot, pageActivity.getSnapshot);
@@ -68,58 +64,55 @@ export const AutoScrollControl = memo(function AutoScrollControl({
   const running = autoScroll.status === 'running';
   const top = AUTO_SCROLL_LEVELS.length - 1;
   return (
-    <Animated.View
-      entering={FadeInDown.duration(160)}
-      exiting={FadeOutDown.duration(160)}
-      pointerEvents="box-none"
-      style={{ position: 'absolute', bottom, left: 0, right: 0, alignItems: 'center', zIndex: 35 }}>
-      <View
-        testID="browser-auto-scroll"
-        accessibilityRole="toolbar"
-        accessibilityLabel={t('browserNav.autoScroll')}
-        style={{
-          flexDirection: rtl.rowDirection,
-          alignItems: 'center',
-          paddingHorizontal: 6,
-          borderRadius: theme.radius.full,
-          backgroundColor: theme.colors.card,
-          borderWidth: 1,
-          borderColor: theme.colors.border,
-          ...theme.elevation.md,
-        }}>
-        <ControlButton
-          testID="browser-auto-scroll-toggle"
-          icon={running ? 'pause' : 'play'}
-          label={running ? t('browserNav.autoScrollPause') : t('browserNav.autoScrollResume')}
-          onPress={() => pageActivity.autoScroll({ type: 'toggle' })}
-        />
-        <ControlButton
-          testID="browser-auto-scroll-slower"
-          icon="minus"
-          label={t('browserNav.autoScrollSlower')}
-          disabled={autoScroll.level <= 0}
-          onPress={() => pageActivity.autoScroll({ type: 'slower' })}
-        />
-        <Text
-          variant="label"
-          accessibilityLabel={t('browserNav.autoScrollSpeed', { level: autoScroll.level + 1, count: top + 1 })}
-          style={{ minWidth: 28, textAlign: 'center' }}>
-          {`${autoScroll.level + 1}`}
-        </Text>
-        <ControlButton
-          testID="browser-auto-scroll-faster"
-          icon="plus"
-          label={t('browserNav.autoScrollFaster')}
-          disabled={autoScroll.level >= top}
-          onPress={() => pageActivity.autoScroll({ type: 'faster' })}
-        />
-        <ControlButton
-          testID="browser-auto-scroll-stop"
-          icon="close"
-          label={t('browserNav.autoScrollStop')}
-          onPress={() => pageActivity.autoScroll({ type: 'stop' })}
-        />
-      </View>
-    </Animated.View>
+    <View
+      testID="browser-auto-scroll"
+      accessibilityRole="toolbar"
+      accessibilityLabel={t('browserNav.autoScroll')}
+      style={{
+        flexDirection: rtl.rowDirection,
+        alignItems: 'center',
+        minHeight: 48,
+        paddingStart: 16,
+        paddingEnd: 4,
+        backgroundColor: theme.colors.card,
+        borderTopWidth: 1,
+        borderTopColor: theme.colors.border,
+      }}>
+      <Text variant="label" numberOfLines={1} style={{ flex: 1 }}>
+        {t('browserNav.autoScroll')}
+      </Text>
+      <ControlButton
+        testID="browser-auto-scroll-slower"
+        icon="minus"
+        label={t('browserNav.autoScrollSlower')}
+        disabled={autoScroll.level <= 0}
+        onPress={() => pageActivity.autoScroll({ type: 'slower' })}
+      />
+      <Text
+        variant="label"
+        accessibilityLabel={t('browserNav.autoScrollSpeed', { level: autoScroll.level + 1, count: top + 1 })}
+        style={{ minWidth: 20, textAlign: 'center' }}>
+        {`${autoScroll.level + 1}`}
+      </Text>
+      <ControlButton
+        testID="browser-auto-scroll-faster"
+        icon="plus"
+        label={t('browserNav.autoScrollFaster')}
+        disabled={autoScroll.level >= top}
+        onPress={() => pageActivity.autoScroll({ type: 'faster' })}
+      />
+      <ControlButton
+        testID="browser-auto-scroll-toggle"
+        icon={running ? 'pause' : 'play'}
+        label={running ? t('browserNav.autoScrollPause') : t('browserNav.autoScrollResume')}
+        onPress={() => pageActivity.autoScroll({ type: 'toggle' })}
+      />
+      <ControlButton
+        testID="browser-auto-scroll-stop"
+        icon="close"
+        label={t('browserNav.autoScrollStop')}
+        onPress={() => pageActivity.autoScroll({ type: 'stop' })}
+      />
+    </View>
   );
 });

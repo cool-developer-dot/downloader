@@ -8,6 +8,7 @@ import { ds, DsButton, DsCard, DsChip, DsChipRow, DsHeader, DsScreen, DsSearchFi
 import { fileBytes, fileLabel } from '@/files/ui/file-fields';
 import { FILE_TYPES, type FileType } from '@/files/ui/file-types';
 import { hiddenFolderIds, useLockedNowIds } from '@/files/ui/locked-folders';
+import { createCoalescedLoad } from '@/files/ui/coalesced-load';
 import { subscribeFiles, type FileEntry, type FolderEntry } from '@/files/ui/files-source';
 import { inSelectionOrder } from '@/files/ui/selection';
 import { useSelection } from '@/files/ui/use-selection';
@@ -17,6 +18,7 @@ import {
   extensionsPresent,
   hasFilters,
   OLD_MONTHS,
+  patternOf,
   SEARCH_SORTS,
   searchFiles,
   SIZE_BUCKETS,
@@ -27,7 +29,10 @@ import {
   type SearchSort,
   type SizeBucket,
 } from '@/files/search/files-search';
-import { searchStateFromParams } from '@/files/search/search-params';
+import { filesWithText } from '@/files/search/content-search';
+import { searchOptionsFromParams, searchParamsOf, searchStateFromParams } from '@/files/search/search-params';
+import { filesExtras, setFilesExtras, useFilesExtra, withFirst } from '@/files/ui/files-extras';
+import { folderSubtreeIds } from '@/files/ui/folder-tree';
 import { useItemHiddenStore, useItemNotesStore, useItemTagsStore, useTagColorsStore } from '@/library/item-organize-store';
 import { SWATCH_IDS, type SwatchId } from '@/files/organize/swatches';
 import { colorsOfTags } from '@/files/organize/tag-colors';
@@ -38,6 +43,8 @@ import { useTranslation, type TranslationKey } from '@/localization';
 import { navigation } from '@/navigation';
 import { ChoiceSheet, type ChoiceOption } from '@/screens/settings/browser-settings/ChoiceSheet';
 
+import { announce } from './announce';
+import { askText, pickFolder } from './ask';
 import { FileEntriesList } from './components/FileEntriesList';
 import { SWATCH_LABELS } from './components/SwatchPicker';
 import { SelectionBar, type SelectedEntry } from './components/SelectionBar';
@@ -53,8 +60,12 @@ import { tileLabelKey, type TileType } from './utils/type-tiles';
 /** Typing settles for this long before the results change (#807). */
 const SEARCH_DEBOUNCE_MS = 150;
 
-type Sheet = 'type' | 'size' | 'date' | 'extension' | 'old' | 'sort' | 'color' | null;
+const SHEETS = ['type', 'size', 'date', 'extension', 'old', 'sort', 'color'] as const;
+type Sheet = (typeof SHEETS)[number] | null;
 type Hit = SearchItem & { file: FileEntry };
+
+/** #818 Fast index: the last list, shown at once the next time the search opens. */
+let lastData: { files: FileEntry[]; folders: FolderEntry[]; now: number } | null = null;
 
 const SIZE_LABELS: Record<SizeBucket, TranslationKey> = {
   'under-10mb': 'fileManager.sizeUnder10',
@@ -94,15 +105,22 @@ export const FilesSearchScreen = memo(function FilesSearchScreen() {
   const hiddenIds = useItemHiddenStore((s) => s.hiddenIds);
   const { showHidden } = useFilesViewSettings();
   /** The files, their folders, and when they were read (the "now" of the date filters). */
-  const [data, setData] = useState<{ files: FileEntry[]; folders: FolderEntry[]; now: number } | null>(null);
-  const [draft, setDraft] = useState('');
-  const [query, setQuery] = useState('');
+  const [data, setData] = useState<{ files: FileEntry[]; folders: FolderEntry[]; now: number } | null>(() => (filesExtras().fastIndex ? lastData : null));
   // F9: a link from the Storage page opens the search with its filters and sort set.
-  const linkParams = useLocalSearchParams<{ types?: string; minMb?: string; old?: string; sort?: string }>();
-  const [linked] = useState(() => searchStateFromParams(linkParams));
+  const linkParams = useLocalSearchParams<Record<string, string>>();
+  const [linked] = useState(() => ({ ...searchStateFromParams(linkParams), ...searchOptionsFromParams(linkParams) }));
+  const [draft, setDraft] = useState(linked.query);
+  const [query, setQuery] = useState(linked.query);
+  const [folder, setFolder] = useState<string | null>(linked.folder);
+  const [content, setContent] = useState(linked.content);
+  const [contentIds, setContentIds] = useState<ReadonlySet<string>>(new Set());
+  const [reading, setReading] = useState(false);
+  const regex = useFilesExtra('regex');
+  const recursive = useFilesExtra('recursive');
+  const searches = useFilesExtra('searches');
   const [filters, setFilters] = useState<SearchFilters>(linked.filters);
   const [sort, setSort] = useState<SearchSort>(linked.sort ?? 'best');
-  const [sheet, setSheet] = useState<Sheet>(null);
+  const [sheet, setSheet] = useState<Sheet>(SHEETS.find((name) => name === linked.open) ?? null);
   const [customOpen, setCustomOpen] = useState(false);
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
@@ -110,18 +128,28 @@ export const FilesSearchScreen = memo(function FilesSearchScreen() {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const now = data?.now ?? 0;
 
-  const load = useCallback(async () => {
-    const next = await listAllFilesAndFolders({ includeHidden: showHidden }).catch(() => ({ files: [] as FileEntry[], folders: [] as FolderEntry[] }));
-    setData({ ...next, now: Date.now() });
-  }, [showHidden]);
-  // On focus, and again whenever the files change while the search is in front (no polling).
+  const loader = useMemo(
+    () =>
+      createCoalescedLoad(() => listAllFilesAndFolders({ includeHidden: showHidden }), {
+        data: (next) => {
+          lastData = { ...next, now: Date.now() };
+          setData(lastData);
+        },
+        error: () => setData((shown) => shown ?? { files: [], folders: [], now: Date.now() }),
+      }),
+    [showHidden],
+  );
+  const load = loader.run;
+  // On focus, and again whenever the files change while the search is in front (no polling, one read at a time).
   useFocusEffect(
     useCallback(() => {
-      void load();
-      return subscribeFiles(() => {
-        void load();
-      });
-    }, [load]),
+      void loader.run();
+      const unsubscribe = subscribeFiles(() => void loader.run());
+      return () => {
+        unsubscribe();
+        loader.cancel();
+      };
+    }, [loader]),
   );
   useEffect(() => () => {
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -133,10 +161,13 @@ export const FilesSearchScreen = memo(function FilesSearchScreen() {
     timerRef.current = setTimeout(() => setQuery(value), SEARCH_DEBOUNCE_MS);
   }, []);
 
+  // #817 Search scope, with (#808) or without the folders inside it.
+  const inScope = useMemo(() => (folder && data ? new Set(recursive ? folderSubtreeIds(folder, data.folders) : [folder]) : null), [data, folder, recursive]);
   const items = useMemo<Hit[]>(() => {
     if (!data) return [];
     const folderNames = new Map(data.folders.map((folder) => [folder.id, folder.name] as const));
-    return withoutHiddenItems(data.files, new Set(hiddenIds), showHidden).map((file) => ({
+    const files = inScope ? data.files.filter((file) => file.folderId && inScope.has(file.folderId)) : data.files;
+    return withoutHiddenItems(files, new Set(hiddenIds), showHidden).map((file) => ({
       id: file.id,
       name: fileLabel(file),
       fileName: file.fileName,
@@ -150,13 +181,48 @@ export const FilesSearchScreen = memo(function FilesSearchScreen() {
       note: notesById[file.id] ?? null,
       file,
     }));
-  }, [data, hiddenIds, notesById, showHidden, tagColors, tagsById]);
+  }, [data, hiddenIds, inScope, notesById, showHidden, tagColors, tagsById]);
 
   const hidden = useMemo(() => hiddenFolderIds(lockedNow, data?.folders ?? []), [data, lockedNow]);
   const hits = useMemo(
-    () => searchFiles(items, { query, filters, sort, hiddenFolderIds: hidden, now }),
-    [filters, hidden, items, now, query, sort],
+    () => searchFiles(items, { query, filters, sort, hiddenFolderIds: hidden, now, regex, contentIds: content ? contentIds : undefined }),
+    [content, contentIds, filters, hidden, items, now, query, regex, sort],
   );
+  // #814 Content search: the text files are read once the words stand still.
+  useEffect(() => {
+    if (!content || !query.trim()) return undefined;
+    let live = true;
+    const timer = setTimeout(() => {
+      setReading(true);
+      const readable = items.filter((entry) => !entry.folderId || !hidden.has(entry.folderId)).map((entry) => entry.file);
+      void filesWithText(readable, query, () => !live).then((found) => {
+        if (!live) return;
+        setContentIds(found);
+        setReading(false);
+      });
+    }, 400);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [content, hidden, items, query]);
+
+  // #815 Search history: what was searched for once a result is opened or the keyboard's search key is pressed.
+  const remember = useCallback(() => {
+    const words = query.trim();
+    if (words.length > 1 && !filesExtras().hideHistory) setFilesExtras({ searches: withFirst(filesExtras().searches, words) });
+  }, [query]);
+  const saveSearch = useCallback(async () => {
+    const name = await askText({ title: t('guide.f816'), label: t('filesGuide.nameField'), value: query.trim() || t('filesTab.searchA11y') });
+    if (!name) return;
+    const saved = { name, query: query.trim(), params: searchParamsOf({ filters, sort, folder, content }) };
+    setFilesExtras({ savedSearches: [saved, ...filesExtras().savedSearches.filter((other) => other.name !== name)] });
+    announce(t('filesGuide.searchSaved'));
+  }, [content, filters, folder, query, sort, t]);
+  const pickScope = useCallback(async () => {
+    const picked = await pickFolder(t('guide.f817'));
+    if (picked) setFolder(picked.id);
+  }, [t]);
   const entries = useMemo<FolderListEntry[]>(() => hits.map((hit) => fileEntryOf(hit.item.file)), [hits]);
   const matchById = useMemo(() => new Map(hits.map((hit) => [hit.item.id, hit.nameMatch] as const)), [hits]);
   const nameMatchOf = useCallback((file: FileEntry) => matchById.get(file.id) ?? null, [matchById]);
@@ -164,7 +230,14 @@ export const FilesSearchScreen = memo(function FilesSearchScreen() {
   const filtersOn = hasFilters(filters);
 
   const files = useMemo(() => hits.map((hit) => hit.item.file), [hits]);
-  const openFile = useOpenFile(files);
+  const openAny = useOpenFile(files);
+  const openFile = useCallback(
+    (file: FileEntry) => {
+      remember();
+      openAny(file);
+    },
+    [openAny, remember],
+  );
   const keys = useMemo(() => entries.map((entry) => entry.key), [entries]);
   const selection = useSelection(keys);
   const selectedEntries = useMemo<SelectedEntry[]>(() => inSelectionOrder(entries, selection.selected), [entries, selection.selected]);
@@ -234,9 +307,10 @@ export const FilesSearchScreen = memo(function FilesSearchScreen() {
         value={draft}
         onChangeText={onChangeText}
         placeholder={t('fileManager.searchPlaceholder')}
-        autoFocus
+        autoFocus={linked.open === null}
         autoCorrect={false}
         returnKeyType="search"
+        onSubmitEditing={remember}
         accessibilityLabel={t('filesTab.searchA11y')}
         actions={draft ? [{ icon: 'x', accessibilityLabel: t('common.clearInput'), onPress: () => onChangeText('') }] : undefined}
         testID="files-search-field"
@@ -258,8 +332,22 @@ export const FilesSearchScreen = memo(function FilesSearchScreen() {
         )}
         {chip('fileManager.chipRecent', null, () => patch({ recent: !filters.recent }), 'files-search-chip-recent', filters.recent === true)}
         {chip('fileManager.chipColor', filters.tagColor ? t(SWATCH_LABELS[filters.tagColor as SwatchId]) : null, () => setSheet('color'), 'files-search-chip-color')}
+        {chip('guide.f817', folder ? (data?.folders.find((entry) => entry.id === folder)?.name ?? '…') : null, () => (folder ? setFolder(null) : void pickScope()), 'files-search-chip-scope')}
+        {chip('guide.f814', null, () => setContent((on) => !on), 'files-search-chip-content', content)}
+        {chip('guide.f813', null, () => setFilesExtras({ regex: !regex }), 'files-search-chip-regex', regex)}
         {chip('fileManager.chipSort', t(SORT_LABELS[sort]), () => setSheet('sort'), 'files-search-chip-sort', sort !== 'best')}
+        {query.trim() || filtersOn ? <DsChip label={t('filesGuide.saveSearch')} onPress={() => void saveSearch()} testID="files-search-save" /> : null}
       </DsChipRow>
+      {draft === '' && searches.length > 0 ? (
+        <DsChipRow>
+          {searches.slice(0, 8).map((words) => (
+            <DsChip key={words} label={words} onPress={() => onChangeText(words)} testID={`files-search-again-${words}`} />
+          ))}
+          <DsChip label={t('common.clearInput')} onPress={() => setFilesExtras({ searches: [] })} testID="files-search-history-clear" />
+        </DsChipRow>
+      ) : null}
+      {regex && query.trim() && !patternOf(query) ? <DsText variant="rowSub" color="error">{t('filesGuide.patternBroken')}</DsText> : null}
+      {content && reading ? <DsText variant="rowSub">{t('filesGuide.readingFiles')}</DsText> : null}
       {data ? (
         <DsText variant="rowSub" accessibilityLiveRegion="polite" testID="files-search-count">
           {hits.length === 1 ? t('fileManager.resultsOne') : t('fileManager.resultsOther', { count: hits.length })}

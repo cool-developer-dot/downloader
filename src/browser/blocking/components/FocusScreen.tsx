@@ -1,18 +1,20 @@
-import { memo, useCallback, useState, useSyncExternalStore } from 'react';
+import { memo, useState, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, ToastAndroid, View } from 'react-native';
 
 import { ConfirmModal } from '@/components/modals/ConfirmModal';
-import { DsButton, DsButtonRow, DsCard, DsHeader, DsRow, DsRowGroup, DsScreen, DsText } from '@/design';
+import { DsButton, DsCard, DsText } from '@/design';
+import { GuideScreen, type GuideBindings } from '@/guide';
 import { useTranslation } from '@/localization';
-import { navigation, routePaths } from '@/navigation';
+import { SiteListSheet } from '@/screens/settings/browser-settings/BlockingSettingsSection';
 import { useSettingsStore } from '@/store/settings';
 
-import { normalizeAutoplay } from '../blocking-settings';
+import { normalizeAutoplay, parseAutoplaySites, serializeAutoplaySites, withAutoplayForSite } from '../blocking-settings';
 import { isFocusActive, normalizeFocusMinutesChoice } from '../site-limits';
 import { endFocus, startFocus, useSiteClock, useSiteLimits } from '../site-blocking.service';
 import { BlockedSitesSheet, FocusEditSheet, TimeLimitsSheet } from './FocusSheets';
+import { AUTOPLAY_LABELS } from './SiteBlockingControls';
 
-type Sheet = 'blocked' | 'limits' | 'edit' | 'confirmEnd' | null;
+type Sheet = 'blocked' | 'limits' | 'edit' | 'confirmEnd' | 'autoplaySites' | null;
 
 function toast(message: string): void {
   ToastAndroid.show(message, ToastAndroid.SHORT);
@@ -45,8 +47,8 @@ function useCountdownClock(running: boolean): number {
 }
 
 /**
- * Design 37 "Focus & site blocker" — the focus timer (B14 #278), the site blocker (#276), daily time limits (#277)
- * and autoplay blocking (#218), as the design's card, buttons and rows.
+ * Guide screen 37 "Focus & site blocker": the focus timer (B14 #278) as a card, then the guide's Focus and Media rows.
+ * The two autoplay switches are one choice: Block Autoplay stops everything, Autoplay Control only what has sound.
  */
 export const FocusScreen = memo(function FocusScreen() {
   const { t } = useTranslation();
@@ -54,6 +56,7 @@ export const FocusScreen = memo(function FocusScreen() {
   const update = useSettingsStore((s) => s.updateSetting);
   const chosen = normalizeFocusMinutesChoice(useSettingsStore((s) => s.focusMinutes));
   const autoplay = normalizeAutoplay(useSettingsStore((s) => s.autoplay));
+  const autoplaySites = parseAutoplaySites(useSettingsStore((s) => s.autoplaySites));
   // H16's silent mode: download notifications keep coming, without sound or vibration.
   const quietDownloads = useSettingsStore((s) => s.notificationSilent);
   const serviceNow = useSiteClock();
@@ -64,7 +67,6 @@ export const FocusScreen = memo(function FocusScreen() {
 
   const [sheet, setSheet] = useState<Sheet>(null);
   const close = () => setSheet(null);
-  const openSettings = useCallback(() => navigation.push(routePaths.browserSettings), []);
 
   const start = () => {
     if (limits.focusSites.length === 0) {
@@ -87,57 +89,52 @@ export const FocusScreen = memo(function FocusScreen() {
         ? t('lightFocus.limitPerDay', { minutes: leastMinutes })
         : t('lightFocus.limitSites', { minutes: leastMinutes, count: limitSites.length });
 
-  return (
-    <DsScreen testID="focus-screen">
-      <DsHeader
-        title={t('lightFocus.title')}
-        subtitle={t('lightFocus.subtitle')}
-        action={{ icon: 'settings', accessibilityLabel: t('lightFocus.settingsA11y'), onPress: openSettings, testID: 'focus-settings' }}
-      />
-      <DsCard testID="focus-timer-card">
-        <View style={{ alignItems: 'center', gap: 4, paddingVertical: 12 }}>
-          <DsText variant="hero" align="center" accessibilityLiveRegion="polite" accessibilityLabel={t('lightFocus.timerA11y', { time: clock })} testID="focus-clock">
-            {clock}
-          </DsText>
-          <DsText variant="body" align="center" testID="focus-summary">
-            {summary}
-          </DsText>
-        </View>
-      </DsCard>
-      <DsButtonRow>
-        <DsButton
-          flex
-          variant="primary"
-          label={focusOn ? t('lightFocus.stopFocus') : t('lightFocus.startFocus')}
-          onPress={focusOn ? () => setSheet('confirmEnd') : start}
-          testID="focus-start"
-        />
-        <DsButton flex variant="secondary" label={t('lightFocus.edit')} onPress={() => setSheet('edit')} testID="focus-edit" />
-      </DsButtonRow>
-      <DsRowGroup testID="focus-rows">
-        <DsRow
-          icon="ban"
-          title={t('lightFocus.siteBlocker')}
-          subtitle={limits.blockedSites.length ? limits.blockedSites.join(', ') : t('lightFocus.none')}
-          onPress={() => setSheet('blocked')}
-          testID="focus-site-blocker"
-        />
-        <DsRow icon="clock" title={t('lightFocus.timeLimit')} subtitle={limitSubtitle} onPress={() => setSheet('limits')} testID="focus-time-limit" />
-        <DsRow
-          icon="ban"
-          title={t('lightFocus.blockAutoplay')}
-          toggle={{ value: autoplay === 'all', onValueChange: (next) => update('autoplay', next ? 'all' : 'sound') }}
-          testID="focus-block-autoplay"
-        />
-        <DsRow
-          icon="moon"
-          title={t('lightFocus.quietDownloads')}
-          subtitle={t('lightFocus.quietDownloadsSub')}
-          toggle={{ value: quietDownloads, onValueChange: (next) => update('notificationSilent', next) }}
-          testID="focus-quiet-downloads"
-        />
-      </DsRowGroup>
+  const bindings: GuideBindings<37> = {
+    f278: { onPress: () => setSheet('edit'), value: focusOn ? clock : t('browserBlocking.focusOff'), testID: 'focus-edit' },
+    f276: { onPress: () => setSheet('blocked'), value: String(limits.blockedSites.length), note: limits.blockedSites.join(', ') || undefined, testID: 'focus-site-blocker' },
+    f277: { onPress: () => setSheet('limits'), note: limitSubtitle, testID: 'focus-time-limit' },
+    f187: { value: autoplay === 'all', onChange: (next) => update('autoplay', next ? 'all' : 'sound'), note: t('browserBlocking.autoplayAllHint'), testID: 'focus-block-autoplay' },
+    f218: { value: autoplay !== 'allow', onChange: (next) => update('autoplay', next ? 'sound' : 'allow'), note: t('browserBlocking.autoplaySoundHint'), testID: 'focus-autoplay-control' },
+  };
 
+  return (
+    <GuideScreen
+      screen={37}
+      bindings={bindings}
+      testID="focus-screen"
+      before={
+        <DsCard testID="focus-timer-card">
+          <View style={{ alignItems: 'center', gap: 4, paddingBottom: 12 }}>
+            <DsText variant="hero" align="center" accessibilityLiveRegion="polite" accessibilityLabel={t('lightFocus.timerA11y', { time: clock })} testID="focus-clock">
+              {clock}
+            </DsText>
+            <DsText variant="body" align="center" testID="focus-summary">
+              {summary}
+            </DsText>
+          </View>
+          <DsButton
+            fullWidth
+            variant="primary"
+            label={focusOn ? t('lightFocus.stopFocus') : t('lightFocus.startFocus')}
+            onPress={focusOn ? () => setSheet('confirmEnd') : start}
+            testID="focus-start"
+          />
+        </DsCard>
+      }
+      other={[
+        { id: 'focus-autoplay-sites', label: t('browserBlocking.autoplaySites'), value: String(Object.keys(autoplaySites).length), onPress: () => setSheet('autoplaySites') },
+        { id: 'focus-quiet-downloads', label: t('lightFocus.quietDownloads'), note: t('lightFocus.quietDownloadsSub'), value: quietDownloads, onChange: (next) => update('notificationSilent', next) },
+      ]}>
+      <SiteListSheet
+        visible={sheet === 'autoplaySites'}
+        title={t('browserBlocking.autoplaySites')}
+        empty={t('browserBlocking.autoplaySitesEmpty')}
+        sites={Object.keys(autoplaySites)}
+        detail={(site) => t(AUTOPLAY_LABELS[autoplaySites[site]])}
+        onRemove={(site) => update('autoplaySites', serializeAutoplaySites(withAutoplayForSite(autoplaySites, site, null)))}
+        onClose={close}
+        testID="blocking-autoplay-sites-sheet"
+      />
       <BlockedSitesSheet visible={sheet === 'blocked'} onClose={close} />
       <TimeLimitsSheet visible={sheet === 'limits'} onClose={close} />
       <FocusEditSheet visible={sheet === 'edit'} onClose={close} />
@@ -155,6 +152,6 @@ export const FocusScreen = memo(function FocusScreen() {
         onCancel={close}
         testID="focus-end-confirm"
       />
-    </DsScreen>
+    </GuideScreen>
   );
 });

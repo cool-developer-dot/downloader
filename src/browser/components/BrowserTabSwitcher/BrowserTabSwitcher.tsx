@@ -29,12 +29,11 @@ import {
   pinnedCount as countPinned,
   sortTabsForDisplay,
   TAB_SORT_ORDERS,
-  type TabSortOrder,
 } from '@/browser/tabs/tab-list-ops';
 import { tabSnapshots } from '@/browser/tabs/tab-snapshots';
 import type { BrowserTab } from '@/browser/tabs/types';
 import { useTheme } from '@/hooks/use-theme';
-import { useTranslation, type TranslateFn } from '@/localization';
+import { useTranslation } from '@/localization';
 import { useSettingsStore } from '@/store/settings';
 import { useTourBlocker } from '@/tour/tour-store';
 import { matchesSearch } from '@/utils/search-text';
@@ -47,7 +46,7 @@ import { TabActionsSheet, type TabSheetAction } from './TabActionsSheet';
 import { tabAudio } from '@/browser/tab-sound/tab-audio.service';
 import { TabVolumeSheet } from '@/browser/tab-sound/components/TabVolumeSheet';
 import { bookmarkAllTabs } from '@/browser/bookmarks/bookmarks.service';
-import { readableTabUrl, tabDisplaySite, tabDisplayTitle, tabSiteKey } from './tab-display';
+import { readableTabUrl, sortLabel, tabDisplaySite, tabDisplayTitle, tabSiteKey, tabTitleKey } from './tab-display';
 import { isIncognitoTabId } from '@/browser/incognito/incognito-state';
 import { closeAllIncognitoTabs, isIncognitoAvailable, openIncognitoTab } from '@/browser/incognito/incognito.service';
 import { INCOGNITO_COLORS } from '@/browser/incognito/incognito-theme';
@@ -59,17 +58,6 @@ export type BrowserTabSwitcherProps = {
   onLimitReached?: () => void;
   testID?: string;
 };
-
-const SORT_LABEL_KEYS: Record<TabSortOrder, string> = {
-  manual: 'browserTabs.sortManual',
-  site: 'browserTabs.sortSite',
-  lastUsed: 'browserTabs.sortLastUsed',
-  opened: 'browserTabs.sortOpened',
-};
-
-function sortLabel(order: TabSortOrder, t: TranslateFn): string {
-  return t(SORT_LABEL_KEYS[order] as never);
-}
 
 type CloseRequest = CloseTabsDialogRequest & { keepTabId: string | null };
 
@@ -138,7 +126,7 @@ export const BrowserTabSwitcher = memo(function BrowserTabSwitcher({
     }
   }, [visible]);
 
-  const displayed = useMemo(() => sortTabsForDisplay(tabs, sortOrder, tabSiteKey), [sortOrder, tabs]);
+  const displayed = useMemo(() => sortTabsForDisplay(tabs, sortOrder, tabSiteKey, tabTitleKey), [sortOrder, tabs]);
   const trimmedQuery = query.trim();
   const filtered = useMemo(
     () =>
@@ -573,7 +561,7 @@ export const BrowserTabSwitcher = memo(function BrowserTabSwitcher({
         <TabActionsSheet tab={optionsTab} actions={optionsActions} onClose={() => setOptionsTabId(null)} />
         {/* B2: add to group, the timeline and recently closed groups. */}
         <AddToGroupSheet tabId={groupPickerTabId} onClose={() => setGroupPickerTabId(null)} />
-        {timelineVisible ? <TimelineSheet visible onClose={() => setTimelineVisible(false)} onSelect={handleSelect} /> : null}
+        {timelineVisible ? <TimelineSheet visible onClose={() => setTimelineVisible(false)} onSelect={handleSelect} onReopen={(id) => void useBrowserStore.getState().reopenClosedTab(id)} /> : null}
         <ClosedGroupsSheet visible={closedGroupsVisible} onClose={() => setClosedGroupsVisible(false)} />
         <TabVolumeSheet
           tabId={volumeTab ? volumeTab.id : null}

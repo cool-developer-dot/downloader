@@ -37,13 +37,13 @@ export type FileActionContext = {
   canChecksum: boolean;
   /**
    * A file the browser handed to Android's DownloadManager (a picture, a document, an archive…), not a library item:
-   * it plays or opens, shares and deletes; the library-only rows (Details, Show in folder, Save to…, Lock, checksum,
-   * Rename) don't apply.
+   * it plays or opens, shares, saves elsewhere and deletes; the rest (Show in folder, Lock, checksum, Rename) needs a file
+   * VidoraX holds.
    */
   systemDownload?: boolean;
 };
 
-const SYSTEM_DOWNLOAD_ACTIONS: readonly FileAction[] = ['play', 'share', 'send-to-device', 'open-with', 'delete'];
+const SYSTEM_DOWNLOAD_ACTIONS: readonly FileAction[] = ['play', 'details', 'share', 'send-to-device', 'save-to', 'open-with', 'delete'];
 
 function applies(action: FileAction, context: FileActionContext): boolean {
   if (context.systemDownload && !SYSTEM_DOWNLOAD_ACTIONS.includes(action)) {

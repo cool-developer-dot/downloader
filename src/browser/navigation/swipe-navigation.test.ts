@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  edgeZones,
   pageEdgeSwipesAvailable,
+  RESERVED_EDGE_DP,
+  SWIPE_EDGE_DP,
   SWIPE_TRIGGER_DP,
   swipeDirection,
   swipeOutcome,
@@ -42,4 +45,14 @@ test('progress for the arrow; page edges only with button navigation', () => {
   assert.equal(pageEdgeSwipesAvailable('threeButton'), true);
   assert.equal(pageEdgeSwipesAvailable('twoButton'), true);
   assert.equal(pageEdgeSwipesAvailable(undefined), false);
+});
+
+test('page edges: both with buttons; with gestures only the forward one, once Android gave it', () => {
+  const zones = (mode: string, forwardReserved: boolean, rtl = false, enabled = true) =>
+    edgeZones({ enabled, mode, forwardReserved, rtl });
+  assert.deepEqual(zones('threeButton', false), { left: SWIPE_EDGE_DP, right: SWIPE_EDGE_DP });
+  assert.deepEqual(zones('gesture', false), { left: 0, right: 0 });
+  assert.deepEqual(zones('gesture', true), { left: 0, right: RESERVED_EDGE_DP });
+  assert.deepEqual(zones('gesture', true, true), { left: RESERVED_EDGE_DP, right: 0 }, 'mirrored in Urdu');
+  assert.deepEqual(zones('threeButton', true, false, false), { left: 0, right: 0 }, 'setting off');
 });

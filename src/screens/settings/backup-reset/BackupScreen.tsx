@@ -1,172 +1,231 @@
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useState } from 'react';
 import { View } from 'react-native';
 
+import { SectionSheet } from '@/browser/settings-screens/SectionSheet';
 import type { ActionSheetItem } from '@/components/bottom-sheets/ActionSheet';
 import { ActionSheetModal } from '@/components/bottom-sheets/ActionSheetModal';
 import { ConfirmModal } from '@/components/modals/ConfirmModal';
-import { DsButton, DsButtonRow, DsCard, DsHeader, DsRow, DsRowGroup, DsScreen, DsSectionLabel, DsText } from '@/design';
+import { DsCard, DsText } from '@/design';
+import type { FileEntry } from '@/files/api';
+import { createZip } from '@/files/archive/archive-runtime';
+import { shareAnyFile } from '@/files/ops/file-ops';
+import { logOperation } from '@/files/ops/history';
+import { fileLabel } from '@/files/ui/file-fields';
+import { isLibraryFileId } from '@/files/ui/library-files';
+import { filesExtras, ROOT_FOLDER } from '@/files/ui/files-extras';
+import { GuideScreen, useGuideInfo, useGuideSwitches, type GuideBindings, type GuideExtra } from '@/guide';
 import { intlLocaleForLanguage, useTranslation } from '@/localization';
 import { navigation, routePaths } from '@/navigation';
-import { announce } from '@/screens/files/announce';
+import { sendToComputer } from '@/remote/remote-control';
+import { useQueueBackup } from '@/screens/download-history/useQueueBackup';
+import { announce, announceShare } from '@/screens/files/announce';
+import { pickFile, pickFolder } from '@/screens/files/ask';
+import { listAllFiles } from '@/screens/files/hooks/use-files-data';
+import type { TextExportResult } from '@/utils/text-file-export';
+import type { SectionName } from '@/backup/backup-format';
 
+import { CloudSettingsSection } from '../download-settings/CloudSettingsSection';
+import { openRemoteControl } from '../feature-enable/open-remote-control';
+import { backUpNow, backUpToCard, saveBackupParts, setBackupPlan, shareNewestBackup, useBackupPlan, useLastBackupStore } from './backup-now';
+import { backupIsDue } from './backup-plan';
 import { BackupPreviewModal } from './BackupPreviewModal';
 import { lastBackupLabel } from './backup-screen-model';
-import { backUpNow, shareNewestBackup, useLastBackupStore } from './backup-now';
+import { useBrowserData } from './use-browser-data';
 import { useFullBackup } from './useFullBackup';
 import { useSettingsBackupReset } from './useSettingsBackupReset';
 
+const PLAYER_PARTS: readonly SectionName[] = ['preferences', 'playlists', 'videoBookmarks', 'playStats'];
+const DAY = 24 * 60 * 60 * 1000;
+const onComputer = (file: FileEntry) => isLibraryFileId(file.id);
+
 /**
- * Files F11 · design 62 Backup (`/backup`): the Last backup card ("Today · 2 MB" or "Never"), Back up now (the folder
- * chosen last time) and Restore (the existing preview, then Merge or Replace), Export data ("Save a copy to…", a folder
- * every time), Settings backup (settings only, as before), Send to device (the newest backup through the share sheet),
- * what is included, and "Reset VidoraX…" with the existing reset and its confirmation (the Default tab stays in
- * Settings). All on the
- * existing backup service; nothing about the backup format changes. Cross-device sync, Backup queue and Auto upload are
- * left out (they need a server or an account).
+ * Guide screen 62 "Backup & sync": the Last backup card, then Backup, Download queue, Sync and Send / transfer. Every
+ * backup is a file in a folder the user chooses and is read back by the same Restore, whichever part it holds; sending
+ * goes through Android's own share sheet or VidoraX's page on the Wi-Fi (Remote control). There is no server.
  */
 export const BackupScreen = memo(function BackupScreen() {
   const { t, language } = useTranslation();
   const backup = useFullBackup();
-  const screen = useSettingsBackupReset();
+  const settings = useSettingsBackupReset();
+  const browser = useBrowserData();
+  const queue = useQueueBackup();
+  const plan = useBackupPlan((state) => state);
   const last = useLastBackupStore((state) => state.last);
-  const [busy, setBusy] = useState<'now' | 'send' | null>(null);
-  const [settingsSheet, setSettingsSheet] = useState(false);
+  const { info, sheet: infoSheet } = useGuideInfo();
+  const [busy, setBusy] = useState(false);
+  const [menu, setMenu] = useState<{ title: string; actions: ActionSheetItem[] } | null>(null);
+  const [cloud, setCloud] = useState(false);
+  // Android can take the folder back (a card taken out, a folder removed): say so instead of failing quietly every week.
+  const [missed] = useState(() => backupIsDue(useBackupPlan.getState(), Date.now() - DAY));
   const lastLabel = lastBackupLabel(last, new Date(), intlLocaleForLanguage(language));
+  const waiting = busy || backup.busy !== null || browser.busy !== null || queue.busy !== null || Boolean(settings.busy);
 
-  const runBackUpNow = useCallback(async () => {
-    setBusy('now');
-    try {
-      const result = await backUpNow();
-      if (result === 'saved') announce(t('fileManager.backupSaved'));
-      else if (result === 'failed') announce(t('fileManager.backupFailed'));
-    } finally {
-      setBusy(null);
-    }
-  }, [t]);
+  const switches = useGuideSwitches({
+    f933: {
+      value: plan.onlyChanges,
+      onChange: (onlyChanges) => setBackupPlan({ onlyChanges }),
+      text: t('settingsGuide.incrementalText'),
+    },
+  });
 
-  const send = useCallback(async () => {
-    setBusy('send');
-    try {
-      const result = await shareNewestBackup(t('fileManager.backupShareTitle'));
-      if (result === 'too-large') announce(t('fileManager.backupTooBigToShare'));
-      else if (result === 'failed') announce(t('fileManager.backupFailed'));
-    } finally {
-      setBusy(null);
-    }
-  }, [t]);
+  const run = (work: () => Promise<void>) => () => {
+    if (waiting) return;
+    setBusy(true);
+    void work()
+      .catch(() => announce(t('fileManager.backupFailed')))
+      .finally(() => setBusy(false));
+  };
+  const backUp = async () => {
+    const result = await backUpNow({ onlyChanges: plan.onlyChanges });
+    if (result === 'saved') announce(t('fileManager.backupSaved'));
+    else if (result === 'unchanged') announce(t('settingsGuide.backupUnchanged'));
+    else if (result === 'failed') announce(t('fileManager.backupFailed'));
+    return result;
+  };
+  const setWeekly = (on: boolean) => {
+    if (!on || last?.folderUri) setBackupPlan({ weekly: on });
+    // The weekly backup needs a folder to write to: the first backup asks for it.
+    else run(async () => void ((await backUp()) === 'saved' && setBackupPlan({ weekly: true })))();
+  };
+  const toCard = async () => {
+    const result = await backUpToCard();
+    if (result === 'saved') announce(t('settingsGuide.cardSaved'));
+    else if (result === 'phone') announce(t('settingsGuide.cardPhone'));
+    else if (result === 'failed') announce(t('fileManager.backupFailed'));
+  };
+  const sendNewest = async () => {
+    const result = await shareNewestBackup(t('fileManager.backupShareTitle'));
+    if (result === 'too-large') announce(t('fileManager.backupTooBigToShare'));
+    else if (result === 'failed') announce(t('fileManager.backupFailed'));
+  };
 
-  const settingsActions = useMemo<ActionSheetItem[]>(
-    () => [
-      {
-        id: 'export',
-        label: t('settingsBackup.export'),
-        onPress: () => {
-          setSettingsSheet(false);
-          screen.exportSettings();
-        },
+  const announceSaved = (result: TextExportResult) => {
+    if (result === 'saved') announce(t('fileManager.backupSaved'));
+    else if (result === 'shared') announce(t('privacyBackup.backupShared'));
+    else if (result === 'failed') announce(t('fileManager.backupFailed'));
+  };
+  const saveOrRestore = (title: string, save: () => void, restore: () => void) => () => {
+    const item = (id: string, label: string, work: () => void): ActionSheetItem => ({
+      id,
+      label,
+      onPress: () => {
+        setMenu(null);
+        work();
       },
-      {
-        id: 'import',
-        label: t('settingsBackup.import'),
-        onPress: () => {
-          setSettingsSheet(false);
-          screen.importSettings();
-        },
-      },
-    ],
-    [screen, t],
-  );
-  const anyBusy = busy !== null || backup.busy !== null || Boolean(screen.busy);
+    });
+    setMenu({ title, actions: [item('backup', t('fileManager.backupNow'), save), item('restore', t('fileManager.backupRestore'), restore)] });
+  };
+  const partOf = (title: string, names: readonly SectionName[], fileName: string) =>
+    saveOrRestore(title, run(async () => announceSaved(await saveBackupParts(names, fileName, title))), backup.pickRestore);
+
+  const withQueue = (work: () => void) => () => (queue.exportCount > 0 ? work() : announce(t('queueBackup.exportNothing')));
+
+  /** Bluetooth, Wi-Fi Direct (Quick Share) and e-mail are choices of Android's share sheet. */
+  const shareFile = (title: string) => async () => {
+    const file = await pickFile({ title });
+    if (!file) return;
+    const result = await shareAnyFile(file);
+    if (result === 'shared') logOperation('send', fileLabel(file));
+    announceShare(result, t);
+  };
+  /** VidoraX's page on the Wi-Fi or the hotspot: the other device opens it and downloads the file. */
+  const shareOnWifi = (title: string) => async () => {
+    const file = await pickFile({ title, filter: onComputer });
+    if (!file) return;
+    if (!(await sendToComputer({ url: null, title: fileLabel(file), downloadId: file.id }))) return;
+    logOperation('send', fileLabel(file));
+    openRemoteControl();
+  };
+  const shareFolder = async () => {
+    const folder = await pickFolder(t('guide.f893'));
+    if (!folder) return;
+    const all = await listAllFiles();
+    const files = all.filter((file) => file.folderId === folder.id);
+    if (files.length === 0) {
+      announce(t('filesGuide.folderEmpty'));
+      return;
+    }
+    const made = await createZip(files, { name: `${folder.name}.zip`, folderId: folder.id, taken: files.map(fileLabel), level: filesExtras().zipLevel });
+    const zip = (await listAllFiles()).find((file) => file.id === made.id);
+    if (!zip) return;
+    const result = await shareAnyFile(zip);
+    if (result === 'shared') logOperation('send', folder.name, files.length);
+    announceShare(result, t);
+  };
+  const share = (id: 'f883' | 'f884' | 'f892') => ({ onPress: run(shareFile(t(`guide.${id}`))) });
+
+  const guestNote = browser.guest ? t('browserProfiles.guestBannerHint') : undefined;
+  const bindings: GuideBindings<62> = {
+    f930: { onPress: run(async () => void (await backUp())), note: t('fileManager.backupIncludes') },
+    f931: { value: plan.weekly, onChange: setWeekly, note: t(missed && plan.lastRun > 0 && plan.weekly ? 'settingsGuide.weeklyMissed' : 'settingsGuide.weekly') },
+    f932: { onPress: backup.pickRestore, note: t('settingsGuide.restoreNote') },
+    f933: switches.row('f933'),
+    f934: { onPress: run(toCard), note: t('settingsGuide.cardNote') },
+    f936: { onPress: partOf(t('fileManager.sectionTitle'), ['files'], 'file-manager'), note: t('settingsGuide.onlyFiles') },
+    f471: { onPress: saveOrRestore(t('fileManager.backupSettings'), settings.exportSettings, settings.importSettings), note: t('settingsGuide.onlySettings') },
+    f462: { onPress: withQueue(queue.backUpQueue), note: t('settingsGuide.queueNote') },
+    f209: { onPress: saveOrRestore(t('guide.f209'), browser.backup, browser.pickRestore), note: guestNote ?? t('settingsGuide.onlyBrowser'), disabled: browser.guest },
+    f210: { onPress: browser.exportData, note: guestNote ?? t('browserProfiles.exportDataHint', { name: browser.activeName }), disabled: browser.guest },
+    f700: { onPress: partOf(t('settings.playerSection'), PLAYER_PARTS, 'player'), note: t('settingsGuide.onlyPlayer') },
+    f502: { onPress: withQueue(queue.exportQueue), note: queue.exportCount > 0 ? t('queueBackup.exportHint', { count: queue.exportCount }) : t('queueBackup.exportNothing') },
+    f503: { onPress: queue.importQueue, note: t('queueBackup.importHint') },
+    f956: { onPress: () => navigation.push({ pathname: routePaths.filesTwoFolders, params: { sync: '1', left: ROOT_FOLDER } }), note: t('settingsGuide.folderSyncNote') },
+    xCrossDeviceSync: { onPress: run(sendNewest), note: t('fileManager.backupSendSub') },
+    xAutoUpload: { onPress: () => setCloud(true), note: t('settingsGuide.uploadNote') },
+    f883: share('f883'),
+    f884: share('f884'),
+    f885: { onPress: info('f885', 'settingsGuide.hotspotText', { label: 'settingsGuide.pickAFile', run: run(shareOnWifi(t('guide.f885'))) }) },
+    f886: { onPress: openRemoteControl },
+    f888: { onPress: run(shareOnWifi(t('guide.f888'))) },
+    f890: { onPress: () => navigation.push(routePaths.filesLog) },
+    f892: share('f892'),
+    f893: { onPress: run(shareFolder) },
+    f894: { onPress: () => navigation.push(routePaths.addedFolders) },
+  };
+  const other: GuideExtra[] = [{ id: 'backup-export', icon: 'upload', label: t('fileManager.backupExport'), note: t('fileManager.backupExportSub'), control: 'button', onPress: backup.exportAll }];
+  const summary = queue.summary;
 
   return (
-    <DsScreen testID="backup-screen">
-      <DsHeader
-        title={t('fileManager.backupTitle')}
-        onBack={() => navigation.back()}
-        action={{
-          icon: 'settings',
-          accessibilityLabel: t('lightBrowserSettings.openAppSettingsA11y'),
-          onPress: () => navigation.navigate(routePaths.settings),
-          testID: 'backup-app-settings',
-        }}
-        testID="backup-header"
-      />
-      <DsCard testID="backup-last">
-        <View style={{ gap: 4 }}>
-          <DsText variant="bodyStrong">{t('fileManager.backupLast')}</DsText>
-          <DsText variant="rowSub">{t(lastLabel.key, lastLabel.params)}</DsText>
-        </View>
-      </DsCard>
-      <DsButtonRow>
-        <DsButton label={t('fileManager.backupNow')} onPress={() => void runBackUpNow()} loading={busy === 'now'} disabled={anyBusy} testID="backup-now" />
-        <DsButton
-          label={t('fileManager.backupRestore')}
-          variant="secondary"
-          onPress={backup.pickRestore}
-          loading={backup.busy === 'import' || backup.busy === 'restore'}
-          disabled={anyBusy}
-          testID="backup-restore"
-        />
-      </DsButtonRow>
-      <DsRowGroup testID="backup-rows">
-        <DsRow
-          icon="upload"
-          title={t('fileManager.backupExport')}
-          subtitle={t('fileManager.backupExportSub')}
-          onPress={anyBusy ? undefined : backup.exportAll}
-          testID="backup-export"
-        />
-        <DsRow
-          icon="settings"
-          title={t('fileManager.backupSettings')}
-          subtitle={t('fileManager.backupSettingsSub')}
-          onPress={anyBusy ? undefined : () => setSettingsSheet(true)}
-          testID="backup-settings"
-        />
-        <DsRow
-          icon="smartphone"
-          title={t('fileManager.backupSend')}
-          subtitle={t('fileManager.backupSendSub')}
-          onPress={anyBusy ? undefined : () => void send()}
-          testID="backup-send"
-        />
-      </DsRowGroup>
-      <DsText variant="rowSub" testID="backup-includes">
-        {t('fileManager.backupIncludes')}
-      </DsText>
-
-      <DsSectionLabel>{t('settingsBackup.reset')}</DsSectionLabel>
-      <DsRowGroup>
-        <DsRow
-          icon="rotate-cw"
-          title={t('fileManager.backupReset')}
-          subtitle={t('settingsBackup.resetHint')}
-          destructive
-          onPress={anyBusy ? undefined : screen.requestReset}
-          disabled={anyBusy}
-          testID="backup-reset"
-        />
-      </DsRowGroup>
-
+    <GuideScreen
+      screen={62}
+      bindings={bindings}
+      other={other}
+      testID="backup-screen"
+      before={
+        <DsCard testID="backup-last">
+          <View style={{ gap: 4 }}>
+            <DsText variant="bodyStrong">{t('fileManager.backupLast')}</DsText>
+            <DsText variant="rowSub">{t(lastLabel.key, lastLabel.params)}</DsText>
+          </View>
+        </DsCard>
+      }>
+      {switches.sheet}
+      {infoSheet}
+      {browser.sheet}
       <BackupPreviewModal preview={backup.pending?.preview ?? null} onChoose={backup.chooseMode} onCancel={backup.cancelRestore} testID="backup-preview" />
-      <ActionSheetModal
-        visible={settingsSheet}
-        onClose={() => setSettingsSheet(false)}
-        title={t('fileManager.backupSettings')}
-        actions={settingsActions}
-        testID="backup-settings-sheet"
-      />
+      <ActionSheetModal visible={menu != null} onClose={() => setMenu(null)} title={menu?.title} actions={menu?.actions ?? []} cancelLabel={t('common.cancel')} testID="backup-menu" />
+      <SectionSheet visible={cloud} title={t('guide.xAutoUpload')} onClose={() => setCloud(false)} testID="backup-cloud-sheet">
+        <CloudSettingsSection index={0} />
+      </SectionSheet>
       <ConfirmModal
-        visible={screen.resetConfirmVisible}
-        variant="warning"
-        title={t('settingsBackup.resetConfirmTitle')}
-        message={t('settingsBackup.resetConfirmMessage')}
-        confirmLabel={t('settingsBackup.reset')}
-        cancelLabel={t('common.cancel')}
-        onConfirm={screen.confirmReset}
-        onCancel={screen.cancelReset}
-        testID="backup-reset-confirm"
+        visible={summary != null}
+        variant={summary?.fileError ? 'error' : 'success'}
+        title={summary?.fileError ? t('queueBackup.importFailedTitle') : t('queueBackup.summaryTitle')}
+        message={
+          summary?.fileError ??
+          (summary ? t('queueBackup.summary', { added: summary.added.length, duplicates: summary.duplicates, refused: summary.refused, invalid: summary.invalid }) : '')
+        }
+        confirmLabel={t('common.ok')}
+        cancelLabel={t('common.close')}
+        onConfirm={() => {
+          const restored = (summary?.added.length ?? 0) > 0;
+          queue.dismissSummary();
+          // The restored pages wait there to be opened again.
+          if (restored) navigation.push(routePaths.downloadHistory);
+        }}
+        onCancel={queue.dismissSummary}
+        testID="backup-queue-summary"
       />
-    </DsScreen>
+    </GuideScreen>
   );
 });

@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, type ReactNode } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 
 import { ds, DsButton, DsIcon, DsText, type DsIconName } from '@/design';
@@ -10,6 +10,8 @@ export type DownloadEmptyStateProps = {
   onActionPress?: () => void;
   refreshing?: boolean;
   onRefresh?: () => void;
+  /** The list's own header, so its controls scroll away on a small screen. */
+  header?: ReactNode;
   testID?: string;
 };
 
@@ -30,6 +32,7 @@ export const DownloadEmptyState = memo(function DownloadEmptyState({
   onActionPress,
   refreshing = false,
   onRefresh,
+  header,
   testID = 'downloads-empty-state',
 }: DownloadEmptyStateProps) {
   const theme = useTheme();
@@ -39,7 +42,7 @@ export const DownloadEmptyState = memo(function DownloadEmptyState({
   return (
     <ScrollView
       style={{ flex: 1 }}
-      contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', paddingHorizontal: ds.space.screenX }}
+      contentContainerStyle={{ flexGrow: 1, justifyContent: header ? 'flex-start' : 'center', paddingHorizontal: ds.space.screenX, paddingBottom: header ? 88 : 0 }}
       keyboardShouldPersistTaps="handled"
       refreshControl={
         onRefresh ? (
@@ -52,6 +55,7 @@ export const DownloadEmptyState = memo(function DownloadEmptyState({
           />
         ) : undefined
       }>
+      {header}
       <View testID={testID} style={{ alignItems: 'center', paddingVertical: 32, gap: 10 }}>
         <View
           style={{
@@ -77,7 +81,7 @@ export const DownloadEmptyState = memo(function DownloadEmptyState({
             icon="globe"
             onPress={onActionPress}
             accessibilityHint={t('downloads.emptyActionHint')}
-            style={{ marginTop: 14, minWidth: 168 }}
+            style={{ marginTop: 14, minWidth: 168, alignSelf: 'center' }}
             testID="downloads-empty-paste-link-button"
           />
         ) : null}

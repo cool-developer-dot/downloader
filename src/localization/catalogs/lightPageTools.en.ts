@@ -24,5 +24,11 @@ export const lightPageToolsEn = {
   copy: 'Copy',
   translate: 'Translate',
   selectFirst: 'Select text on the page first',
-  more: 'More',
+  sectionPage: 'This page',
+  sectionSave: 'Save and share',
+  sectionLists: 'My pages and videos',
+  sectionTab: 'Tab and profile',
+  // The ⋮ menu's last row.
+  moreTools: 'More tools',
+  moreToolsA11y: 'More tools for this page',
 } as const;

@@ -3,15 +3,13 @@ import { ActivityIndicator, View } from 'react-native';
 
 import { AppModal } from '@/components/modals/AppModal';
 import { DsButton, DsChip, DsChipRow, DsRow, DsRowGroup, DsText } from '@/design';
-import { ORGANIZE_BY, planAutoOrganize, siteOf, type OrganizeBy, type OrganizePlan } from '@/files/organize/auto-organize';
+import { ORGANIZE_BY, type OrganizeBy, type OrganizePlan } from '@/files/organize/auto-organize';
 import { organizeDoneForms } from '@/files/ui/count-wordings';
-import { createFolder, listFolder, type FileEntry, type FolderEntry } from '@/files/ui/files-source';
-import { intlLocaleForLanguage, translatePlural, useTranslation, type TranslationKey } from '@/localization';
-import { useDownloadsStore } from '@/store/downloads';
-import { useMediaFolderAssignmentsStore } from '@/store/organization/folder-assignments';
+import { listFolder, type FileEntry, type FolderEntry } from '@/files/ui/files-source';
+import { translatePlural, useTranslation, type TranslationKey } from '@/localization';
 
-import { announce } from '../announce';
-import { tileLabelKey, type TileType } from '../utils/type-tiles';
+import { announce, stoppedByReadOnly } from '../announce';
+import { applyOrganizePlan, organizePlanFor } from '../utils/auto-organize-runner';
 
 const BY_LABELS: Record<OrganizeBy, TranslationKey> = {
   type: 'fileManager.organizeByType',
@@ -45,46 +43,17 @@ export const OrganizeNowModal = memo(function OrganizeNowModal({ visible, onClos
     };
   }, [visible]);
 
-  const plan = useMemo<OrganizePlan | null>(() => {
-    if (!source) return null;
-    const items = useDownloadsStore.getState().itemsById;
-    const monthFormat = new Intl.DateTimeFormat(intlLocaleForLanguage(language), { month: 'long', year: 'numeric' });
-    return planAutoOrganize(
-      source.files.map((file) => ({ id: file.id, type: file.fileType, folderId: file.folderId, date: file.downloadedAt, site: siteOf(items[file.id]?.sourceUrl) })),
-      source.folders,
-      by,
-      {
-        type: (type) => (type === 'other' ? t('fileManager.organizeOther') : t(tileLabelKey(type as TileType))),
-        month: (iso) => monthFormat.format(new Date(iso)),
-        other: t('fileManager.organizeOther'),
-      },
-    );
-  }, [by, language, source, t]);
+  const plan = useMemo<OrganizePlan | null>(() => (source ? organizePlanFor(source, by, language) : null), [by, language, source]);
 
   const apply = useCallback(async () => {
-    if (!plan || !source) return;
+    if (!plan || stoppedByReadOnly()) return;
     setBusy(true);
-    let moved = 0;
-    const store = useMediaFolderAssignmentsStore.getState();
-    for (const group of plan.groups) {
-      try {
-        const folderId = group.folderId ?? (await createFolder(group.name, null)).id;
-        for (const id of group.fileIds) {
-          const ok = await store
-            .moveMediaToFolder({ mediaId: id, desiredFolderId: folderId, fallbackFolderId: null })
-            .then(() => true)
-            .catch(() => false);
-          if (ok) moved += 1;
-        }
-      } catch {
-        // the next group still goes
-      }
-    }
+    const moved = await applyOrganizePlan(plan);
     setBusy(false);
     announce(translatePlural(moved, organizeDoneForms, undefined, language));
     onDone();
     onClose();
-  }, [language, onClose, onDone, plan, source]);
+  }, [language, onClose, onDone, plan]);
 
   return (
     <AppModal visible={visible} onClose={busy ? undefined : onClose} title={t('fileManager.organizeNow')} showCloseButton={!busy} testID="files-organize">

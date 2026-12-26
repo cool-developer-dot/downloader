@@ -3,8 +3,8 @@ import { View } from 'react-native';
 import { GestureDetector, type PanGesture } from 'react-native-gesture-handler';
 
 /**
- * B6 #45: the page's edge swipes (button navigation only; see `useSwipeNavigation`). The gestures watch the whole
- * page but may only start within 24 dp of an edge (`hitSlop`), so nothing covers the page and taps there still reach
+ * B6 #45: the page's edge swipes (see `useSwipeNavigation` for when each edge answers). The gestures watch the whole
+ * page but may only start next to an edge (`hitSlop`), so nothing covers the page and taps there still reach
  * it.
  */
 export const PageEdgeSwipe = memo(function PageEdgeSwipe({

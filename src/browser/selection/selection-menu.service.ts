@@ -13,6 +13,7 @@ import { saveNote } from '@/browser/notes/notes.service';
 import { tabIdForViewTag } from '@/browser/webview/webview-view-tags';
 import { isIncognitoInFront } from '@/browser/incognito/incognito-state';
 import { startHighlight } from '@/browser/highlights/highlights.service';
+import { useSettingsStore } from '@/store/settings';
 
 /**
  * B8 #72–#74 — the app's items in a page's text-selection menu. `start()` gives VidoraWeb the translated items and
@@ -59,7 +60,11 @@ export const selectionMenuService = {
     try {
       const native = getVidoraWeb();
       if (!native.setSelectionMenu) return; // older native build: the menu stays as it was
-      const { ids, titles } = buildSelectionMenu(SELECTION_MENU_ITEMS, (key) => translate(key));
+      const highlights = useSettingsStore.getState().pageHighlights !== false;
+      const { ids, titles } = buildSelectionMenu(
+        SELECTION_MENU_ITEMS.filter((item) => highlights || item.id !== 'highlight'),
+        (key) => translate(key),
+      );
       native.setSelectionMenu(ids, titles, SELECTION_READ_SCRIPT);
       if (!subscription) subscription = native.addListener('onSelectionAction', onSelectionAction);
     } catch {

@@ -25,6 +25,9 @@ const TYPING_DELAY_MS = 150;
 type Listener = () => void;
 
 let state: FindState = CLOSED_FIND_STATE;
+/** The bar opens with these; set on the bar or on the Page menu, kept while the app runs. */
+export type FindOptions = { matchCase: boolean; wholeWord: boolean; highlightAll: boolean };
+let options: FindOptions = { matchCase: false, wholeWord: false, highlightAll: true };
 const listeners = new Set<Listener>();
 let typingTimer: ReturnType<typeof setTimeout> | null = null;
 let releaseEscape: (() => void) | null = null;
@@ -58,7 +61,7 @@ function runSearch(): void {
   if (!state.open || state.unavailable) return;
   const requestId = state.requestId + 1;
   set({ ...state, requestId, answered: !state.query.trim(), current: 0, total: 0, capped: false });
-  inject(state.tabId, findScript({ requestId, query: state.query, matchCase: state.matchCase, wholeWord: state.wholeWord }));
+  inject(state.tabId, findScript({ requestId, query: state.query, matchCase: state.matchCase, wholeWord: state.wholeWord, highlightAll: options.highlightAll }));
 }
 
 function cancelTyping(): void {
@@ -105,7 +108,7 @@ export const findInPage = {
       settings.javaScript !== false,
       parseJavaScriptExceptions(settings.javaScriptExceptions),
     );
-    set({ ...CLOSED_FIND_STATE, open: true, tabId: tab.id, pageUrl: tab.url, unavailable: javaScript ? null : 'javascriptOff' });
+    set({ ...CLOSED_FIND_STATE, matchCase: options.matchCase, wholeWord: options.wholeWord, open: true, tabId: tab.id, pageUrl: tab.url, unavailable: javaScript ? null : 'javascriptOff' });
     releaseEscape = escapePanels.open('findInPage', () => findInPage.close());
     unwatch = watchFront();
     return true;
@@ -121,7 +124,19 @@ export const findInPage = {
     }, TYPING_DELAY_MS);
   },
 
+  getOptions(): FindOptions {
+    return options;
+  },
+
+  /** From the Page menu: what the bar starts with. An open bar searches again. */
+  setOptions(next: Partial<FindOptions>): void {
+    options = { ...options, ...next };
+    set({ ...state, ...(state.open ? { matchCase: options.matchCase, wholeWord: options.wholeWord } : {}) });
+    runSearch();
+  },
+
   setMatchCase(on: boolean): void {
+    options = { ...options, matchCase: on };
     if (!state.open || state.matchCase === on) return;
     cancelTyping();
     set({ ...state, matchCase: on });
@@ -129,6 +144,7 @@ export const findInPage = {
   },
 
   setWholeWord(on: boolean): void {
+    options = { ...options, wholeWord: on };
     if (!state.open || state.wholeWord === on) return;
     cancelTyping();
     set({ ...state, wholeWord: on });

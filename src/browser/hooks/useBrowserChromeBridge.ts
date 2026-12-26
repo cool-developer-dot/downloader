@@ -66,13 +66,16 @@ export function useBrowserChromeBridge(
             return true;
           }
           // B4 #29: Auto-hide follows the active page's scrolling (it ignores everything while the setting is off).
-          addressBarVisibility.onPageScroll(message.payload.scrollY);
+          addressBarVisibility.onPageScroll(message.payload.scrollY, message.payload.touching);
           // B6 #46 / #47: a fast scroll on a long page offers the ↑ / ↓ jump button.
-          pageActivity.onScroll({
-            y: message.payload.scrollY,
-            height: message.payload.height,
-            viewHeight: message.payload.viewHeight,
-          });
+          // The report at the lift comes right after another one: too close to measure a speed.
+          if (!message.payload.lifted) {
+            pageActivity.onScroll({
+              y: message.payload.scrollY,
+              height: message.payload.height,
+              viewHeight: message.payload.viewHeight,
+            });
+          }
           const state = useBrowserStore.getState();
           const url = tabId
             ? state.tabs.find((t) => t.id === tabId)?.url ?? state.currentUrl

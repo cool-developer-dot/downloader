@@ -16,7 +16,7 @@ import {
   type Playlist,
   type PlaylistItemInput,
 } from '@/storage/repositories/playlists.repository';
-import { exportTextFile } from '@/utils/text-file-export';
+import { exportTextFile, shareText } from '@/utils/text-file-export';
 import { importTextFileWith } from '@/utils/text-file-export-core';
 
 import { matchImportEntries } from './import-match';
@@ -152,6 +152,20 @@ export async function exportPlaylist(name: string, lines: readonly M3u8Line[]): 
   if (outcome === 'saved') announcePlaylist(translate('playlists.exportDone'));
   else if (outcome === 'shared') announcePlaylist(translate('playlists.exportShared'));
   else if (outcome === 'failed') announcePlaylist(translate('playlists.exportFailed'));
+}
+
+/** What an export or a share writes for a stored playlist: every item by the name it has in the playlist. */
+export async function playlistLines(id: string): Promise<M3u8Line[]> {
+  return (await playlistsRepository.items(id)).map(({ title, fileName, durationSeconds }) => ({ title, fileName, durationSeconds }));
+}
+
+/** #728 Share Playlist: its titles and file names as M3U8 text, to any app of the phone. The videos are not sent. */
+export async function sharePlaylist(name: string, lines: readonly M3u8Line[]): Promise<void> {
+  if (lines.length === 0) {
+    announcePlaylist(translate('playlists.exportEmpty'));
+    return;
+  }
+  await shareText(writeM3u8(lines), translate('playlists.exportShareTitle', { name })).catch(() => announcePlaylist(translate('playlists.exportFailed')));
 }
 
 /** Phones label .m3u / .m3u8 inconsistently, so any file can be picked (the parser decides). */

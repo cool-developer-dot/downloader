@@ -28,6 +28,10 @@ export type ParsedBrowserChromeMessage =
         /** B6: page and window heights (0 when the page did not send them). */
         height: number;
         viewHeight: number;
+        /** A finger is on the page. */
+        touching: boolean;
+        /** The extra report sent as the finger lifts. */
+        lifted: boolean;
       };
     }
   | {
@@ -181,6 +185,8 @@ export function parseBrowserChromeMessage(
           pageUrl,
           height: height != null && height > 0 ? Math.round(height) : 0,
           viewHeight: viewHeight != null && viewHeight > 0 ? Math.round(viewHeight) : 0,
+          touching: payload.touching === true,
+          lifted: payload.lifted === true,
         },
       };
     }

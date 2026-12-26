@@ -1,4 +1,4 @@
-import { memo, useCallback, useRef, useState } from 'react';
+import { memo, useState } from 'react';
 import { View } from 'react-native';
 
 import { AppModal } from '@/components/modals/AppModal';
@@ -7,42 +7,17 @@ import type { ClashChoice } from '@/files/rename/name-clash';
 import { useTranslation } from '@/localization';
 import { PrivateCheckbox } from '@/screens/private/PrivateCheckbox';
 
-export type ClashAnswer = { choice: ClashChoice; forAll: boolean };
-
 type Pending = { name: string; folder: string; batch: boolean };
-
-/**
- * Files F5 · #797: asks what to do when a rename or a move would give a folder two files of the same name. `ask`
- * resolves with Keep both, Replace or Skip; in a batch, "Do this for all" makes the answer stick for every later clash.
- */
-export function useNameClash() {
-  const [pending, setPending] = useState<Pending | null>(null);
-  const resolveRef = useRef<((answer: ClashAnswer) => void) | null>(null);
-
-  const ask = useCallback(
-    (name: string, folder: string, batch: boolean) =>
-      new Promise<ClashAnswer>((resolve) => {
-        resolveRef.current = resolve;
-        setPending({ name, folder, batch });
-      }),
-    [],
-  );
-
-  const answer = useCallback((choice: ClashChoice, forAll: boolean) => {
-    const resolve = resolveRef.current;
-    resolveRef.current = null;
-    setPending(null);
-    resolve?.({ choice, forAll });
-  }, []);
-
-  return { ask, dialogProps: { pending, onAnswer: answer } };
-}
 
 export type NameClashDialogProps = {
   pending: Pending | null;
   onAnswer: (choice: ClashChoice, forAll: boolean) => void;
 };
 
+/**
+ * Files F5 · #797: what to do when a rename, a copy or a move would give a folder two files of the same name: Keep both,
+ * Replace or Skip; in a batch, "Do this for all" makes the answer stick for every later clash. `askClash` asks it.
+ */
 export const NameClashDialog = memo(function NameClashDialog({ pending, onAnswer }: NameClashDialogProps) {
   const { t } = useTranslation();
   const [forAll, setForAll] = useState(false);

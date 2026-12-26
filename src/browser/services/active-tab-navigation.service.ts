@@ -194,7 +194,7 @@ export function loadUrlForTab(targetTabId: string, url: string): boolean {
     decisionReason: 'chrome_load_url',
     tabId: targetTabId,
   });
-  controller.loadUrl(trimmed);
+  controller.loadUrl(trimmed, { requested: true });
   return true;
 }
 

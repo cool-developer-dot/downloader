@@ -4,7 +4,6 @@ import type WebView from 'react-native-webview';
 import { BROWSER_WEBVIEW_BLANK } from '@/browser/constants';
 import type { BrowserEngineContextValue, ChromeNavState } from '@/browser/engine';
 import {
-  assignWebViewUrl,
   blankWebView,
   browserSyncService,
   goBackWebView,
@@ -15,6 +14,9 @@ import {
 } from '@/browser/services';
 import { useBrowserStore } from '@/browser/stores';
 import { isBlockedScheme, isBrowserHomeUrl, isExternalScheme } from '@/browser/utils';
+import { shouldSkipLoad, sourceToLoad } from '@/browser/navigation/chrome-load';
+import { tabTrail } from '@/browser/navigation/tab-trail.service';
+import type { LoadUrlOptions } from '@/browser/types';
 import {
   logBrowserNav,
   logBrowserWebView,
@@ -59,11 +61,10 @@ export function useTabScopedBrowserEngine(tabId: string): BrowserEngineContextVa
   const updateTab = useBrowserStore((state) => state.updateTab);
   const isActiveTab = useBrowserStore((state) => state.activeTabId === tabId);
 
-  // B14: the source the WebView was last given (a blocked page is shown without changing it; see loadUrl).
-  const sourceUriRef = useRef(sourceUri);
-  useEffect(() => {
-    sourceUriRef.current = sourceUri;
-  }, [sourceUri]);
+  /** A new WebView for this tab (its page process was killed): a WebView without one can't be used any more. */
+  const [webViewKey, setWebViewKey] = useState(0);
+  /** The last address the browser started loading here, for `shouldSkipLoad`. */
+  const lastLoadRef = useRef<{ url: string; at: number } | null>(null);
 
   const bumpNavigationEpoch = useCallback(() => {
     navigationEpochRef.current += 1;
@@ -111,32 +112,6 @@ export function useTabScopedBrowserEngine(tabId: string): BrowserEngineContextVa
     }
     browserSyncService.onGoHome();
   }, [bumpNavigationEpoch, seedActiveDocumentLoad, tabId, updateTab]);
-
-  const goBack = useCallback(() => {
-    if (nativeCanGoBackRef.current) {
-      logBrowserNav(navigationEpochRef.current, 'back', {
-        strategy: 'native_webview',
-        canGoBack: true,
-        tabId,
-      });
-      // Landing on the seeded about:blank means there is no page behind this
-      // one — the event handler turns that into Home instead of a blank tab.
-      pendingNativeBackRef.current = true;
-      goBackWebView(webViewRef.current);
-      return;
-    }
-
-    // No native history → Browser Home (deterministic; no chrome-stack sourceUri remount).
-    const tab = useBrowserStore.getState().tabs.find((t) => t.id === tabId);
-    if (tab && !isBrowserHomeUrl(tab.url)) {
-      logBrowserNav(navigationEpochRef.current, 'back', {
-        strategy: 'home_fallback',
-        canGoBack: false,
-        tabId,
-      });
-      goHome();
-    }
-  }, [goHome, tabId]);
 
   const goForward = useCallback(() => {
     if (!nativeCanGoForwardRef.current) {
@@ -190,7 +165,7 @@ export function useTabScopedBrowserEngine(tabId: string): BrowserEngineContextVa
   }, [tabId, updateTab]);
 
   const loadUrl = useCallback(
-    (url: string) => {
+    (url: string, options?: LoadUrlOptions) => {
       let trimmed = url.trim();
       if (!trimmed) {
         return;
@@ -239,10 +214,16 @@ export function useTabScopedBrowserEngine(tabId: string): BrowserEngineContextVa
         });
         return;
       }
-      // Opening the page again after its block ended: it was never loaded (or was stopped), so no same-page skip.
-      const showingBlock = tab?.error?.code === 'site_blocked';
 
-      if (!wasHome && !showingBlock && isSameDocumentUrl(previousUrl, trimmed)) {
+      const lastLoad = lastLoadRef.current;
+      if (
+        shouldSkipLoad({
+          sameDocument: !wasHome && isSameDocumentUrl(previousUrl, trimmed),
+          hasError: tab?.error != null,
+          requested: options?.requested === true || options?.newWebView === true,
+          sinceSameLoadMs: lastLoad?.url === trimmed && !options?.newWebView ? Date.now() - lastLoad.at : null,
+        })
+      ) {
         logBrowserNav(navigationEpochRef.current, 'request', {
           skipped: true,
           decisionReason: 'same_document',
@@ -296,11 +277,14 @@ export function useTabScopedBrowserEngine(tabId: string): BrowserEngineContextVa
       // updateTab mirrors chrome when this tab is active — do not call patchActiveTab Raw helpers.
       browserSyncService.onNavigate(trimmed);
 
-      if (showingBlock && sourceUriRef.current === trimmed) {
-        // The WebView was already given this address (then stopped by the block): load it in place.
-        assignWebViewUrl(webViewRef.current, trimmed);
-      } else {
+      lastLoadRef.current = { url: trimmed, at: Date.now() };
+      if (options?.newWebView) {
+        // A new WebView has no history yet.
+        nativeCanGoBackRef.current = false;
         setSourceUri(trimmed);
+        setWebViewKey((key) => key + 1);
+      } else {
+        setSourceUri((current) => sourceToLoad(current, trimmed));
       }
       logBrowserWebView({
         event: 'source_changed',
@@ -320,11 +304,54 @@ export function useTabScopedBrowserEngine(tabId: string): BrowserEngineContextVa
     ],
   );
 
+  const goBack = useCallback(() => {
+    if (nativeCanGoBackRef.current) {
+      logBrowserNav(navigationEpochRef.current, 'back', {
+        strategy: 'native_webview',
+        canGoBack: true,
+        tabId,
+      });
+      // Landing on the seeded about:blank means there is no page behind this
+      // one — the event handler turns that into Home instead of a blank tab.
+      pendingNativeBackRef.current = true;
+      goBackWebView(webViewRef.current);
+      return;
+    }
+
+    const tab = useBrowserStore.getState().tabs.find((t) => t.id === tabId);
+    if (!tab || isBrowserHomeUrl(tab.url)) {
+      return;
+    }
+
+    // The WebView has no earlier page. When the browser remembers one (the tab's page had been unloaded and its list
+    // went with it), Back opens that one, in a new WebView: in this one the page left behind would come "before" it.
+    const earlier = tabTrail.earlier(tabId)[0];
+    if (earlier) {
+      logBrowserNav(navigationEpochRef.current, 'back', {
+        strategy: 'tab_trail',
+        canGoBack: false,
+        tabId,
+      });
+      tabTrail.wentBackTo(tabId, earlier.url);
+      loadUrl(earlier.url, { requested: true, newWebView: true });
+      return;
+    }
+
+    // Nothing at all → Browser Home.
+    logBrowserNav(navigationEpochRef.current, 'back', {
+      strategy: 'home_fallback',
+      canGoBack: false,
+      tabId,
+    });
+    goHome();
+  }, [goHome, loadUrl, tabId]);
+
   const value = useMemo(
     () => ({
       tabId,
       webViewRef,
       sourceUri,
+      webViewKey,
       navigationEpochRef,
       loadStartEpochRef,
       loadStartUrlRef,
@@ -345,6 +372,7 @@ export function useTabScopedBrowserEngine(tabId: string): BrowserEngineContextVa
     [
       tabId,
       sourceUri,
+      webViewKey,
       publishChromeHistoryFlags,
       goBack,
       goForward,

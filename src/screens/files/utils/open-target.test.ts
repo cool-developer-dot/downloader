@@ -16,12 +16,15 @@ describe('Files F1: tapping a file', () => {
     assert.equal(target('apk', 'app.apk'), 'apk-details');
   });
 
-  test('images, other documents and anything unknown go to Android’s Open with; a ZIP goes to the archive import', () => {
-    assert.equal(target('image', 'photo.jpg'), 'open-with');
+  test('pictures and texts open in VidoraX’s viewers, other documents and anything unknown in Android’s Open with; a ZIP or TAR.GZ on the archive screen', () => {
+    assert.equal(target('image', 'photo.jpg'), 'viewer');
+    assert.equal(target('image', 'photo.psd'), 'open-with');
+    assert.equal(target('doc', 'notes.txt'), 'viewer');
+    assert.equal(target('other', 'main.py'), 'viewer');
     assert.equal(target('doc', 'notes.docx'), 'open-with');
     assert.equal(target('other', 'data.bin'), 'open-with');
-    // design 57: a ZIP opens the archive import (`openFileEntry` falls back to Open with when it has no token for it).
     assert.equal(target('archive', 'photos.zip'), 'archive');
+    assert.equal(target('archive', 'photos.tar.gz'), 'archive');
     assert.equal(target('archive', 'photos.rar'), 'open-with');
   });
 

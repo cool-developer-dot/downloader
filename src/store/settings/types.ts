@@ -103,6 +103,36 @@ export interface SettingsState {
   scrollSpeed: import('@/browser/scroll/scroll-speed').ScrollSpeed;
   /** B6 #240: Volume Down / Up scroll a page (default off — today's). */
   volumeKeyScroll: boolean;
+  /** #24: finish a typed address from the sites you visit. On by default. */
+  urlAutocomplete: boolean;
+  /** #37: the site’s own name stands out in the address bar. On by default. */
+  domainHighlight: boolean;
+  /** #14: a picture of the page on each card of the Tabs screen. On by default. */
+  tabPreviews: boolean;
+  /** #283: the speaker mark on a tab that plays sound. On by default. */
+  tabAudioIndicator: boolean;
+  /** Start page: the Quick access tiles. On by default. */
+  homeQuickAccess: boolean;
+  /** Start page: the latest finished download. On by default. */
+  homeRecentDownloads: boolean;
+  /** #311 / #312 / #308 / #314 / #316: what each unfinished download shows on its card. */
+  cardSpeed: boolean;
+  cardAverageSpeed: boolean;
+  cardRemaining: boolean;
+  cardElapsed: boolean;
+  cardGraph: boolean;
+  /** #322 Total Speed Overview: the total speed card above the downloads. */
+  downloadsTotalSpeed: boolean;
+  /** #398: finished downloads show a "Show in folder" button. */
+  showInFolderButton: boolean;
+  /** #937: finished downloads in no folder go into folders on their own. */
+  autoOrganizeFiles: boolean;
+  /** #938 / #943: what those folders are made by. */
+  autoOrganizeBy: 'type' | 'site' | 'month';
+  /** #261: Highlight in the page's text menu, and saved highlights marked on their pages. */
+  pageHighlights: boolean;
+  /** #120: pages may not open windows without a tap (sites on the Site permissions list may). Off = every site may. */
+  popupBlocker: boolean;
   /** B6 #55: Preload pages 'off' / 'wifi' (default) / 'always'. */
   preloadPages: import('@/browser/preload/preload-policy').PreloadPages;
   /** B12 #112/#113: 'allow-all' / 'block-third-party' (default) / 'block-all'. */
@@ -141,6 +171,8 @@ export interface SettingsState {
   startPageBackgroundPhoto: string;
   /** B3 #15: unused tabs give up their page after this time (default 'off' — today's). */
   tabSleepAfter: import('@/browser/tab-sound/tab-sleep').TabSleepAfter;
+  /** Internal: true once the "an hour" default of `tabSleepAfter` has been applied (see `tabSleepMigration`). */
+  tabSleepDefaultOn: boolean;
   /** B13 #116: per-site permissions (blocked requests, pop-ups always allowed) as JSON; default '{}' (none). */
   sitePermissions: string;
   /** B9 #81: the bookmarks bar under the address bar (default off — today's). */

@@ -131,6 +131,21 @@ describe('format decisions', () => {
     assert.equal(audio.endMs, null);
     assert.equal(audio.keyframeStart, false);
   });
+
+  test('#652: a song is cut as audio only, with its range', () => {
+    const song = source({ mimeType: 'audio/mpeg', videoCodec: null, audioCodec: 'audio/mpeg' });
+    assert.equal(editAvailability('trim', song), 'ok');
+    assert.deepEqual(editRequest('trim', song, 'Song (trimmed)', { range: { startMs: 5_000, endMs: 35_000 }, keyframeStart: true }), {
+      sourceId: 'lib1',
+      kind: 'audio',
+      startMs: 5_000,
+      endMs: 35_000,
+      keyframeStart: false,
+      video: 'drop',
+      audio: 'aac',
+      title: 'Song (trimmed)',
+    });
+  });
 });
 
 describe('output naming', () => {

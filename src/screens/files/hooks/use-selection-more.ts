@@ -1,12 +1,14 @@
 import { useMemo } from 'react';
 
+import { createArchiveOf } from '@/screens/files/archives/create-archive';
+import { holdFiles } from '@/files/ops/file-ops';
 import { hiddenCountForms } from '@/files/ui/count-wordings';
-import { libraryFilesOnly } from '@/files/ui/library-files';
+import { ownFilesOnly } from '@/files/ui/library-files';
 import { useItemHiddenStore } from '@/library/item-organize-store';
 import { translatePlural, useTranslation } from '@/localization';
 import { navigation, routePaths } from '@/navigation';
 
-import { announce } from '../announce';
+import { announce, stoppedByReadOnly } from '../announce';
 import type { MoreAction, SelectedEntry } from '../components/SelectionBar';
 import { openSelectionDialog } from '../components/SelectionMoreHost';
 
@@ -26,14 +28,35 @@ export function useSelectionMoreActions(): MoreAction[] {
   const { t, language } = useTranslation();
   return useMemo<MoreAction[]>(
     () => [
+      // #781 Copy, #782 Cut: held until Paste (+ menu of any folder, or a file's details).
+      ...(['copy', 'cut'] as const).map((mode) => ({
+        id: mode,
+        label: t(mode === 'copy' ? 'guide.f781' : 'guide.f782'),
+        onPress: (entries: readonly SelectedEntry[], done: () => void) => {
+          const files = entries.flatMap((entry) => (entry.kind === 'file' ? [entry.file] : []));
+          if (files.length === 0 || (mode === 'cut' && stoppedByReadOnly())) return;
+          holdFiles(mode, files);
+          announce(t('filesGuide.held'));
+          done();
+        },
+      })),
+      // #836 Create ZIP out of the selected files.
+      {
+        id: 'zip',
+        label: t('guide.f836'),
+        onPress: (entries, done) => {
+          const files = entries.flatMap((entry) => (entry.kind === 'file' ? [entry.file] : []));
+          if (files.length > 0) void createArchiveOf(files).then((made) => made && done());
+        },
+      },
       // F5 #793: rename the selected files at once.
       {
         id: 'rename',
         label: t('common.rename'),
         onPress: (entries) => {
           // VidoraX's own files only: one the browser handed to Android can't be renamed by VidoraX.
-          const ids = libraryFilesOnly(entries.flatMap((entry) => (entry.kind === 'file' ? [entry.file] : []))).map((file) => file.id);
-          if (ids.length > 0) {
+          const ids = ownFilesOnly(entries.flatMap((entry) => (entry.kind === 'file' ? [entry.file] : []))).map((file) => file.id);
+          if (ids.length > 0 && !stoppedByReadOnly()) {
             navigation.push(`${routePaths.filesBatchRename}?ids=${encodeURIComponent(ids.join(','))}`);
           }
         },

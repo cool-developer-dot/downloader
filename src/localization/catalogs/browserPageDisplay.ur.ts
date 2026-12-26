@@ -50,7 +50,7 @@ export const browserPageDisplayUr: CatalogStrings<typeof browserPageDisplayEn> =
   forceZoomHint: 'ان سائٹس پر بھی زوم ہونے دیتا ہے جو زوم بند کرتی ہیں',
   sites: 'اپنی سیٹنگز والی سائٹس',
   sitesHint: 'کسی ایک سائٹ کے لیے متن کا سائز، زوم یا زبردستی گہرا نہیں',
-  sitesEmpty: 'ابھی کسی سائٹ کی اپنی سیٹنگز نہیں۔ انہیں براؤزر مینو ← صفحے کی نمائش سے بدلیں۔',
+  sitesEmpty: 'ابھی کسی سائٹ کی اپنی سیٹنگز نہیں۔ انہیں صفحے پر بدلیں: ⋮ ← مزید ٹولز ← متن کا سائز اور زوم۔',
   summaryText: 'متن {value}%',
   summaryZoom: 'زوم {value}%',
   summaryNoDark: 'زبردستی گہرا نہیں',

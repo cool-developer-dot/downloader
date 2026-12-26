@@ -27,6 +27,8 @@ export type PlayerControlsProps = {
   showSkipButtons?: boolean;
   /** P8 #692: ⏮ / ⏭ are shown when there is a list (default). */
   showPreviousNext?: boolean;
+  /** #710 One-Hand Mode: the buttons sit low at one side, within the thumb's reach. */
+  oneHand?: boolean;
 };
 
 /** The icon font has numbered skip glyphs for these intervals only; others show the plain ⏪ / ⏩. */
@@ -49,6 +51,7 @@ export const PlayerControls = memo(function PlayerControls({
   seekStepSeconds = 10,
   showSkipButtons = true,
   showPreviousNext = true,
+  oneHand = false,
 }: PlayerControlsProps) {
   const { t } = useTranslation();
   if (!visible) {
@@ -58,7 +61,7 @@ export const PlayerControls = memo(function PlayerControls({
   const controlsDisabled = disabled || (!isReady && !isCompleted) || isLoading;
 
   return (
-    <View style={styles.wrap} pointerEvents="box-none">
+    <View style={[styles.wrap, oneHand ? styles.wrapOneHand : null]} pointerEvents="box-none">
       <Box row center gap={12} style={styles.row}>
         {hasQueue && showPreviousNext ? (
           <IconButton
@@ -140,6 +143,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 2,
+  },
+  wrapOneHand: {
+    justifyContent: 'flex-end',
+    alignItems: 'flex-end',
+    paddingBottom: 8,
   },
   row: {
     paddingHorizontal: 8,

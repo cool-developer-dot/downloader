@@ -5,7 +5,9 @@ import { runOnJS, useSharedValue, withTiming, type SharedValue } from 'react-nat
 
 import { getVidoraWeb, isVidoraWebAvailable } from '@modules/vidorax-web';
 import { useBrowserNavigation } from '@/browser/hooks';
-import { pageEdgeSwipesAvailable, SWIPE_EDGE_DP, swipeOutcome } from '@/browser/navigation/swipe-navigation';
+import { edgeZones, forwardEdge, pageEdgeSwipesAvailable, swipeOutcome } from '@/browser/navigation/swipe-navigation';
+import { useBrowserStore } from '@/browser/stores';
+import { getTabWebViewTag } from '@/browser/webview/webview-view-tags';
 import { useTranslation } from '@/localization';
 import { useSettingsStore } from '@/store/settings';
 
@@ -21,7 +23,7 @@ export type SwipeNavigation = {
   shared: SwipeNavigationShared;
   /** The toolbar's sideways swipe. */
   toolbar: PanGesture;
-  /** Swipes that start at the page's left / right edge (button navigation only). */
+  /** Swipes that start at the page's left / right edge (where the edge is the browser's). */
   leftEdge: PanGesture;
   rightEdge: PanGesture;
 };
@@ -36,9 +38,38 @@ function readNavigationMode(): string {
 }
 
 /**
+ * With gesture navigation: takes the forward edge from Android's Back while the page in front has a page to go forward
+ * to, and gives it back after. True while Android agreed (Android 10+, a build with the native call).
+ */
+function useForwardEdge(wanted: boolean, side: 'left' | 'right'): boolean {
+  const activeTabId = useBrowserStore((state) => state.activeTabId);
+  const [reserved, setReserved] = useState(false);
+
+  useEffect(() => {
+    const viewTag = getTabWebViewTag(activeTabId);
+    if (!wanted || viewTag == null || !isVidoraWebAvailable()) return undefined;
+    const web = getVidoraWeb();
+    if (!web.reserveForwardEdge) return undefined;
+    let current = true;
+    web
+      .reserveForwardEdge(viewTag, side)
+      .then((done) => {
+        if (current) setReserved(done);
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+      setReserved(false);
+      web.reserveForwardEdge?.(viewTag, 'none').catch(() => undefined);
+    };
+  }, [activeTabId, side, wanted]);
+
+  return reserved;
+}
+
+/**
  * B6 #45 Swipe navigation: horizontal Pans that go back / forward when released past the trigger (rules:
- * `swipe-navigation.ts`) — on the toolbar always, and from the page edges only with 2- / 3-button navigation (with
- * gesture navigation the system owns the edges; its Back already goes back a page). Vertical movement fails them, so
+ * `swipe-navigation.ts`) — on the toolbar always, and from the page edges that are the browser's. Vertical movement fails them, so
  * scrolling and taps keep working; when one activates, the touch is taken from the page. Owned by the browser screen,
  * which hands the gestures to the toolbar and the page and the shared values to the arrow.
  */
@@ -78,7 +109,11 @@ export function useSwipeNavigation(): SwipeNavigation {
     [canGoBack, canGoForward, handleBack, handleForward, isHome, rtl.isRtl],
   );
 
-  const edgesOn = settingOn && pageEdgeSwipesAvailable(mode);
+  const forwardReserved = useForwardEdge(
+    settingOn && canGoForward && !pageEdgeSwipesAvailable(mode),
+    forwardEdge(rtl.isRtl),
+  );
+  const { left, right } = edgeZones({ enabled: settingOn, mode, forwardReserved, rtl: rtl.isRtl });
 
   return useMemo(() => {
     const pan = (enabled: boolean) =>
@@ -98,8 +133,8 @@ export function useSwipeNavigation(): SwipeNavigation {
     return {
       shared: { dx, canGoBack: backAllowed, canGoForward: forwardAllowed },
       toolbar: pan(settingOn),
-      leftEdge: pan(edgesOn).hitSlop({ left: 0, width: SWIPE_EDGE_DP }),
-      rightEdge: pan(edgesOn).hitSlop({ right: 0, width: SWIPE_EDGE_DP }),
+      leftEdge: pan(left > 0).hitSlop({ left: 0, width: left }),
+      rightEdge: pan(right > 0).hitSlop({ right: 0, width: right }),
     };
-  }, [backAllowed, dx, edgesOn, finish, forwardAllowed, settingOn]);
+  }, [backAllowed, dx, finish, forwardAllowed, left, right, settingOn]);
 }

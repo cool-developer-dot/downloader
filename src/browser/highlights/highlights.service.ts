@@ -15,6 +15,7 @@ import {
   type HighlightAnchor,
   type HighlightColor,
 } from './highlights-core';
+import { useSettingsStore } from '@/store/settings';
 
 /**
  * B23 #261 — highlights: the selection menu's Highlight brings the selection's anchor, the sheet picks a
@@ -124,6 +125,7 @@ export async function savePendingHighlight(color: HighlightColor, note: string):
 /** Load end of a page in a tab: its highlights are marked again (never in incognito). */
 export async function restoreHighlights(tabId: string, url: string): Promise<void> {
   if (isIncognitoTabId(tabId) || !isValidBrowserPageUrl(url)) return;
+  if (useSettingsStore.getState().pageHighlights === false) return;
   const inject = injectors.get(tabId);
   if (!inject) return;
   const list = await annotateRepository.highlightsForPage(pageKey(url)).catch(() => [] as Highlight[]);

@@ -116,7 +116,8 @@ export function editAvailability(kind: EditKind, source: EditSource): EditAvaila
   if (kind === 'audio') {
     return source.hasAudio ? 'ok' : 'no-audio';
   }
-  if (isAudioOnlySource(source)) {
+  // #652 Audio Cutter: a song can be trimmed (its request is audio only, see `editRequest`); nothing else fits one.
+  if (isAudioOnlySource(source) && kind !== 'trim') {
     return 'audio-source';
   }
   // P10 Compress needs the length for its target size; whether a preset makes it smaller is compress-plan.ts's.
@@ -175,6 +176,10 @@ export function editRequest(
   title: string,
   trim?: { range: TrimRange; keyframeStart: boolean },
 ): EditRequest {
+  if (kind === 'trim' && isAudioOnlySource(source)) {
+    const { startMs, endMs } = trim?.range ?? { startMs: 0, endMs: null };
+    return { sourceId: source.id, kind: 'audio', startMs, endMs, keyframeStart: false, ...trackPlan('audio', source), title };
+  }
   const plan = trackPlan(kind, source, trim?.keyframeStart ?? false);
   return {
     sourceId: source.id,

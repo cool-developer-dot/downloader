@@ -30,9 +30,6 @@ export type UseSettingsScreenResult = {
   feedback: SettingsFeedback | null;
   themeMode: ThemePreference;
   language: string;
-  languageSheetVisible: boolean;
-  openLanguageSheet: () => void;
-  closeLanguageSheet: () => void;
   setTheme: (mode: ThemePreference) => Promise<void>;
   setLanguage: (language: string) => Promise<void>;
 };
@@ -43,7 +40,6 @@ export function useSettingsScreen(): UseSettingsScreenResult {
 
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<SettingsFeedback | null>(null);
-  const [languageSheetVisible, setLanguageSheetVisible] = useState(false);
 
   const mountedRef = useRef(true);
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -120,22 +116,12 @@ export function useSettingsScreen(): UseSettingsScreenResult {
     async (nextLanguage: string) => {
       const currentLocal = useSettingsStore.getState().language;
       if (currentLocal.toLowerCase() === nextLanguage.toLowerCase()) {
-        setLanguageSheetVisible(false);
         return;
       }
-      setLanguageSheetVisible(false);
       await runPreferenceMutation(() => updateLanguagePreference(nextLanguage));
     },
     [runPreferenceMutation],
   );
-
-  const openLanguageSheet = useCallback(() => {
-    setLanguageSheetVisible(true);
-  }, []);
-
-  const closeLanguageSheet = useCallback(() => {
-    setLanguageSheetVisible(false);
-  }, []);
 
   return {
     status: 'ready',
@@ -147,9 +133,6 @@ export function useSettingsScreen(): UseSettingsScreenResult {
     feedback,
     themeMode,
     language,
-    languageSheetVisible,
-    openLanguageSheet,
-    closeLanguageSheet,
     setTheme,
     setLanguage,
   };

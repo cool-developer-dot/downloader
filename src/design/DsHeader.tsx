@@ -101,7 +101,7 @@ export const DsHeader = memo(function DsHeader({ title, subtitle, onBack, action
         )}
       </View>
       {subtitle ? (
-        <DsText variant="subtitle" color={band ? 'headerSubtitle' : 'textSecondary'} numberOfLines={1} style={{ marginTop: ds.space.headerTitleGap }}>
+        <DsText variant="subtitle" color={band ? 'headerSubtitle' : 'textSecondary'} numberOfLines={2} style={{ marginTop: ds.space.headerTitleGap }}>
           {subtitle}
         </DsText>
       ) : null}

@@ -4,7 +4,7 @@ import { AccessibilityInfo, ActivityIndicator, FlatList, Platform, ToastAndroid,
 import { ActionSheetModal } from '@/components/bottom-sheets/ActionSheetModal';
 import type { ActionSheetItem } from '@/components/bottom-sheets/ActionSheet';
 import { ConfirmModal } from '@/components/modals/ConfirmModal';
-import { ds, DsButton, DsCard, DsChip, DsChipRow, DsFab, DsIcon, DsRowGroup, DsText } from '@/design';
+import { ds, DsButton, DsCard, DsChip, DsChipRow, DsFab, DsIcon, DsText } from '@/design';
 import { ensureGalleryPermission } from '@/downloads/v2/gallery-permission';
 import { formatFileSize } from '@/media-detection/utils/format';
 import { useTheme } from '@/hooks/use-theme';
@@ -28,7 +28,7 @@ import { formatUsagePercent } from '@/storage-manager/utils/format-bytes';
 import { AddFilesModal } from './AddFilesModal';
 import { PrivateDataLossNotice } from './PrivateDataLossNotice';
 import { filterVaultItems, PRIVATE_FILTERS, type PrivateFilter } from './private-filters';
-import { protectionRows } from './ProtectionRows';
+import { VaultGuide } from './VaultGuide';
 import { VaultGridTile } from './VaultGridTile';
 import { VaultPlayerModal } from './VaultPlayerModal';
 
@@ -449,9 +449,7 @@ export const PrivateVaultList = memo(function PrivateVaultList() {
           </DsCard>
         }
         ListFooterComponent={
-          <DsRowGroup style={{ marginTop: ds.space.stack }} testID="private-protections">
-            {protectionRows(t, 'private-protection')}
-          </DsRowGroup>
+          <VaultGuide />
         }
         testID="private-list"
       />

@@ -168,7 +168,23 @@ export function buildBrowserChromeInjectedScript(): string {
   // The last position of a scroll is always reported (≤ 210 ms after it stops), not dropped by the throttle: the
   // address bar's auto-hide (B4) and the jump button (B6) need where the page came to rest.
   var scrollTrailTimer = null;
+  // B4 #29: hiding or showing the address bar moves the page. Under a finger that counts as a drag the other way, and
+  // letting go then throws the page back, so the app waits for the finger to lift; that is reported at once.
+  var fingerDown = false;
+  var scrolledUnderFinger = false;
+  function onFingerDown() {
+    fingerDown = true;
+    scrolledUnderFinger = false;
+  }
+  function onFingerUp(event) {
+    if (event.touches && event.touches.length > 0) return;
+    fingerDown = false;
+    if (!scrolledUnderFinger) return;
+    scrolledUnderFinger = false;
+    postScroll(true);
+  }
   function onScroll() {
+    if (fingerDown) scrolledUnderFinger = true;
     var now = Date.now();
     if (now - lastScrollPost < SCROLL_THROTTLE_MS) {
       if (!scrollTrailTimer) {
@@ -180,11 +196,16 @@ export function buildBrowserChromeInjectedScript(): string {
       return;
     }
     lastScrollPost = now;
+    postScroll(false);
+  }
+  function postScroll(lifted) {
     var y = window.scrollY || window.pageYOffset ||
       (document.documentElement && document.documentElement.scrollTop) || 0;
     var pageUrl = location.href;
     var root = document.scrollingElement || document.documentElement;
     var payload = { scrollY: y, height: (root && root.scrollHeight) || 0, viewHeight: window.innerHeight || 0 };
+    if (fingerDown) payload.touching = true;
+    if (lifted) payload.lifted = true;
     if (pageUrl !== lastPostedPageUrl) {
       lastPostedPageUrl = pageUrl;
       payload.pageUrl = pageUrl;
@@ -305,6 +326,9 @@ export function buildBrowserChromeInjectedScript(): string {
       document.removeEventListener('touchend', onPullTouchEnd, true);
       document.removeEventListener('touchcancel', onPullTouchEnd, true);
       window.removeEventListener('touchmove', onPullTouchMoveHandled, false);
+      document.removeEventListener('touchstart', onFingerDown, true);
+      document.removeEventListener('touchend', onFingerUp, true);
+      document.removeEventListener('touchcancel', onFingerUp, true);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('pagehide', cleanup);
       document.removeEventListener('playing', onMediaEvent, true);
@@ -328,6 +352,9 @@ export function buildBrowserChromeInjectedScript(): string {
   document.addEventListener('touchend', onPullTouchEnd, { capture: true, passive: true });
   document.addEventListener('touchcancel', onPullTouchEnd, { capture: true, passive: true });
   window.addEventListener('touchmove', onPullTouchMoveHandled, { capture: false, passive: true });
+  document.addEventListener('touchstart', onFingerDown, { capture: true, passive: true });
+  document.addEventListener('touchend', onFingerUp, { capture: true, passive: true });
+  document.addEventListener('touchcancel', onFingerUp, { capture: true, passive: true });
   window.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('pagehide', cleanup);
   // Media events don't bubble; capture on the document sees every video and audio element.

@@ -6,7 +6,7 @@ export const lightSearchEn = {
   micA11y: 'Voice search',
   clearA11y: 'Clear',
   suggestions: 'Suggestions',
-  urlAutocomplete: 'URL autocomplete',
+  changeEngine: 'Changes the search engine',
   openSuggestionA11y: 'Open {title}',
   shortcuts: 'Search shortcuts',
   shortcutA11y: 'Search with {name}',

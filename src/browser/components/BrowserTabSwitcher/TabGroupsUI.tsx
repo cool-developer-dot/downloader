@@ -226,7 +226,18 @@ export const AddToGroupSheet = memo(function AddToGroupSheet({ tabId, onClose }:
 });
 
 /** #259 — open and recently closed tabs by Today / Yesterday / Earlier (never incognito tabs). */
-export const TimelineSheet = memo(function TimelineSheet({ visible, onClose, onSelect }: { visible: boolean; onClose: () => void; onSelect: (tabId: string) => void }) {
+export const TimelineSheet = memo(function TimelineSheet({
+  visible,
+  onClose,
+  onSelect,
+  onReopen,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  onSelect: (tabId: string) => void;
+  /** A closed tab was tapped. */
+  onReopen: (closedTabId: string) => void;
+}) {
   const { t, rtl } = useTranslation();
   const tabs = useBrowserStore((s) => s.tabs);
   const closed = closedTabsService.getSnapshot();
@@ -244,10 +255,7 @@ export const TimelineSheet = memo(function TimelineSheet({ visible, onClose, onS
   const open = (entry: TimelineEntry) => {
     onClose();
     if (entry.kind === 'open') onSelect(entry.id);
-    else {
-      const outcome = useBrowserStore.getState().openTabInBackground(entry.url, { title: entry.title });
-      if (outcome.status === 'CREATED') onSelect(outcome.tabId);
-    }
+    else onReopen(entry.id);
   };
   const section = (label: string, entries: TimelineEntry[]) =>
     entries.length ? (

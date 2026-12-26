@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, type RefObject } from 'react';
+import { memo, useCallback, useEffect, type RefObject } from 'react';
 import {
   FlatList,
   Keyboard,
@@ -27,6 +27,7 @@ import { Text } from '@/components/base/Text';
 import { Loader } from '@/components/common/Loader';
 import { ds } from '@/design';
 import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
+import { useKeyboardOnOpen } from '@/hooks/use-keyboard-on-open';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
 import { useTourBlocker } from '@/tour/tour-store';
@@ -37,6 +38,7 @@ import {
   BROWSER_TOUCH_TARGET,
 } from '@/browser/constants';
 import { EngineBadge } from '@/browser/components/EngineBadge';
+import { PasteAndGoRow } from '@/browser/components/PasteAndGo/PasteAndGoRow';
 import { useSearchEngineDefinition } from '@/browser/hooks/useSearchEngineDefinition';
 
 import { OmniboxTrailing } from './OmniboxTrailing';
@@ -64,6 +66,8 @@ export type SuggestionOverlayProps = {
   onClear: () => void;
   onSelect: (item: OmniboxSuggestion) => void;
   onDismiss: () => void;
+  /** #35: Paste & Go first — nothing typed yet (the field is empty or still shows the page's own address). */
+  offerPaste?: boolean;
   testID?: string;
 };
 
@@ -89,6 +93,7 @@ export const SuggestionOverlay = memo(function SuggestionOverlay({
   onClear,
   onSelect,
   onDismiss,
+  offerPaste = false,
   testID = 'suggestion-overlay',
 }: SuggestionOverlayProps) {
   const theme = useTheme();
@@ -96,7 +101,6 @@ export const SuggestionOverlay = memo(function SuggestionOverlay({
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
   const progress = useSharedValue(0);
-  const focusedOnceRef = useRef(false);
   // A Modal window is not resized for the keyboard: the field and list stay above it.
   const keyboardHeight = useKeyboardHeight(visible);
   const bottom = position === 'bottom';
@@ -107,20 +111,17 @@ export const SuggestionOverlay = memo(function SuggestionOverlay({
       duration: BROWSER_OMNIBOX_FOCUS_DURATION_MS,
       easing: Easing.out(Easing.cubic),
     });
+  }, [progress, visible]);
 
-    if (visible) {
-      focusedOnceRef.current = false;
-      const timer = setTimeout(() => {
-        if (!focusedOnceRef.current) {
-          focusedOnceRef.current = true;
-          inputRef.current?.focus();
-        }
-      }, 40);
-      return () => clearTimeout(timer);
-    }
-
-    return undefined;
-  }, [inputRef, progress, visible]);
+  // One tap on the address bar must bring the keyboard up, with the whole address selected.
+  const stopOpeningKeyboard = useKeyboardOnOpen(inputRef, visible);
+  const handleChangeText = useCallback(
+    (text: string) => {
+      stopOpeningKeyboard();
+      onChangeText(text);
+    },
+    [onChangeText, stopOpeningKeyboard],
+  );
 
   const panelStyle = useAnimatedStyle(() => ({
     opacity: progress.value,
@@ -206,7 +207,7 @@ export const SuggestionOverlay = memo(function SuggestionOverlay({
         ref={inputRef}
         value={inputValue ?? query}
         selection={inputSelection}
-        onChangeText={onChangeText}
+        onChangeText={handleChangeText}
         onSelectionChange={onSelectionChange ? handleSelectionChange : undefined}
         onSubmitEditing={handleSubmit}
         onKeyPress={handleKeyPress}
@@ -240,6 +241,8 @@ export const SuggestionOverlay = memo(function SuggestionOverlay({
       <OmniboxTrailing showClear={showClear} isLoading={false} onClear={onClear} />
     </Box>
   );
+
+  const paste = <PasteAndGoRow visible={visible && offerPaste} onOpened={handleDismiss} marginTop={PANEL_GAP} testID={`${testID}-paste-and-go`} />;
 
   const list = (
     <Box
@@ -342,11 +345,13 @@ export const SuggestionOverlay = memo(function SuggestionOverlay({
           {bottom ? (
             <>
               {list}
+              {paste}
               <Box mt={PANEL_GAP}>{field}</Box>
             </>
           ) : (
             <>
               {field}
+              {paste}
               <Box mt={PANEL_GAP}>{list}</Box>
             </>
           )}

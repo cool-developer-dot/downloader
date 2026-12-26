@@ -1,22 +1,25 @@
-import { memo, useCallback } from 'react';
-import { AccessibilityInfo, Platform, ToastAndroid, View } from 'react-native';
+import { memo, useCallback, useState } from 'react';
+import { AccessibilityInfo, Platform, ToastAndroid } from 'react-native';
 
 import { addToHomeScreen } from '@/browser/bookmarks/bookmarks.service';
 import { announceMenuNotice } from '@/browser/highlights/menu-notice';
 import { watchPage, type WatchOutcome } from '@/browser/page-alerts/page-alerts.service';
 import { MAX_WATCHES } from '@/browser/page-alerts/page-alerts-core';
 import { savePageNote } from '@/browser/notes/notes.service';
-import { cityById, formatPrayerTime, placeDate, prayerTimesFor, resolvePlace } from '@/browser/prayer/prayer-times';
 import { requestAddressBarFocus } from '@/browser/services/address-bar-focus';
-import { openQrSheet, scanQrCode } from '@/browser/share-qr/share-qr.service';
+import { openQrSheet } from '@/browser/share-qr/share-qr.service';
 import { selectActiveTab, selectCurrentUrl, selectPageTitle, useBrowserStore } from '@/browser/stores';
 import { isValidBrowserPageUrl } from '@/browser/utils';
-import { DsCard, DsHeader, DsRow, DsRowGroup, DsScreen, DsText, DsTile, DsTileGrid } from '@/design';
+import { DsButton } from '@/design';
+import { GuideScreen, type GuideBindings } from '@/guide';
 import { useTranslation, type TranslationKey } from '@/localization';
 import { navigation, routePaths } from '@/navigation';
 import { useVoiceSearch } from '@/browser/voice/use-voice-search';
+import { SectionSheet } from '@/browser/settings-screens/SectionSheet';
+import { parseNeverSites, serializeNeverSites } from '@/browser/open-in-app/open-in-app';
+import { AnnotateSettingsSection } from '@/screens/settings/browser-settings/AnnotateSettingsSection';
+import { TextListSheet } from '@/screens/settings/browser-settings/ShareSettingsSection';
 import { useSettingsStore } from '@/store/settings';
-import { toUrduDigits } from '@/utils/text-direction';
 
 const WATCH_KEYS: Record<WatchOutcome, TranslationKey> = {
   watching: 'browserAnnotate.watching',
@@ -32,47 +35,25 @@ function notify(message: string): void {
   AccessibilityInfo.announceForAccessibility(message);
 }
 
-/** "5:12" / "12:30" / "4:05" — the design's short 12-hour time, from the computed HH:MM in the place's time zone. */
-export function shortPrayerTime(when: Date, tz: string | null): string {
-  const [hours, minutes] = formatPrayerTime(when, tz).split(':').map(Number);
-  const h = Number.isFinite(hours) ? hours % 12 || 12 : 0;
-  const m = Number.isFinite(minutes) ? minutes : 0;
-  return `${h}:${String(m).padStart(2, '0')}`;
-}
-
 /**
- * Design 38 "Utilities": nine tiles over the existing browser tools (address bar calculator, the dual calendar and
- * prayer cards of the start page, QR scan / create, Save to notes, Install web app = home-screen shortcut, Page
- * alert), the prayer times card for the chosen city, and the Dual calendar / Copy text from image / Voice commands
- * rows. Tools that work on the page in front need one open and say so otherwise.
+ * Guide screen 38 "Utilities": the address bar's calculator and converter, QR codes and notes of the page in front,
+ * Open in app, page alerts, Install web app and voice commands. Tools that work on a page say so when none is open.
+ * The calendar, the prayer times and the QR scanner are on Home (guide screen 1).
  */
 export const UtilitiesScreen = memo(function UtilitiesScreen() {
-  const { t, language, rtl } = useTranslation();
+  const { t } = useTranslation();
   const update = useSettingsStore((state) => state.updateSetting);
-  const showCalendar = useSettingsStore((state) => state.showHijriCalendar === true);
-  const showPrayer = useSettingsStore((state) => state.showPrayerTimes === true);
-  const cityId = useSettingsStore((state) => state.prayerCity || 'lahore');
-  const coords = useSettingsStore((state) => state.prayerCoords ?? '');
-  const asr = useSettingsStore((state) => (state.prayerAsr === 'shafi' ? 'shafi' : 'hanafi'));
+  const openInApp = useSettingsStore((state) => state.openInAppPrompt !== false);
+  const never = parseNeverSites(useSettingsStore((state) => state.openInAppNever));
+  const [sheet, setSheet] = useState<'alerts' | 'never' | null>(null);
+  const close = useCallback(() => setSheet(null), []);
   const currentUrl = useBrowserStore(selectCurrentUrl);
   const pageTitle = useBrowserStore(selectPageTitle);
   const hasPage = isValidBrowserPageUrl(currentUrl);
 
-  // The prayer times for today at the chosen place (the default city when prayer times are off).
-  const place = resolvePlace(cityId, coords);
-  const today = placeDate(new Date(), place.tz);
-  const times = prayerTimesFor(place, today, asr);
-  const digits = language === 'ur' ? toUrduDigits : (text: string) => text;
-  const city = place.tz ? cityById(cityId) : undefined;
-  const placeName = city ? (language === 'ur' ? city.ur : city.en) : t('browserUrdu.customPlace');
-  const fajr = digits(shortPrayerTime(times.fajr, place.tz));
-  const zuhr = digits(shortPrayerTime(times.dhuhr, place.tz));
-  const asrTime = digits(shortPrayerTime(times.asr, place.tz));
-
   const needsPage = useCallback(() => notify(t('lightUtilities.needsPage')), [t]);
   // #282: say a site or a search; it opens like typed words (Android's voice input screen, #31).
   const voiceSearch = useVoiceSearch();
-  const openSettings = useCallback(() => navigation.push(routePaths.browserSettings), []);
 
   // B4 #268: the calculator is the address bar — open it with the keyboard up and say how to use it.
   const calculator = useCallback(() => {
@@ -87,28 +68,6 @@ export const UtilitiesScreen = memo(function UtilitiesScreen() {
     notify(t('lightUtilities.converterHint'));
     navigation.back();
   }, [t]);
-
-  // B24 #269: the dual calendar card lives on the start page (tap it for the month); make sure it is shown.
-  const dualCalendar = useCallback(() => {
-    if (!showCalendar) {
-      update('showHijriCalendar', true);
-      notify(t('lightUtilities.shownOnStartPage'));
-    }
-    navigation.back();
-  }, [showCalendar, t, update]);
-
-  // B24 #270: same for the prayer card.
-  const prayerTimes = useCallback(() => {
-    if (!showPrayer) {
-      update('showPrayerTimes', true);
-      notify(t('lightUtilities.shownOnStartPage'));
-    }
-    navigation.back();
-  }, [showPrayer, t, update]);
-
-  const scan = useCallback(() => {
-    void scanQrCode();
-  }, []);
 
   // B22 #249: the QR sheet is hosted by the browser screen, so go back to it once it is asked for.
   const createQr = useCallback(() => {
@@ -138,53 +97,48 @@ export const UtilitiesScreen = memo(function UtilitiesScreen() {
     });
   }, [needsPage, t]);
 
+  const bindings: GuideBindings<38> = {
+    f268: { onPress: calculator, testID: 'browser-utilities-calculator' },
+    f249: { onPress: createQr, testID: 'browser-utilities-create-qr' },
+    f252: { onPress: saveToNotes, testID: 'browser-utilities-notes' },
+    f273: { onPress: () => update('openInAppPrompt', !openInApp), selected: openInApp, hint: t('browserShare.openInAppSettingHint'), testID: 'browser-utilities-open-in-app' },
+    f289: { onPress: () => setSheet('alerts'), testID: 'browser-utilities-page-alert' },
+    xQuickConverter: { onPress: converter, testID: 'browser-utilities-converter' },
+    xInstallWebApp: { onPress: installWebApp, testID: 'browser-utilities-install' },
+    xVoiceCommands: { onPress: voiceSearch, hint: t('voiceSearch.commandsHint'), testID: 'browser-utilities-voice' },
+  };
+
   return (
-    <DsScreen testID="browser-utilities-screen">
-      <DsHeader
-        title={t('lightUtilities.title')}
-        subtitle={t('lightUtilities.subtitle')}
-        action={{ icon: 'settings', accessibilityLabel: t('lightUtilities.settingsA11y'), onPress: openSettings, testID: 'browser-utilities-settings' }}
+    <GuideScreen
+      screen={38}
+      bindings={bindings}
+      testID="browser-utilities-screen"
+      other={[
+        { id: 'browser-utilities-saved-notes', label: t('browserShare.notes'), onPress: () => navigation.push(routePaths.notes) },
+        { id: 'browser-utilities-open-in-app-never', label: t('browserShare.openInAppNeverSites'), value: String(never.length), onPress: () => setSheet('never') },
+      ]}>
+      <SectionSheet visible={sheet === 'alerts'} title={t('browserAnnotate.alertsSection')} onClose={close} testID="browser-utilities-alerts-sheet">
+        <DsButton
+          fullWidth
+          variant="primary"
+          label={t('browserAnnotate.watch')}
+          onPress={() => {
+            close();
+            pageAlert();
+          }}
+          testID="browser-utilities-watch-page"
+        />
+        <AnnotateSettingsSection />
+      </SectionSheet>
+      <TextListSheet
+        visible={sheet === 'never'}
+        title={t('browserShare.openInAppNeverSites')}
+        empty={t('browserShare.openInAppNeverEmpty')}
+        items={never}
+        onRemove={(site) => update('openInAppNever', serializeNeverSites(never.filter((s) => s !== site)))}
+        onClose={close}
+        testID="open-in-app-never-sheet"
       />
-      <DsTileGrid testID="browser-utilities-tiles">
-        <DsTile icon="cpu" label={t('lightUtilities.calculator')} onPress={calculator} testID="browser-utilities-calculator" />
-        <DsTile icon="refresh-cw" label={t('lightUtilities.converter')} onPress={converter} testID="browser-utilities-converter" />
-        <DsTile icon="calendar" label={t('lightUtilities.dualCalendar')} onPress={dualCalendar} testID="browser-utilities-calendar" />
-        <DsTile icon="star" label={t('lightUtilities.prayerTimes')} onPress={prayerTimes} testID="browser-utilities-prayer" />
-        <DsTile icon="qr-code" label={t('lightUtilities.scanQr')} onPress={scan} testID="browser-utilities-scan-qr" />
-        <DsTile icon="qr-code" label={t('lightUtilities.createQr')} onPress={createQr} testID="browser-utilities-create-qr" />
-        <DsTile icon="file-text" label={t('lightUtilities.saveToNotes')} onPress={saveToNotes} testID="browser-utilities-notes" />
-        <DsTile icon="smartphone" label={t('lightUtilities.installWebApp')} onPress={installWebApp} testID="browser-utilities-install" />
-        <DsTile icon="bell" label={t('lightUtilities.pageAlert')} onPress={pageAlert} testID="browser-utilities-page-alert" />
-      </DsTileGrid>
-
-      <View accessible accessibilityLabel={t('lightUtilities.prayerCardA11y', { place: placeName, fajr, zuhr, asr: asrTime })}>
-        <DsCard testID="browser-utilities-prayer-card">
-          <DsText variant="cardTitle">{t('lightUtilities.prayerTimes')}</DsText>
-          <View style={{ flexDirection: rtl.rowDirection, justifyContent: 'space-between', marginTop: 10 }}>
-            <DsText variant="rowSub">{`${t('lightUtilities.fajr')} ${fajr}`}</DsText>
-            <DsText variant="rowSub">{`${t('lightUtilities.zuhr')} ${zuhr}`}</DsText>
-            <DsText variant="rowSub">{`${t('lightUtilities.asr')} ${asrTime}`}</DsText>
-          </View>
-        </DsCard>
-      </View>
-
-      <DsRowGroup testID="browser-utilities-rows">
-        <DsRow
-          icon="calendar"
-          title={t('lightUtilities.dualCalendar')}
-          subtitle={t('lightUtilities.dualCalendarHint')}
-          toggle={{ value: showCalendar, onValueChange: (next) => update('showHijriCalendar', next) }}
-          testID="browser-utilities-calendar-toggle"
-        />
-        <DsRow icon="image" title={t('lightUtilities.copyTextFromImage')} onPress={() => notify(t('lightUtilities.ocrReason'))} testID="browser-utilities-ocr" />
-        <DsRow
-          icon="mic"
-          title={t('lightUtilities.voiceCommands')}
-          subtitle={t('voiceSearch.commandsHint')}
-          onPress={voiceSearch}
-          testID="browser-utilities-voice"
-        />
-      </DsRowGroup>
-    </DsScreen>
+    </GuideScreen>
   );
 });

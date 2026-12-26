@@ -146,6 +146,8 @@ export function saveProfileList(profiles: BrowserProfile[]): void {
 const PROFILE_SCOPED_KEYS = [
   mmkvKeys.browserTabs,
   mmkvKeys.browserClosedTabs,
+  // #44: the pages behind Back.
+  mmkvKeys.browserTabTrails,
   mmkvKeys.browserSession,
   // B2 #288: closed tab groups.
   mmkvKeys.browserClosedGroups,

@@ -28,14 +28,17 @@ const NOTE_KEYS: readonly TranslationKey[] = [
 ];
 
 export type HowToUseSectionProps = {
+  /** Closes the sheet this is shown in: the tour runs on the real screens. */
+  beforeTour?: () => void;
   testID?: string;
 };
 
 /**
- * Settings → How to use VidoraX: the download flow in seven short steps, what can't be downloaded, what may be
+ * About & help → Help and tips: the download flow in seven short steps, what can't be downloaded, what may be
  * downloaded, and the guided tour of the real screens again.
  */
 export const HowToUseSection = memo(function HowToUseSection({
+  beforeTour,
   testID = 'settings-how-to-use',
 }: HowToUseSectionProps) {
   const { t } = useTranslation();
@@ -89,7 +92,10 @@ export const HowToUseSection = memo(function HowToUseSection({
         title={t('tour.showAgain')}
         description={t('tour.showAgainHint')}
         icon="compass-outline"
-        onPress={showTourAgain}
+        onPress={() => {
+          beforeTour?.();
+          showTourAgain();
+        }}
         showDivider={false}
         accessibilityHint={t('tour.showAgainA11y')}
         testID={`${testID}-tour`}

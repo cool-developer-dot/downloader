@@ -26,8 +26,8 @@ function announce(message: string): void {
 
 /**
  * Download Settings → Save location: "Also save a copy to…" (#297, #465) with the folder picker (an SD card folder
- * works too, #395) and the per-type / per-site subfolders (#382-#384). Everything is off by default; downloads are
- * then saved exactly as before. Hidden on builds without the native copy functions.
+ * works too, #395); its per-type / per-site subfolders are on Auto organize. Off by default; downloads are then saved
+ * exactly as before. Hidden on builds without the native copy functions.
  */
 export const SaveLocationSettingsSection = memo(function SaveLocationSettingsSection({
   index,
@@ -38,8 +38,6 @@ export const SaveLocationSettingsSection = memo(function SaveLocationSettingsSec
   const enabled = useSaveLocationStore((s) => s.enabled);
   const treeUri = useSaveLocationStore((s) => s.treeUri);
   const folderName = useSaveLocationStore((s) => s.folderName);
-  const byType = useSaveLocationStore((s) => s.byType);
-  const bySite = useSaveLocationStore((s) => s.bySite);
   const wifiOnly = useSaveLocationStore((s) => s.wifiOnly);
   const accessLost = useSaveLocationStore((s) => s.accessLost);
   const busyRef = useRef(false);
@@ -203,39 +201,6 @@ export const SaveLocationSettingsSection = memo(function SaveLocationSettingsSec
           {t('saveLocation.sdCardHint')}
         </Text>
         {enabled ? (
-          <>
-            <SettingsRow
-              title={t('saveLocation.byType')}
-              description={t('saveLocation.byTypeHint')}
-              icon="folder-multiple-outline"
-              trailing={
-                <Switch
-                  value={byType}
-                  onValueChange={(value) => useSaveLocationStore.getState().dispatch({ type: 'set-by-type', value })}
-                  disabled={controlsDisabled}
-                  accessibilityLabel={t('saveLocation.byType')}
-                  accessibilityHint={t('saveLocation.byTypeHint')}
-                  testID="download-settings-save-location-by-type"
-                />
-              }
-              accessibilityHint={t('saveLocation.byTypeHint')}
-            />
-            <SettingsRow
-              title={t('saveLocation.bySite')}
-              description={t('saveLocation.bySiteHint')}
-              icon="web"
-              trailing={
-                <Switch
-                  value={bySite}
-                  onValueChange={(value) => useSaveLocationStore.getState().dispatch({ type: 'set-by-site', value })}
-                  disabled={controlsDisabled}
-                  accessibilityLabel={t('saveLocation.bySite')}
-                  accessibilityHint={t('saveLocation.bySiteHint')}
-                  testID="download-settings-save-location-by-site"
-                />
-              }
-              accessibilityHint={t('saveLocation.bySiteHint')}
-            />
             <SettingsRow
               title={t('saveLocation.wifiOnly')}
               description={t('saveLocation.wifiOnlyHint')}
@@ -253,7 +218,6 @@ export const SaveLocationSettingsSection = memo(function SaveLocationSettingsSec
               showDivider={false}
               accessibilityHint={t('saveLocation.wifiOnlyHint')}
             />
-          </>
         ) : null}
         <Text variant="caption" color="textSecondary" style={{ paddingVertical: 8 }}>
           {t('saveLocation.keepNote')}

@@ -18,6 +18,8 @@ import {
   useLimitState,
   useSleepTimer,
 } from '@/player/engine/sleep-limits';
+import { useKidsMode } from '@/kids/kids-mode';
+import { useParentalPin } from '@/kids/use-parental-pin';
 import { AppLockPinInput } from '@/security/app-lock/AppLockPinInput';
 import { selectAppLockEnabled, useAppLockStore } from '@/security/app-lock/app-lock.store';
 
@@ -95,17 +97,22 @@ export function useParentPin(): {
   guard: (action: () => void) => void;
   pinSheet: ReactElement | null;
 } {
-  const protectedByPin = useAppLockStore(selectAppLockEnabled);
+  const appLock = useAppLockStore(selectAppLockEnabled);
+  const parental = useKidsMode((state) => state.pin !== null);
+  const parentalPin = useParentalPin();
+  const protectedByPin = appLock || parental;
   const [pending, setPending] = useState<(() => void) | null>(null);
   const guard = useCallback(
     (action: () => void) => {
-      if (protectedByPin) {
+      if (parental) {
+        void parentalPin.check().then((ok) => ok && action());
+      } else if (appLock) {
         setPending(() => action);
       } else {
         action();
       }
     },
-    [protectedByPin],
+    [appLock, parental, parentalPin],
   );
   const pinSheet = pending ? (
     <ParentPinSheet
@@ -117,7 +124,7 @@ export function useParentPin(): {
       onClose={() => setPending(null)}
     />
   ) : null;
-  return { protectedByPin, guard, pinSheet };
+  return { protectedByPin, guard, pinSheet: (<>{pinSheet}{parentalPin.sheet}</>) };
 }
 
 const ParentPinSheet = memo(function ParentPinSheet({

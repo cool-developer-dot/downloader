@@ -22,21 +22,13 @@ export const tabRouteNames = {
 
 export const appStackRouteNames = {
   tabs: routeGroups.tabs,
-  about: 'about',
-  support: 'support',
-  reportProblem: 'report-problem',
-  privacy: 'privacy',
-  terms: 'terms',
   watchHistory: 'watch-history',
   appLockSetup: 'app-lock-setup',
   appLockDisable: 'app-lock-disable',
   appLockChangePin: 'app-lock-change-pin',
   appLockRotateRecovery: 'app-lock-rotate-recovery',
-  storage: 'storage',
+  kids: 'kids',
   player: 'player/[id]',
-  // P7 (Hamza): the user's playlists and one playlist.
-  playlists: 'playlists/index',
-  playlist: 'playlists/[id]',
 } as const;
 
 /** @deprecated Use tabRouteNames or appStackRouteNames */

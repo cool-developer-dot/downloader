@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 import {
+  closedTabsNewestFirst,
   MAX_CLOSED_TABS,
   pushClosedTabs,
   sanitizeClosedTabs,
   takeClosedBatch,
+  takeClosedById,
   takeLatestClosed,
   type ClosedTabEntry,
 } from './closed-tabs.ts';
@@ -58,6 +60,19 @@ describe('closed-tab stack (#3)', () => {
     const second = takeLatestClosed(first.stack);
     assert.equal(second.taken?.id, 'x');
     assert.equal(takeLatestClosed(second.stack).taken, null);
+  });
+
+  test('any tab of the Recently closed list can be reopened, not only the last one', () => {
+    let stack = pushClosedTabs([], [entry('x', { closedAt: 1 })]);
+    stack = pushClosedTabs(stack, [entry('y', { closedAt: 2 })]);
+    stack = pushClosedTabs(stack, [entry('z', { closedAt: 3 })]);
+    assert.deepEqual(closedTabsNewestFirst(stack).map((e) => e.id), ['z', 'y', 'x']);
+    const picked = takeClosedById(stack, 'y');
+    assert.equal(picked.taken?.id, 'y');
+    assert.deepEqual(closedTabsNewestFirst(picked.stack).map((e) => e.id), ['z', 'x']);
+    const missing = takeClosedById(stack, 'gone');
+    assert.equal(missing.taken, null);
+    assert.equal(missing.stack.length, 3);
   });
 
   test('position and pinned survive a round trip through storage', () => {

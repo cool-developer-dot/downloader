@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- #30: a QR code inside a scanner's four corners. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="28dp" android:height="28dp" android:viewportWidth="24" android:viewportHeight="24">
+  <path
+    android:pathData="M3,7V5a2,2 0 0 1 2,-2h2M17,3h2a2,2 0 0 1 2,2v2M21,17v2a2,2 0 0 1 -2,2h-2M7,21H5a2,2 0 0 1 -2,-2v-2"
+    android:strokeColor="@color/vidorax_search_widget_icon"
+    android:strokeLineCap="round"
+    android:strokeLineJoin="round"
+    android:strokeWidth="2" />
+  <path
+    android:fillColor="@color/vidorax_search_widget_icon"
+    android:pathData="M7,7h4v4h-4zM13,7h4v4h-4zM7,13h4v4h-4zM13,13h2v2h-2zM15,15h2v2h-2z" />
+</vector>

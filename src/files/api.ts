@@ -14,6 +14,7 @@ import { useMediaFolderAssignmentsStore } from '@/store/organization/folder-assi
 import { useFoldersStore } from '@/store/organization/folders';
 import type { MediaFolderItem } from '@/api/types';
 
+import { isLocalFileId, loadLocalFileItems, localFile, useLocalFilesStore } from './local/local-files';
 import { loadSystemDownloadItems, useSystemDownloadsRevision } from './system-downloads/system-downloads';
 import { useBinStore } from './trash/bin-store';
 import { fileTypeOf as fileTypeOfImpl, type FileType } from './engine/file-types';
@@ -84,7 +85,8 @@ async function loadItems(): Promise<MediaLibraryItem[]> {
   // The files the browser handed to Android's DownloadManager (pictures, documents, archives…): in no folder; while
   // in the Recycle bin they are hidden here, like a library item (the library leaves those out itself).
   const binned = useBinStore.getState().entries;
-  return [...library, ...downloaded.filter((item) => !binned[item.id])];
+  // And the files made in VidoraX itself (copies, archives, what came out of one, edited files).
+  return [...library, ...[...downloaded, ...loadLocalFileItems()].filter((item) => !binned[item.id])];
 }
 
 export async function listFolder(
@@ -107,6 +109,10 @@ export async function folderPath(folderId: string): Promise<FolderEntry[]> {
 }
 
 export async function fullPathOf(itemId: string): Promise<{ appPath: string; publicCopies: string[] } | null> {
+  if (isLocalFileId(itemId)) {
+    const file = localFile(itemId);
+    return file ? { appPath: decodeURIComponent(file.uri.replace(/^file:\/\//, '')), publicCopies: [] } : null;
+  }
   const appPath = getInternalPlaybackUri(itemId);
   if (!appPath) {
     return null;
@@ -207,6 +213,7 @@ export function subscribeFiles(listener: () => void): () => void {
     useDownloadsStore.subscribe(listener),
     useMediaFolderAssignmentsStore.subscribe(listener),
     useSystemDownloadsRevision.subscribe(listener),
+    useLocalFilesStore.subscribe(listener),
     useBinStore.subscribe(listener),
   ];
   return () => {

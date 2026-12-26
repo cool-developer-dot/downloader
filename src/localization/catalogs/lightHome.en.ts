@@ -1,7 +1,7 @@
 /** Light theme (CEO design) — `lightHome` screen strings (design 1 "Browser · Home"). */
 export const lightHomeEn = {
   subtitle: 'Paste a link, save the video',
-  menuA11y: 'Page tools',
+  menuA11y: 'Browser menu',
   searchPlaceholder: 'Search or paste link',
   searchA11y: 'Search or paste a link. Opens the search screen',
   micA11y: 'Voice search',
@@ -9,7 +9,6 @@ export const lightHomeEn = {
   pasteCardTitle: 'Paste a link, save the video',
   pasteAndGo: 'Paste & Go',
   scanQr: 'Scan QR',
-  noLinkInClipboard: 'No link in the clipboard. Copy a link first.',
   linkRefused: 'This link can’t be opened.',
   clipboardDetected: 'Clipboard monitor: link detected',
   clipboardDetectedPrompt: '“Download?”',

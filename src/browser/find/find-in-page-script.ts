@@ -86,6 +86,8 @@ export function findScript(input: {
   query: string;
   matchCase: boolean;
   wholeWord: boolean;
+  /** #71: every match marked (default); off marks only the current one. */
+  highlightAll?: boolean;
   cap?: number;
 }): string {
   const query = input.query.slice(0, FIND_QUERY_MAX);
@@ -97,6 +99,7 @@ export function findScript(input: {
   var query = ${jsString(query)};
   var matchCase = ${input.matchCase ? 'true' : 'false'};
   var wholeWord = ${input.wholeWord ? 'true' : 'false'};
+  var highlightAll = ${input.highlightAll === false ? 'false' : 'true'};
   var CAP = ${cap};
   try {
     clear();
@@ -154,9 +157,11 @@ export function findScript(input: {
           state.sheet = sheet;
         }
       } catch (e) {}
-      var all = new Highlight();
-      for (var i = 0; i < ranges.length; i++) all.add(ranges[i]);
-      CSS.highlights.set('vidorax-find', all);
+      if (highlightAll) {
+        var all = new Highlight();
+        for (var i = 0; i < ranges.length; i++) all.add(ranges[i]);
+        CSS.highlights.set('vidorax-find', all);
+      }
     }
     show(state);
     post(requestId, 1, ranges.length, capped);

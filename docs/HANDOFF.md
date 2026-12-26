@@ -2937,6 +2937,66 @@ the same address from history and bookmarks shows once, and two pages with one t
 that cannot load says so. Gates: tsc 0, eslint 0 errors (2 old warnings), JS 3,012/3,012. Package
 `~/Downloads/VidoraX-1.3.3-Play-Release/` — upload 1.3.3, not 1.3.1/1.3.2.
 
+### 4.58 Tester list against the feature guide: browser simplified, "a search does nothing" (branch `claude/priceless-diffie-a786db`, 2026-12-24)
+
+(4.55–4.57 are on `claude/confident-mahavira-6dce56`.) Source: the client's guide (`icon .pdf`, feature numbers below),
+two voice notes and the tester's list of 2026-12-13. Main complaint: "features inside features"; tabs' settings belong
+with the tabs and the browser's with the browser, as in Chrome.
+
+- **A search that did nothing / a tab that loaded for ever** (`navigation/chrome-load.ts`): the WebView only loads a
+  `source` that *changes*, so searching the same words again loaded nothing; the tab's own address was skipped even
+  after an error; a search gave up when the tab's page was not ready. A WebView whose page process died is replaced.
+- **⋮ is a short popup again** (`BrowserOverflowMenu/BrowserMenu.tsx`), its layout in `menu-layout.ts` (a test keeps every
+  action reachable). "More tools" opens Page tools, now under headings. Its Settings row opens the *browser's* settings.
+- **Browser settings**: every setting one step down, "More settings" is gone. #28 is a switch, #29 / #45 / #53 / #55 / #33
+  have rows. `NavigationSettingsSection`, `AddressBarSettingsSection`, `TabGroupsSettingsSection` are no longer used.
+- **Tabs** (`TabsScreen`, `TabPreviewCard`): two columns with a large picture and ✕ (#14), search and sort on top, Title and
+  Time opened orders (#17), Recently closed list (#3), tab settings at the bottom. Sleep unused tabs is on after 1 hour
+  (#15): `tabSleepMigration` moves an old "Off" once. A tab left through New tab counted as unused since it was opened.
+- #24 well-known sites complete on a new phone; #33 a keyword alone opens its site, favourite pages; #35 Paste & Go also
+  searches plain words; #37 the site's name stands out; #42 hard reload; #44 `tab-trail.ts` fills in when the WebView lost
+  its back list; #54 the bar is docked in its own row; #56 the engine's badge on the start page.
+- **Native (needs a new build):** #45 forward edge under gesture navigation (`ForwardEdge.kt`), #53 finger scroll speed
+  (`ScrollSpeedTouch.kt`), #30 QR widget (`QrWidget.kt`).
+- Third tester video ("hang" on large Commons categories): a crowded page reports only the files near the screen.
+
+**Phone run (Galaxy A17, Android 17, 3-button navigation; this JS inside the 1.3.3 native build), found and fixed:**
+
+- Tapping the address bar opened the editor without a keyboard: Android drops the request made before the Modal's window
+  has focus. `hooks/use-keyboard-on-open.ts` asks once the window has it, and again if no keyboard came.
+- #29 with the bar at the top: the bar coming back pushed the page under the finger, the lift then threw the page the
+  other way and hid the bar again. The page script reports `touching` / `lifted`; `auto-hide.ts` never changes the bar
+  under a finger and applies the swipe at the lift. A scroll position put back after loading doesn't hide it either.
+- #44: Back's list was lost when the app restarted (`tab-trail.ts`, now saved per profile, never incognito, nothing while
+  "Save history" is off) and when a closed tab was reopened (its trail was dropped while the tab was in neither list).
+  An error page, which the trail leaves out, hid every page before it (`withTrail` now walks both lists together), and
+  an address whose capitals the site corrects after loading was listed twice.
+- ⋮ cut off "More tools" with the bar at the bottom; long links filled the Search list; a link pasted into a new
+  shortcut became `https://https://…`.
+
+Gates: tsc 0, eslint 0 errors (4 old warnings in changed files), JS 3,089/3,089. **Still no Gradle build** (the owner declined the NDK/Gradle downloads), so not
+tested: #30 QR widget, #45 forward edge under gesture navigation, #53 finger scroll speed.
+
+### 4.59 The client's 65-screen placement guide (branch `claude/priceless-diffie-a786db`, 2026-12-26)
+
+The client's PDF says on which of 65 screens, under which heading and with which control each feature belongs. Decided with
+the owner: **all features stay, none is hidden**, and the guide decides **placement only**; the look stays the app's own.
+
+- **The guide is data:** `src/guide/placement.ts` (65 screens, 609 numbered features and 79 without a number, checked by
+  `placement.test.ts`). `GuideScreen` draws a screen from it. `GuideBindings<N>` makes TypeScript refuse a screen that
+  leaves a feature out, adds one or uses the wrong control. Change a placement there, never in a screen.
+- **Not built** features are in `src/guide/not-built.ts` with the reason (15, most need native code). They have no control
+  on their screen. Features the guide does not place stay under "Other options" of the screen they belong to.
+- **Routes:** Files, Player and Settings pages are nested in their tab (`(tabs)/files|library|settings/…`), so the bottom
+  bar stays. Screens over the tabs (Player, Private, Kids mode, …) open a tab's page in the tabs below them:
+  `navigation/helpers/tabs-in-front.ts`; a plain push would mount a second browser.
+- **New with this work:** Kids mode and parental PIN (`src/kids`), Files guest mode, weekly / incremental / SD card backup
+  (`backup-plan.ts`), folder sync, keyboard shortcuts for Files, similar images, content search, archives (ZIP, TAR, GZ),
+  lyrics, CUE, IPTV lists, music alarm, picture settings, fade, first-run pages for mode and permissions.
+
+Gates: tsc 0, eslint 0 errors, JS 3,171/3,171. **Still no Gradle build:** the Kotlin changes in this branch are not
+compiled, and the JS uses a new native call only when it is there.
+
 ## 5. How to resume
 
 1. **Read `docs/ARCHITECTURE.md` in full** if you haven't. It is the spec. Then `docs/ROADMAP.md` for what comes next.

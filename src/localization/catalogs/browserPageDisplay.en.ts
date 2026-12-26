@@ -48,7 +48,7 @@ export const browserPageDisplayEn = {
   forceZoomHint: 'Lets you pinch to zoom on sites that turn zoom off',
   sites: 'Sites with their own settings',
   sitesHint: 'Text size, zoom or no forced dark set for one site',
-  sitesEmpty: 'No site has its own settings yet. Change them from the browser menu → Page display.',
+  sitesEmpty: 'No site has its own settings yet. Change them on the page: ⋮ → More tools → Text size & zoom.',
   summaryText: 'Text {value}%',
   summaryZoom: 'Zoom {value}%',
   summaryNoDark: 'No forced dark',

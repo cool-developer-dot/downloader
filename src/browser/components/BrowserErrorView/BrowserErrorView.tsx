@@ -38,7 +38,7 @@ export const BrowserErrorView = memo(function BrowserErrorView({
     } catch {
       return;
     }
-    controller.loadUrl(retryUrl);
+    controller.loadUrl(retryUrl, { requested: true });
   }, [retryUrl]);
 
   const handleRetry = useCallback(() => {
@@ -48,7 +48,7 @@ export const BrowserErrorView = memo(function BrowserErrorView({
       return;
     }
     if (retryUrl) {
-      controller.loadUrl(retryUrl);
+      controller.loadUrl(retryUrl, { requested: true });
       return;
     }
     reloadForTab(targetTabId);

@@ -223,6 +223,9 @@ export async function runAppInitializer(): Promise<RoutePath> {
       const { ensureAfterDownloadAction } = await import('@/downloads/v2/ensure-after-download');
       // Download Settings → After a download finishes (default: do nothing).
       ensureAfterDownloadAction();
+      const { ensureAutoOrganize } = await import('@/screens/files/utils/auto-organize-runner');
+      // Auto organize (#937, default off): finished downloads go into folders on their own.
+      ensureAutoOrganize();
       const { ensureAutoCompress } = await import('@/media-edit/auto-compress');
       // Live & Convert → Compress: a smaller copy of each finished video download (default off).
       ensureAutoCompress();
@@ -235,9 +238,9 @@ export async function runAppInitializer(): Promise<RoutePath> {
       const { ensureBookmarkShortcutHandling } = await import('@/browser/bookmarks/bookmarks.service');
       // B9 #87: a bookmark's home-screen shortcut opens its site in a new tab once App Lock is open.
       ensureBookmarkShortcutHandling();
-      const { ensureSearchWidgetHandling } = await import('@/browser/urdu/search-widget.service');
-      // B24 #65: the home-screen search widget opens a new tab with the address bar focused, after App Lock.
-      ensureSearchWidgetHandling();
+      const { ensureHomeWidgetHandling } = await import('@/browser/urdu/search-widget.service');
+      // B24 #65 / #30: the home-screen widgets (Search, Scan QR) open their screen, after App Lock.
+      ensureHomeWidgetHandling();
       const { ensureBrowserWindowEvents } = await import('@/browser/profiles/browser-window.service');
       // B20 #16: tabs moved to their own window come back, and their visits reach history.
       ensureBrowserWindowEvents();
@@ -325,6 +328,12 @@ export async function runAppInitializer(): Promise<RoutePath> {
       const { ensureLowSpaceWatch } = await import('@/files/cleanup/cleanup-api');
       // F14 #855: the low space alert checks at startup and whenever the app comes back.
       ensureLowSpaceWatch();
+      const { runScheduledClean } = await import('@/files/cleanup/scheduled-clean');
+      // #863: the weekly one-tap clean, when the user turned it on.
+      void runScheduledClean().catch(() => undefined);
+      // #931: the weekly backup, when the user turned it on.
+      const { runScheduledBackup } = await import('@/screens/settings/backup-reset/backup-now');
+      void runScheduledBackup().catch(() => undefined);
     } catch (error) {
       if (__DEV__) {
         console.warn('[bootstrap] download engine init failed', error);

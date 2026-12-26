@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState, type Ref } from 'react';
 import { LayoutChangeEvent, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -34,6 +34,7 @@ import {
   SWIPE_SEEK_ACTIVE_OFFSET_X,
   SWIPE_SEEK_FAIL_OFFSET_Y,
 } from '@/player/gesture-zones';
+import { pictureFilter, usePlaybackExtras } from '@/player/extras/playback-extras';
 import {
   DEFAULT_VIDEO_FIT,
   mirrorScale,
@@ -56,6 +57,8 @@ import {
 
 const SETTLE = { duration: 180 };
 const LONG_PRESS_MS = 500;
+/** #723: at full strength the layer covers 40 % (more would hide the picture). */
+const BLUE_LIGHT_COLOUR = '#FF8A00';
 /** P8 #585: a two-finger tap is quick and still (a pinch moves, so it is never one). */
 const TWO_FINGER_TAP_MAX_MS = 300;
 const TWO_FINGER_TAP_MAX_DISTANCE = 12;
@@ -93,6 +96,8 @@ export type PlayerVideoSurfaceProps = {
   mirror?: MirrorMode;
   /** P2 #576: insets the picture keeps clear of (the camera cutout in full screen); null to use the whole surface. */
   pictureInsets?: Insets | null;
+  /** The video view: "Floating Window" (#697) opens the picture-in-picture window through it. */
+  viewRef?: Ref<VideoView>;
   /** Arms the automatic picture-in-picture window for when the user leaves VidoraX. */
   pictureInPictureAutoEnter?: boolean;
   onPictureInPictureStart?: () => void;
@@ -142,6 +147,7 @@ export const PlayerVideoSurface = memo(function PlayerVideoSurface({
   fit = DEFAULT_VIDEO_FIT,
   mirror = 'none',
   pictureInsets = null,
+  viewRef,
   pictureInPictureAutoEnter = false,
   onPictureInPictureStart,
   onPictureInPictureStop,
@@ -617,6 +623,9 @@ export const PlayerVideoSurface = memo(function PlayerVideoSurface({
   // insets make it smaller. It clips (a cropped picture never spills past it, e.g. into the cutout strip). Mirror / flip
   // is applied here, inside the zoom, so pinching and panning still follow the fingers on screen.
   const { scaleX, scaleY } = mirrorScale(mirror);
+  // #571 / #572: the picture's colours; #723: a warm layer over it.
+  const extras = usePlaybackExtras();
+  const filter = useMemo(() => pictureFilter(extras), [extras]);
   const frameStyle = useMemo(
     () => [
       fitLayout.fullSurface || layout.width <= 0
@@ -630,8 +639,9 @@ export const PlayerVideoSurface = memo(function PlayerVideoSurface({
             height: fitLayout.frame.height,
           },
       scaleX === 1 && scaleY === 1 ? null : { transform: [{ scaleX }, { scaleY }] },
+      filter ? { filter } : null,
     ],
-    [fitLayout.frame, fitLayout.fullSurface, layout.width, scaleX, scaleY],
+    [filter, fitLayout.frame, fitLayout.fullSurface, layout.width, scaleX, scaleY],
   );
 
   return (
@@ -643,6 +653,7 @@ export const PlayerVideoSurface = memo(function PlayerVideoSurface({
         <View style={frameStyle} collapsable={false} pointerEvents="none" testID="player-video-frame">
           {surfaceAttached ? (
           <VideoView
+            ref={viewRef}
             player={player}
             style={styles.video}
             contentFit={fitLayout.contentFit}
@@ -660,6 +671,14 @@ export const PlayerVideoSurface = memo(function PlayerVideoSurface({
           ) : null}
         </View>
       </Animated.View>
+
+      {extras.blueLight > 0 ? (
+        <View
+          pointerEvents="none"
+          style={[styles.video, { backgroundColor: BLUE_LIGHT_COLOUR, opacity: extras.blueLight / 250 }]}
+          testID="player-blue-light"
+        />
+      ) : null}
 
       <GestureDetector gesture={gesture}>
         <View

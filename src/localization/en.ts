@@ -75,6 +75,13 @@ import { playerCastEn } from './catalogs/playerCast.en';
 import { playerDesignEn } from './catalogs/playerDesign.en';
 import { filesCoreEn } from './catalogs/filesCore.en';
 import { filesEn } from './catalogs/files.en';
+import { guideEn } from './catalogs/guide.en';
+import { guideUiEn } from './catalogs/guideUi.en';
+import { guideNotesEn } from './catalogs/guideNotes.en';
+import { filesGuideEn } from './catalogs/filesGuide.en';
+import { settingsGuideEn } from './catalogs/settingsGuide.en';
+import { playerGuideEn } from './catalogs/playerGuide.en';
+import { guideInfoEn } from './catalogs/guideInfo.en';
 
 export const en = {
   common: {
@@ -1744,12 +1751,14 @@ export const en = {
     theme: 'Theme',
     themeHint: 'Light, Dark, Red, Cream, Midnight or Blush',
     themeA11y: 'Theme preference',
+    themeBlue: 'Blue',
     themeLight: 'Light',
     themeDark: 'Dark',
     themeRed: 'Red',
     themeCream: 'Cream',
     themeMidnight: 'Midnight',
     themeBlush: 'Blush',
+    themeBlueA11y: 'Blue theme',
     themeLightA11y: 'Light theme',
     themeDarkA11y: 'Dark theme',
     themeRedA11y: 'Red theme',
@@ -2646,7 +2655,7 @@ export const en = {
     clipboardOpen: 'Open',
     batchTitle: 'Add several links',
     batchRowHint: 'Paste links or import a text file; each one is checked and added',
-    batchHint: 'Paste text with links. Each link is checked one at a time; a page with exactly one video is added at the default quality.',
+    batchHint: 'Paste text with links. Each link is checked one at a time; a page with exactly one video is added at the default quality, and a link to a file saves that file.',
     batchField: 'Links',
     batchCount: '{count} links found',
     importFile: 'Import from file',
@@ -2662,7 +2671,7 @@ export const en = {
     outcomeReview: 'Needs review',
     outcomeRefused: 'Not allowed (YouTube or a private address)',
     needsReview: 'Needs review',
-    needsReviewHint: 'No single video was found automatically. Open the page to choose.',
+    needsReviewHint: 'Tap a link that needs review to open it in the browser.',
     open: 'Open',
   },
   terms: {
@@ -3022,4 +3031,12 @@ export const en = {
   filesCore: filesCoreEn,
   // The File Manager (Hamza's F1–F11): the Files tab and its screens, File manager settings, Private folder, Security
   fileManager: filesEn,
+  // The placement guide: the names of its 65 screens, headings and features
+  guide: guideEn,
+  guideUi: guideUiEn,
+  guideNotes: guideNotesEn,
+  guideInfo: guideInfoEn,
+  playerGuide: playerGuideEn,
+  filesGuide: filesGuideEn,
+  settingsGuide: settingsGuideEn,
 } as const;

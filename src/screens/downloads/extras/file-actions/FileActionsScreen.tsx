@@ -2,15 +2,15 @@ import { useLocalSearchParams } from 'expo-router';
 import { memo, useCallback, useState } from 'react';
 
 import { AppModal } from '@/components/modals/AppModal';
-import { DsHeader, DsRow, DsRowGroup, DsScreen } from '@/design';
 import { canSaveCopyAs } from '@/downloads/cloud/cloud-port';
 import { completedActionErrorMessageKey } from '@/downloads/completed-file/action-errors';
 import { fileIntegrity } from '@/downloads/v2/file-integrity';
 import { showInFolderTarget } from '@/downloads/v2/save-location';
 import { useExternalCopiesStore } from '@/downloads/v2/save-location-store';
 import { showItemInFolder } from '@/downloads/v2/show-in-folder';
+import { GuideScreen, useGuideInfo, useGuideSwitches, type GuideBindings } from '@/guide';
 import { useTranslation, type TranslationKey } from '@/localization';
-import { navigation, openPlayer } from '@/navigation';
+import { navigation, openPlayer, routePaths } from '@/navigation';
 import { canMoveToPrivate } from '@/private-vault/move-to-private.runtime';
 import { isRemoteControlAvailable, sendToComputer, useRemoteStore } from '@/remote/remote-control';
 import { DownloadCloudSaveAction } from '@/screens/downloads/components/DownloadCloudSaveAction';
@@ -22,10 +22,10 @@ import { DownloadIntegritySection } from '@/screens/downloads/components/Downloa
 import { PrivateMoveDialog } from '@/screens/private/PrivateMoveDialog';
 import { usePrivateMove } from '@/screens/private/usePrivateMove';
 import { useDownloadsStore } from '@/store/downloads';
+import { selectAfterDownloadAction, useSettingsStore } from '@/store/settings';
 
 import { toast } from '../shared/toast';
 import { useNotYet } from '../shared/use-not-yet';
-import { useSettingsHeaderAction } from '../shared/use-settings-header-action';
 
 import { RenameModal } from './RenameModal';
 import { openRemoteControl } from '@/screens/settings/feature-enable/open-remote-control';
@@ -43,14 +43,13 @@ function resolveIdParam(raw: string | string[] | undefined): string {
 }
 
 /**
- * Design 45 "File actions" for one download (`?id=`): the completed-file actions Download details offers — Play,
- * Show in folder (#398), Share, Lock file (Move to Private #459), Verify checksum (H20 #409), Rename, Delete — plus
- * the rows whose feature does not exist yet (Send to device, Save to cloud).
+ * Guide screen 45 "File actions" for one download (`?id=`): the "Show in folder" button of finished downloads (#398),
+ * Extract archive (#407), checksum (H20 #409), Lock file (Private, #459), Open after download (#156), Share, Send to
+ * device (#511) and Save to cloud (#512); then Play, open its folder, Rename and Delete.
  */
 export const FileActionsScreen = memo(function FileActionsScreen() {
   const { t } = useTranslation();
   const notYet = useNotYet();
-  const settingsAction = useSettingsHeaderAction();
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const id = resolveIdParam(params.id);
   const item = useDownloadsStore((s) => (id ? (s.engineRowsById[id] ?? s.itemsById[id] ?? null) : null));
@@ -116,7 +115,7 @@ export const FileActionsScreen = memo(function FileActionsScreen() {
       return;
     }
     void privateMove.request(id);
-  }, [id, notYet, privateMove, requireCompleted]);
+  }, [id, privateMove, requireCompleted, t]);
 
   const verify = useCallback(() => {
     if (!requireCompleted()) {
@@ -197,23 +196,47 @@ export const FileActionsScreen = memo(function FileActionsScreen() {
     setCloudOpen(true);
   }, [notYet, requireCompleted]);
 
-  const subtitle = item?.fileName?.trim() || item?.title?.trim() || '—';
+  const subtitle = item?.fileName?.trim() || item?.title?.trim() || undefined;
+
+  const update = useSettingsStore.getState().updateSetting;
+  const folderButton = useSettingsStore((state) => state.showInFolderButton);
+  const afterDownload = useSettingsStore(selectAfterDownloadAction);
+  const { info, sheet: infoSheet } = useGuideInfo();
+  const switches = useGuideSwitches({
+    f156: {
+      value: afterDownload === 'play',
+      onChange: (value) => update('afterDownloadAction', value ? 'play' : 'none'),
+      text: t('afterDownload.playHint'),
+    },
+  });
+  const missing = () => toast(t('lightFileActions.missing'));
+
+  const bindings: GuideBindings<45> = {
+    f398: { value: folderButton, onChange: (value) => update('showInFolderButton', value), note: t('guideNotes.showInFolder'), testID: 'file-actions-folder-button' },
+    f407: {
+      onPress: info('f407', 'guideInfo.extractArchive', { label: 'guideNotes.openArchives', run: () => navigation.push(routePaths.filesArchives) }),
+      testID: 'file-actions-archive',
+    },
+    f409: { onPress: verify, value: t('lightFileActions.sha256'), testID: 'file-actions-checksum' },
+    f413: { onPress: lock, note: t('guideNotes.lockFile'), testID: 'file-actions-lock' },
+    f156: { ...switches.row('f156'), testID: 'file-actions-open-after' },
+    xShare: { onPress: () => void share(), testID: 'file-actions-share' },
+    xSendToDevice: { onPress: sendToDevice, note: t('remoteControl.sendToComputer'), testID: 'file-actions-device' },
+    xSaveToCloud: { onPress: openCloud, testID: 'file-actions-cloud' },
+  };
 
   return (
-    <DsScreen testID="file-actions-screen">
-      <DsHeader title={t('files.actionsTitle')} subtitle={subtitle} action={settingsAction} />
-      <DsRowGroup testID="file-actions-rows">
-        <DsRow icon="play" title={t('common.play')} onPress={play} testID="file-actions-play" />
-        <DsRow icon="folder" title={t('saveLocation.showInFolder')} onPress={showInFolder} testID="file-actions-folder" />
-        <DsRow icon="share-2" title={t('common.share')} onPress={() => void share()} testID="file-actions-share" />
-        <DsRow icon="smartphone" title={t('lightFileActions.sendToDevice')} subtitle={t('remoteControl.sendToComputer')} onPress={sendToDevice} testID="file-actions-device" />
-        <DsRow icon="cloud" title={t('lightFileActions.saveToCloud')} onPress={openCloud} testID="file-actions-cloud" />
-        <DsRow icon="lock" title={t('lightFileActions.lockFile')} onPress={lock} testID="file-actions-lock" />
-        <DsRow icon="check" title={t('lightFileActions.verifyChecksum')} subtitle={t('lightFileActions.sha256')} onPress={verify} testID="file-actions-checksum" />
-        <DsRow icon="pencil" title={t('common.rename')} onPress={() => (item ? setRenameOpen(true) : toast(t('lightFileActions.missing')))} testID="file-actions-rename" />
-        <DsRow icon="trash-2" title={t('common.delete')} onPress={requestDelete} testID="file-actions-delete" />
-      </DsRowGroup>
-
+    <GuideScreen
+      screen={45}
+      bindings={bindings}
+      subtitle={subtitle}
+      testID="file-actions-screen"
+      other={[
+        { id: 'file-actions-play', label: t('common.play'), onPress: play },
+        { id: 'file-actions-folder', label: t('guideNotes.openFolderNow'), onPress: showInFolder },
+        { id: 'file-actions-rename', label: t('common.rename'), onPress: () => (item ? setRenameOpen(true) : missing()) },
+        { id: 'file-actions-delete', label: t('common.delete'), onPress: requestDelete },
+      ]}>
       <AppModal visible={cloudOpen} onClose={() => setCloudOpen(false)} title={t('lightFileActions.saveToCloud')} testID="file-actions-cloud-modal">
         <DownloadCloudSaveAction id={id} />
       </AppModal>
@@ -230,6 +253,8 @@ export const FileActionsScreen = memo(function FileActionsScreen() {
         testID="file-actions-delete-dialog"
       />
       <PrivateMoveDialog controller={privateMove} testID="file-actions-private-move" />
-    </DsScreen>
+      {switches.sheet}
+      {infoSheet}
+    </GuideScreen>
   );
 });

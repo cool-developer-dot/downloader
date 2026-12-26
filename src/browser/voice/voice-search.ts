@@ -1,8 +1,8 @@
 import { getVidoraWeb, isVidoraWebAvailable } from '@modules/vidorax-web/src/VidoraWebModule';
 
 import { isIncognitoInFront } from '@/browser/incognito/incognito-state';
-import { loadUrlActiveTab, navigationService } from '@/browser/services';
-import { isYouTubeLink, openPastedLink } from '@/browser/services/pasted-link.service';
+import { navigationService } from '@/browser/services';
+import { isYouTubeLink, openInTab, openPastedLink } from '@/browser/services/pasted-link.service';
 import { announceYouTubeNotSupported } from '@/browser/services/youtube-refusal';
 import { getActiveLanguage } from '@/localization';
 import { withExpectedSystemScreen } from '@/security/app-lock/expected-system-screen';
@@ -56,7 +56,7 @@ export function openWords(words: string): VoiceSearchOutcome {
     announceYouTubeNotSupported();
     return 'youtube';
   }
-  const loaded = typedLink ? openPastedLink(result.url, { source: 'omnibox' }) : loadUrlActiveTab(result.url);
+  const loaded = typedLink ? openPastedLink(result.url, { source: 'omnibox' }) : openInTab(result.url);
   if (!loaded) return 'invalid';
   // B11: a search made in an incognito tab is never kept.
   if (result.intent.kind === 'search' && !isIncognitoInFront()) {

@@ -22,8 +22,10 @@ export type BatchItem =
       type: FileType;
       missing?: boolean;
       canMoveToPrivate?: boolean;
-      /** A file the browser handed to Android's DownloadManager: it can only be deleted (and tagged or hidden). */
+      /** A file the browser handed to Android's DownloadManager: it can be deleted, tagged, hidden and, on its own, shared. */
       systemDownload?: boolean;
+      /** A file made in Files: VidoraX's own, but no library item, so a playlist can't take it. */
+      localFile?: boolean;
     };
 
 export type BatchActionState = { visible: boolean; enabled: boolean };
@@ -40,10 +42,10 @@ export function batchActionsFor(
   const anyFolder = files.length < items.length;
   const anyMissing = files.some((file) => file.missing === true);
   const hasItems = items.length > 0;
-  // Faran's 871c1f8e: those files live in Android's Downloads, so no VidoraX folder, share sheet or playlist takes them.
+  // Faran's 871c1f8e: those files live in Android's Downloads, so no VidoraX folder, common share sheet or playlist takes them.
   const anySystemDownload = files.some((file) => file.systemDownload === true);
   const allPlayable =
-    hasItems && !anyFolder && !anySystemDownload && files.every((file) => !file.missing && (file.type === 'video' || file.type === 'audio'));
+    hasItems && !anyFolder && !anySystemDownload && files.every((file) => !file.missing && !file.localFile && (file.type === 'video' || file.type === 'audio'));
   const allLockable = hasItems && !anyFolder && files.every((file) => !file.missing && file.canMoveToPrivate === true);
   return {
     // F12: with a folder selected, Move (that is, "Move folder") is hidden until nested folders are live.
@@ -51,7 +53,7 @@ export function batchActionsFor(
       visible: !anyFolder || options.nestedFolders === true,
       enabled: hasItems && !anySystemDownload && (!anyFolder || options.nestedFolders === true),
     },
-    share: { visible: !anyFolder, enabled: files.length > 0 && !anyFolder && !anyMissing && !anySystemDownload },
+    share: { visible: !anyFolder, enabled: files.length > 0 && !anyFolder && !anyMissing && (!anySystemDownload || files.length === 1) },
     delete: { visible: true, enabled: files.length > 0 },
     'add-to-playlist': { visible: true, enabled: allPlayable },
     'move-to-private': { visible: true, enabled: allLockable },

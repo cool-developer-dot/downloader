@@ -14,7 +14,6 @@ import { useNarrowedDownloads } from '../hooks/useOrganizeNarrowing';
 import { DownloadCard } from './DownloadCard';
 import { DownloadFooterLoader } from './DownloadFooterLoader';
 import { DownloadSectionHeader } from './DownloadSectionHeader';
-import { QueueReorderButton } from './QueueReorderButton';
 import { QueueReorderPanel } from './QueueReorderPanel';
 
 export type DownloadsListProps = {
@@ -96,7 +95,6 @@ export const DownloadsList = memo(function DownloadsList({
         title={section.title}
         count={section.data.length}
         testID={`downloads-section-${section.key}`}
-        action={section.key === 'QUEUED' || section.key === 'PAUSED' ? <QueueReorderButton sectionKey={section.key} /> : undefined}
       />
     ),
     [],
@@ -126,7 +124,7 @@ export const DownloadsList = memo(function DownloadsList({
     [hasMore, loadingMore, orderedIds.length, sections.length],
   );
 
-  // Room under the last card for the floating "+ Add link".
+  // Room under the last card for the round plus button.
   const contentStyle = useMemo(
     () => ({ flexGrow: 1, paddingHorizontal: ds.space.screenX, paddingBottom: 96 }),
     [],

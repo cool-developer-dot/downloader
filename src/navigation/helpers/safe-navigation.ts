@@ -3,6 +3,7 @@ import { router, type Href } from 'expo-router';
 import type { RoutePath } from '../constants/route-paths';
 
 import { resolveFallbackRoute } from './resolve-fallback-route';
+import { opensInTabsBelow } from './tabs-in-front';
 
 export type NavigationTarget = RoutePath | Href;
 
@@ -17,6 +18,7 @@ function logNavigationWarning(action: string, target: NavigationTarget | string,
 }
 
 export function safeNavigate(target: NavigationTarget): boolean {
+  if (opensInTabsBelow(target)) return dismissTo(target);
   try {
     router.navigate(toHref(target));
     return true;
@@ -27,6 +29,7 @@ export function safeNavigate(target: NavigationTarget): boolean {
 }
 
 export function safePush(target: NavigationTarget): boolean {
+  if (opensInTabsBelow(target)) return dismissTo(target);
   try {
     router.push(toHref(target));
     return true;
@@ -53,15 +56,19 @@ export function safeReplace(target: NavigationTarget): boolean {
   }
 }
 
-/** Back to `target` already in the stack (popping what is above it); never a second copy of it. */
-export function safeDismissTo(target: NavigationTarget): boolean {
+function dismissTo(target: NavigationTarget): boolean {
   try {
     router.dismissTo(toHref(target));
     return true;
   } catch (error) {
     logNavigationWarning('dismissTo', target, error);
-    return safeNavigate(target);
+    return false;
   }
+}
+
+/** Back to `target` already in the stack (popping what is above it); never a second copy of it. */
+export function safeDismissTo(target: NavigationTarget): boolean {
+  return dismissTo(target) || safeNavigate(target);
 }
 
 export function safeBack(): boolean {

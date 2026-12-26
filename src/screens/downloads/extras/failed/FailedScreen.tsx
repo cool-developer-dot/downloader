@@ -1,13 +1,14 @@
 import { memo, useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
-import { DsButton, DsButtonRow, DsCard, DsHeader, DsProgressBar, DsRow, DsRowGroup, DsScreen, DsText } from '@/design';
+import { DsButton, DsCard, DsProgressBar, DsRow, DsRowGroup, DsText } from '@/design';
 import { canOfferRepair, fileIntegrity, repairMessageKey } from '@/downloads/v2/file-integrity';
-import { AUTOMATIC_RETRY_LIMIT, RETRY_LIMIT_CHOICES, type RetryLimitChoice } from '@/downloads/v2/network-options';
+import { AUTOMATIC_RETRY_LIMIT, RETRY_LIMIT_CHOICES, TIMEOUT_CHOICES, type RetryLimitChoice } from '@/downloads/v2/network-options';
 import { useNetworkOptionsStore } from '@/downloads/v2/network-options-store';
 import { v2FailureMessage } from '@/downloads/v2/projection';
+import { GuideScreen, useGuideInfo, useGuideSwitches, type GuideBindings } from '@/guide';
 import { useTranslation } from '@/localization';
-import { downloadDetailsPath, navigation, routePaths } from '@/navigation';
+import { downloadDetailsPath, navigation } from '@/navigation';
 import { ChoiceSheet } from '@/screens/settings/browser-settings/ChoiceSheet';
 import { updateAutoResumePreference } from '@/services/auth/settings.service';
 import { useDownloadsStore } from '@/store/downloads';
@@ -16,7 +17,6 @@ import { selectAutoResume, useSettingsStore } from '@/store/settings';
 import { fraction } from '../shared/format';
 import { toast } from '../shared/toast';
 import { useNotYet } from '../shared/use-not-yet';
-import { useSettingsHeaderAction } from '../shared/use-settings-header-action';
 
 import { failedSignature, retryLimitNumber, splitSignature } from './failed-model';
 
@@ -39,13 +39,12 @@ const FailedRow = memo(function FailedRow({ id }: { id: string }) {
 });
 
 /**
- * Design 46 "Failed": the newest failed download with Retry and Repair (H20 #412), the retry rules (retry limit
- * #332, auto-resume), the error log (H13 download history) and the other failed downloads.
+ * Guide screen 46 "Failed · Retry": the newest failed download with Retry, the retry rules (limit #332, server limits
+ * #345, timeout #349, auto-resume) and Repair partial file (H20 #412) for it; then the other failed downloads.
  */
 export const FailedScreen = memo(function FailedScreen() {
   const { t, rtl } = useTranslation();
   const notYet = useNotYet();
-  const settingsAction = useSettingsHeaderAction();
   const signature = useDownloadsStore(failedSignature);
   const ids = useMemo(() => splitSignature(signature), [signature]);
   const latestId = ids[0] ?? null;
@@ -115,54 +114,55 @@ export const FailedScreen = memo(function FailedScreen() {
   const limit = retryLimitNumber(retryLimit);
   const others = ids.slice(1);
 
+  const timeout = useNetworkOptionsStore((s) => s.timeout);
+  const [timeoutOpen, setTimeoutOpen] = useState(false);
+  const timeoutLabel = useCallback(
+    (value: string) => (value === 'automatic' ? t('networkOptions.automatic') : t('networkOptions.seconds', { seconds: value })),
+    [t],
+  );
+  const timeoutOptions = useMemo(() => TIMEOUT_CHOICES.map((value) => ({ value, label: timeoutLabel(value) })), [timeoutLabel]);
+  const { info, sheet: infoSheet } = useGuideInfo();
+  const switches = useGuideSwitches({
+    xAutoResume: { value: autoResume, onChange: setAutoResume, text: t('settings.autoResumeHint') },
+  });
+  const bindings: GuideBindings<46> = {
+    f332: { onPress: () => setLimitOpen(true), note: t('guideNotes.retryLimitNow', { count: limit }), testID: 'failed-retry-limit' },
+    f345: { onPress: info('f345', 'lightFailed.serverLimitAlwaysOn'), value: t('common.on'), testID: 'failed-server-limit' },
+    f349: { onPress: () => setTimeoutOpen(true), value: timeoutLabel(timeout), testID: 'failed-timeout' },
+    xAutoResume: { ...switches.row('xAutoResume'), testID: 'failed-auto-resume' },
+    f412: { onPress: () => void repair(), disabled: repairing || !latestId, testID: 'failed-repair-row' },
+  };
+
   return (
-    <DsScreen testID="failed-screen">
-      <DsHeader
-        title={t('downloads.filterFailed')}
-        subtitle={ids.length === 1 ? t('lightFailed.errorsOne') : t('lightFailed.errorsOther', { count: ids.length })}
-        action={settingsAction}
-      />
-
-      {latest && latestId ? (
-        <>
-          <DsCard testID="failed-latest">
-            <DsText variant="cardTitle" numberOfLines={1}>
-              {latest.fileName?.trim() || latest.title?.trim() || t('player.untitled')}
-            </DsText>
-            <DsText variant="body" color="primary" numberOfLines={2} style={{ marginTop: 4 }} testID="failed-latest-reason">
-              {latest.errorMessage ?? v2FailureMessage(null)}
-            </DsText>
-            <DsProgressBar progress={fraction(latest.progress)} accessibilityLabel={t('lightFailed.progressA11y')} style={{ marginTop: 12 }} />
-            <View style={{ flexDirection: rtl.rowDirection, justifyContent: 'space-between', marginTop: 8 }}>
-              <DsText variant="rowValue">{`${Math.round(fraction(latest.progress) * 100)}%`}</DsText>
-              <DsText variant="rowValue">{t('lightFailed.retryOf', { attempts: latest.retryCount ?? 0, limit })}</DsText>
-            </View>
+    <GuideScreen
+      screen={46}
+      bindings={bindings}
+      subtitle={ids.length === 1 ? t('lightFailed.errorsOne') : t('lightFailed.errorsOther', { count: ids.length })}
+      testID="failed-screen"
+      before={
+  latest && latestId ? (
+          <>
+            <DsCard testID="failed-latest">
+              <DsText variant="cardTitle" numberOfLines={1}>
+                {latest.fileName?.trim() || latest.title?.trim() || t('player.untitled')}
+              </DsText>
+              <DsText variant="body" color="primary" numberOfLines={2} style={{ marginTop: 4 }} testID="failed-latest-reason">
+                {latest.errorMessage ?? v2FailureMessage(null)}
+              </DsText>
+              <DsProgressBar progress={fraction(latest.progress)} accessibilityLabel={t('lightFailed.progressA11y')} style={{ marginTop: 12 }} />
+              <View style={{ flexDirection: rtl.rowDirection, justifyContent: 'space-between', marginTop: 8 }}>
+                <DsText variant="rowValue">{`${Math.round(fraction(latest.progress) * 100)}%`}</DsText>
+                <DsText variant="rowValue">{t('lightFailed.retryOf', { attempts: latest.retryCount ?? 0, limit })}</DsText>
+              </View>
+            </DsCard>
+            <DsButton label={t('lightFailed.retry')} fullWidth onPress={() => void retry()} loading={retrying} testID="failed-retry" />
+          </>
+        ) : (
+          <DsCard testID="failed-empty">
+            <DsText variant="body">{t('lightFailed.noFailed')}</DsText>
           </DsCard>
-          <DsButtonRow>
-            <DsButton label={t('lightFailed.retry')} flex onPress={() => void retry()} loading={retrying} testID="failed-retry" />
-            <DsButton label={t('lightFailed.repair')} variant="secondary" flex onPress={() => void repair()} loading={repairing} testID="failed-repair" />
-          </DsButtonRow>
-        </>
-      ) : (
-        <DsCard testID="failed-empty">
-          <DsText variant="body">{t('lightFailed.noFailed')}</DsText>
-        </DsCard>
-      )}
-
-      <DsRowGroup testID="failed-rows">
-        <DsRow icon="repeat" title={t('networkOptions.retryLimit')} subtitle={String(limit)} onPress={() => setLimitOpen(true)} testID="failed-retry-limit" />
-        <DsRow
-          icon="cast"
-          title={t('lightFailed.serverLimitDetection')}
-          // Required, so always on: the engine waits and retries when a server answers 429 / 503 (DownloadEngine).
-          toggle={{ value: true, onValueChange: () => toast(t('lightFailed.serverLimitAlwaysOn')), accessibilityHint: t('lightFailed.serverLimitAlwaysOn') }}
-          testID="failed-server-limit"
-        />
-        <DsRow icon="layers" title={t('lightFailed.repairPartialFile')} onPress={() => void repair()} testID="failed-repair-row" />
-        <DsRow icon="file-text" title={t('downloadHistory.errorLogTitle')} onPress={() => navigation.push(routePaths.downloadHistory)} testID="failed-error-log" />
-        <DsRow icon="repeat" title={t('lightFailed.autoResume')} toggle={{ value: autoResume, onValueChange: setAutoResume }} testID="failed-auto-resume" />
-      </DsRowGroup>
-
+        )
+      }>
       {others.length > 0 ? (
         <DsRowGroup testID="failed-others">
           {others.map((id) => (
@@ -180,6 +180,17 @@ export const FailedScreen = memo(function FailedScreen() {
         onClose={() => setLimitOpen(false)}
         testID="failed-retry-limit-sheet"
       />
-    </DsScreen>
+      <ChoiceSheet
+        visible={timeoutOpen}
+        title={t('guide.f349')}
+        options={timeoutOptions}
+        value={timeout}
+        onSelect={(value) => useNetworkOptionsStore.getState().setTimeoutChoice(value)}
+        onClose={() => setTimeoutOpen(false)}
+        testID="failed-timeout-sheet"
+      />
+      {switches.sheet}
+      {infoSheet}
+    </GuideScreen>
   );
 });

@@ -55,5 +55,21 @@
         android:name="android.appwidget.provider"
         android:resource="@xml/vidorax_search_widget_info" />
     </receiver>
+
+    <!--
+      #30 QR widget (1x1, resizable): a tap opens the QR code scanner, after App Lock. Not exported (only the launcher's
+      widget host talks to it); no permission.
+    -->
+    <receiver
+      android:name="com.vidorax.web.widget.QrWidgetProvider"
+      android:exported="false"
+      android:label="@string/vidorax_qr_widget_label">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/vidorax_qr_widget_info" />
+    </receiver>
   </application>
 </manifest>

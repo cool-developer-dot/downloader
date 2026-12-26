@@ -3,6 +3,7 @@
  * Never uses CDN URLs, posters, or host-alone as content identity.
  */
 
+import { parseUrl } from '../utils/parsed-url';
 import type {
   SocialContentIdentityResult,
   SocialCorrelationConfidence,
@@ -16,7 +17,7 @@ const SHORTCODE_RE = /^[A-Za-z0-9_-]{5,32}$/;
 
 export function isInstagramPageUrl(url: string): boolean {
   try {
-    const host = new URL(url).hostname.replace(/^www\./i, '').toLowerCase();
+    const host = parseUrl(url).hostname.replace(/^www\./i, '').toLowerCase();
     return host === 'instagram.com' || host === 'l.instagram.com';
   } catch {
     return false;

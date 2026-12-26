@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { TranslateFn } from '@/localization';
 
+import { usePlayerSavesPower } from '../extras/power-save';
 import { isStreamMediaId, knownRemoteStream } from '../remote-stream';
 import { closeEngineSheet, openEngineSheet, useOpenEngineSheet } from './engine-sheets';
 import { readPlayingVideoSize } from './native-player';
@@ -62,6 +63,7 @@ export function useStreamEngine(input: {
   const { t, player, mediaId, isReady, isPlaying, leaveToDownloads } = input;
   const isStream = isStreamMediaId(mediaId);
   const streamQuality = useStreamQuality();
+  const savesPower = usePlayerSavesPower();
 
   // Kept with the video it was read for, so another video never shows the previous stream's quality.
   const [playing, setPlaying] = useState<{ mediaId: string | null; size: { width: number; height: number } | null }>({
@@ -126,5 +128,7 @@ export function useStreamEngine(input: {
     [close, select, sheetOpen, streamQuality],
   );
 
-  return { maxLongSide: isStream ? streamQualityLongSide(streamQuality) : null, option, sheet };
+  // #699: while the phone saves power, streams stay at the data saver quality (the chosen one comes back by itself).
+  const maxLongSide = isStream ? streamQualityLongSide(savesPower ? 'saver' : streamQuality) : null;
+  return { maxLongSide, option, sheet };
 }

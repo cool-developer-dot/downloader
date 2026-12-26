@@ -11,6 +11,7 @@ import { getV2Engine } from '@/downloads/v2';
 import { isWatchHistoryPaused } from '@/playback/history-pause-preference';
 import { isExternalMediaId } from '@/player/external-media';
 import { subscribePlaybackEvents } from '@/player/playback-events';
+import { forgetMediaTexts } from '@/player/extras/media-text-store';
 import { forgetVideoBookmarks } from '@/player/video-bookmarks-store';
 import { isStreamMediaId } from '@/player/remote-stream';
 
@@ -33,6 +34,7 @@ async function countPlay(mediaId: string, at: number): Promise<void> {
 
 async function forgetDeleted(ids: readonly string[]): Promise<void> {
   forgetVideoBookmarks(ids);
+  forgetMediaTexts(ids);
   try {
     const { libraryStatsRepository } = await import('@/storage/repositories/library-stats.repository');
     await libraryStatsRepository.forget(ids);

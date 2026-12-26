@@ -68,6 +68,10 @@ export type SearchInput = {
   sort: SearchSort;
   /** Folder ids whose files never match (locked folders and the folders under them). */
   hiddenFolderIds?: ReadonlySet<string>;
+  /** #813: the query is a pattern for the names. */
+  regex?: boolean;
+  /** #814: files whose text has the query in it. */
+  contentIds?: ReadonlySet<string>;
   now: number;
 };
 
@@ -221,17 +225,34 @@ function compareNames(a: string, b: string): number {
   return a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
 }
 
+/** The typed pattern, or null while it is not a valid one. */
+export function patternOf(query: string): RegExp | null {
+  try {
+    return new RegExp(query.trim(), 'iu');
+  } catch {
+    return null;
+  }
+}
+
+function patternScore(item: SearchItem, pattern: RegExp | null): Pick<SearchHit<SearchItem>, 'score' | 'nameMatch'> {
+  const match = pattern?.exec(item.name);
+  return match ? { score: 100, nameMatch: { start: match.index, end: match.index + match[0].length } } : { score: 0, nameMatch: null };
+}
+
 /** Match, then filter, then sort. */
 export function searchFiles<T extends SearchItem>(items: readonly T[], input: SearchInput): SearchHit<T>[] {
   const needle = foldText(input.query.trim());
   const extensionNeedle = /^\.?[a-z0-9]{1,8}$/i.test(input.query.trim()) ? normalizeExtension(input.query) : '';
+  const pattern = input.regex ? patternOf(input.query) : null;
   const hidden = input.hiddenFolderIds;
   const hits: { hit: SearchHit<T>; index: number; time: number }[] = [];
   items.forEach((item, index) => {
     if (hidden && item.folderId && hidden.has(item.folderId)) return;
     // The cheap filters first: only the files they keep have their names folded and matched (same result, faster).
     if (!passesFilters(item, input.filters, input.now)) return;
-    const { score, nameMatch } = matchScore(item, needle, extensionNeedle);
+    const found = input.regex && needle ? patternScore(item, pattern) : matchScore(item, needle, extensionNeedle);
+    const { nameMatch } = found;
+    const score = found.score || (input.contentIds?.has(item.id) ? 10 : 0);
     if (score === 0) return;
     hits.push({ hit: { item, score, nameMatch }, index, time: ms(item.date) ?? -Infinity });
   });

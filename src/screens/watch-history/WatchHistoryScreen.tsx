@@ -190,7 +190,7 @@ export const WatchHistoryScreen = memo(function WatchHistoryScreen() {
 
   return (
     <SafeAreaScreen edges={['top', 'left', 'right']}>
-      <ScreenHeader title={t('watchHistory.title')} onBackPress={() => navigation.back()} />
+      <ScreenHeader title={t('watchHistory.title')} showBack onBackPress={() => navigation.back()} />
       {isOfflineFallback ? (
         <Text
           variant="bodySmall"

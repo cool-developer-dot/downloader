@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 
 import { useResumePrompt } from '@/playback/use-resume-prompt';
 
+import { usePlaybackExtrasSession } from '../extras/use-playback-extras-session';
 import { useSleepLimitSession } from '../engine/use-sleep-limits';
 import { usePlayerSession } from '../use-player-session';
 import { shouldCloseFailedSession } from './mini-player-policy';
@@ -74,7 +75,7 @@ function PlayerSessionRunner({ sessionKey, mediaId }: RunnerProps) {
     player: result.player,
     mediaId: activeMediaId,
     isReady: session.isReady,
-    hasError: session.error != null,
+    error: session.error,
     replay: result.replay,
   });
   // P15 there too: a headset's, a remote's or the notification's ⏭ / ⏮ move through the queue.
@@ -84,6 +85,7 @@ function PlayerSessionRunner({ sessionKey, mediaId }: RunnerProps) {
     isReady: session.isReady,
     positionSeconds: session.positionSeconds,
     restart: () => controller.seekTo(0),
+    seekBy: controller.seekBy,
   });
 
   // Faran's P18: the sleep timer and the daily limit follow the session — full Player, mini player, screen off.
@@ -94,6 +96,9 @@ function PlayerSessionRunner({ sessionKey, mediaId }: RunnerProps) {
     isCompleted: session.isCompleted,
     pause: controller.pause,
   });
+
+  // The placement guide's extras (screen on, buffer, fade, ReplayGain) follow the session the same way.
+  usePlaybackExtrasSession({ player: result.player, mediaId: activeMediaId, session });
 
   // Published before paint, so the Player screen and the mini player render the state this commit produced.
   useLayoutEffect(() => {

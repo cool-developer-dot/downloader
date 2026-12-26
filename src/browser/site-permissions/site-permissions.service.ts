@@ -98,7 +98,7 @@ export function onPopupBlocked(url: string | null, fromTabId: string | null, isA
   const tabId = fromTabId ?? useBrowserStore.getState().activeTabId;
   const site = siteKey(tabUrl(tabId));
   if (!site) return;
-  if (popupsAllowedFor(read(), site)) {
+  if (useSettingsStore.getState().popupBlocker === false || popupsAllowedFor(read(), site)) {
     if (url) openPopup(tabId, url);
     return;
   }

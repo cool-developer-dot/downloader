@@ -12,22 +12,27 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Divider } from '@/components/common/Divider';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
+import { Icon } from '@/components/base/Icon';
+import { Pressable } from '@/components/base/Pressable';
+import { BROWSER_TOUCH_TARGET } from '@/browser/constants';
 import { withAlpha } from '@/theme';
 import { useTourBlocker } from '@/tour/tour-store';
 
 import { BrowserMenuItem } from './BrowserMenuItem';
-import type { BrowserMenuItemModel, BrowserOverflowAnchor } from './types';
+import type { BrowserOverflowAnchor, BrowserPopupItem } from './types';
 
 const MENU_WIDTH = 288;
-const MENU_MAX_HEIGHT = 420;
+const MENU_MAX_HEIGHT = 640;
 const ANCHOR_GAP = 8;
 
 export type BrowserOverflowMenuProps = {
   visible: boolean;
   anchor: BrowserOverflowAnchor | null;
-  items: BrowserMenuItemModel[];
+  /** A row of icon buttons above the items. */
+  icons?: readonly BrowserPopupItem[];
+  items: readonly BrowserPopupItem[];
   onClose: () => void;
-  onItemPress: (id: BrowserMenuItemModel['id']) => void;
+  onItemPress: (id: BrowserPopupItem['id']) => void;
   onDesktopToggle: (enabled: boolean) => void;
   testID?: string;
 };
@@ -35,6 +40,7 @@ export type BrowserOverflowMenuProps = {
 export const BrowserOverflowMenu = memo(function BrowserOverflowMenu({
   visible,
   anchor,
+  icons = [],
   items,
   onClose,
   onItemPress,
@@ -44,7 +50,7 @@ export const BrowserOverflowMenu = memo(function BrowserOverflowMenu({
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const { t } = useTranslation();
+  const { t, rtl } = useTranslation();
 
   const menuPosition = useMemo(() => {
     const menuWidth = Math.min(MENU_WIDTH, Math.max(240, windowWidth - 24));
@@ -52,7 +58,7 @@ export const BrowserOverflowMenu = memo(function BrowserOverflowMenu({
       return {
         top: insets.top + 56,
         bottom: undefined,
-        right: 12,
+        right: rtl.isRtl ? windowWidth - menuWidth - 12 : 12,
         width: menuWidth,
         maxHeight: MENU_MAX_HEIGHT,
       };
@@ -60,15 +66,16 @@ export const BrowserOverflowMenu = memo(function BrowserOverflowMenu({
 
     const right = Math.max(12, windowWidth - (anchor.x + anchor.width));
     const maxRight = Math.max(12, windowWidth - menuWidth - 12);
-    // B4 #28: with the address bar at the bottom the menu opens upward from its button.
+    // B4 #28: with the address bar at the bottom the menu opens upward and covers its button, as in Chrome: above the
+    // button the last row did not fit.
     if (anchor.y > windowHeight / 2) {
-      const bottom = windowHeight - anchor.y + ANCHOR_GAP;
+      const bottom = windowHeight - (anchor.y + anchor.height);
       return {
         top: undefined,
         bottom,
         right: Math.min(right, maxRight),
         width: menuWidth,
-        maxHeight: Math.min(MENU_MAX_HEIGHT, anchor.y - ANCHOR_GAP - insets.top - 12),
+        maxHeight: Math.min(MENU_MAX_HEIGHT, anchor.y + anchor.height - insets.top - 12),
       };
     }
 
@@ -91,7 +98,7 @@ export const BrowserOverflowMenu = memo(function BrowserOverflowMenu({
       width: menuWidth,
       maxHeight: Math.min(maxHeight, windowHeight - top - insets.bottom - 12),
     };
-  }, [anchor, insets.bottom, insets.top, windowHeight, windowWidth]);
+  }, [anchor, insets.bottom, insets.top, rtl.isRtl, windowHeight, windowWidth]);
 
   const surfaceBorder = withAlpha(theme.colors.textPrimary, 0.08);
 
@@ -143,9 +150,26 @@ export const BrowserOverflowMenu = memo(function BrowserOverflowMenu({
             bounces={false}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled">
+            {icons.length > 0 ? (
+              <View style={{ flexDirection: rtl.rowDirection, justifyContent: 'space-around', paddingHorizontal: 6 }}>
+                {icons.map((item) => (
+                  <Pressable
+                    key={item.id}
+                    testID={`${testID}-item-${item.id}`}
+                    onPress={() => onItemPress(item.id)}
+                    disabled={!item.enabled}
+                    accessibilityRole="menuitem"
+                    accessibilityLabel={item.accessibilityLabel}
+                    accessibilityState={{ disabled: !item.enabled }}
+                    style={{ width: BROWSER_TOUCH_TARGET, height: BROWSER_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' }}>
+                    <Icon name={item.icon} size={22} color={item.enabled ? 'default' : 'disabled'} />
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
             {items.map((item, index) => (
               <View key={item.id}>
-                {item.showDividerBefore && index > 0 ? (
+                {item.showDividerBefore && (index > 0 || icons.length > 0) ? (
                   <Divider style={{ marginVertical: 4, marginHorizontal: 12 }} />
                 ) : null}
                 <BrowserMenuItem

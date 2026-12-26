@@ -23,6 +23,9 @@ import { FileActionsSheet } from './FileActionsSheet';
 import { fileCountText, fileEntryOf, folderListEntries, formatFileBytes } from './utils/file-rows';
 import { isTileType, tileLabelKey } from './utils/type-tiles';
 import { recentFiles } from '@/files/ui/recent-files';
+import { inCollection, isSmartCollection } from '@/files/ui/smart-collections';
+import { useItemTagsStore } from '@/library/item-organize-store';
+import { SMART_LABELS } from './browse/use-browse-guide';
 
 function paramOf(value: string | string[] | undefined): string {
   return (Array.isArray(value) ? value[0] : value) ?? '';
@@ -47,6 +50,7 @@ export const TypeListScreen = memo(function TypeListScreen() {
   const { data: allFiles, status, refreshing, refresh, reload } = useAllFiles();
   const settings = useFilesViewSettings();
   const settingsAction = useFilesSettingsAction();
+  const tagsById = useItemTagsStore((state) => state.tagsById);
   const [menuFile, setMenuFile] = useState<FileEntry | null>(null);
 
   const entries = useMemo(() => {
@@ -54,12 +58,17 @@ export const TypeListScreen = memo(function TypeListScreen() {
       // #752: the last 30 days, newest first (its own order, whatever the list settings sort by).
       return recentFiles(allFiles, Date.now()).map(fileEntryOf);
     }
+    if (isSmartCollection(type)) {
+      const now = Date.now();
+      const inIt = allFiles.filter((file) => inCollection(type, file, { bytes: fileBytes(file), tagged: (tagsById[file.id]?.length ?? 0) > 0, now }));
+      return folderListEntries([], inIt, type === 'large' ? { ...settings, sortKey: 'size', sortDirection: 'desc' } : settings);
+    }
     if (!isTileType(type) && type !== 'other') {
       return [];
     }
     const ofType = allFiles.filter((file) => file.fileType === type);
     return folderListEntries([], ofType, bySize ? { ...settings, sortKey: 'size', sortDirection: 'desc' } : settings);
-  }, [allFiles, bySize, settings, type]);
+  }, [allFiles, bySize, settings, tagsById, type]);
   const files = useMemo(() => entries.flatMap((entry) => (entry.kind === 'file' ? [entry.file] : [])), [entries]);
   // F4: a long press selects; the selection bar acts on the selected files.
   const keys = useMemo(() => entries.map((entry) => entry.key), [entries]);
@@ -101,6 +110,8 @@ export const TypeListScreen = memo(function TypeListScreen() {
                       ? t('fileManager.otherTitle')
                       : type === 'recent'
                         ? t('fileManager.recentTitle')
+                        : isSmartCollection(type)
+                          ? t(SMART_LABELS[type])
                         : t('filesTab.title')
                 }
                 subtitle={status === 'ready' ? subtitle : undefined}

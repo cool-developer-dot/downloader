@@ -206,8 +206,11 @@ export function classifyNavigationInput(rawInput: string): NavigationIntent {
     return { kind: 'search', query, url: buildSearchUrl(query) };
   }
 
-  // B4 #33: `keyword query` searches the shortcut's site.
+  // B4 #33: `keyword query` searches the shortcut's site; the keyword alone opens the site or favourite page.
   const shortcut = matchSearchShortcut(trimmed, getSearchShortcuts());
+  if (shortcut && !shortcut.query) {
+    return { kind: 'navigate', category: 'domain', url: shortcut.url };
+  }
   if (shortcut) {
     return { kind: 'search', query: shortcut.query, url: shortcut.url, provider: shortcut.shortcut.name };
   }

@@ -1,12 +1,12 @@
-import { memo, useCallback, useMemo, useState } from 'react';
-import { AccessibilityInfo, ToastAndroid } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { GestureDetector, type PanGesture } from 'react-native-gesture-handler';
 
 import { Box } from '@/components/base/Box';
 import { useTheme } from '@/hooks/use-theme';
 import { BackHistorySheet } from '@/browser/components/BackHistorySheet/BackHistorySheet';
+import { backHistoryRequests } from '@/browser/navigation/back-history-requests';
 import type { BackHistoryEntry } from '@/browser/navigation/back-history';
-import { goBackInActiveTab, loadActiveTabBackHistory } from '@/browser/navigation/back-history.service';
+import { goBackToEntry, loadActiveTabBackHistory } from '@/browser/navigation/back-history.service';
 
 import { BROWSER_TOOLBAR_HEIGHT, BROWSER_TOUCH_TARGET } from '@/browser/constants';
 import { useBrowserNavigation } from '@/browser/hooks';
@@ -68,21 +68,28 @@ export const BrowserToolbar = memo(function BrowserToolbar({
   // B6 #44: a long press on Back lists the tab's earlier pages.
   const [backHistory, setBackHistory] = useState<BackHistoryEntry[] | null>(null);
 
+  // The list always opens: with no earlier page it still offers the start page and the full history, as Chrome's does.
   const showBackHistory = useCallback(async () => {
-    const entries = await loadActiveTabBackHistory();
-    if (entries.length === 0) {
-      ToastAndroid.show(t('browserNav.backHistoryEmpty'), ToastAndroid.SHORT);
-      AccessibilityInfo.announceForAccessibility(t('browserNav.backHistoryEmpty'));
-      return;
-    }
-    setBackHistory(entries);
-  }, [t]);
+    setBackHistory(await loadActiveTabBackHistory());
+  }, []);
+
+  useEffect(() => backHistoryRequests.subscribe(() => void showBackHistory()), [showBackHistory]);
 
   const closeBackHistory = useCallback(() => setBackHistory(null), []);
 
   const goBackTo = useCallback((entry: BackHistoryEntry) => {
     setBackHistory(null);
-    void goBackInActiveTab(entry.steps);
+    void goBackToEntry(entry);
+  }, []);
+
+  const goBackHome = useCallback(() => {
+    setBackHistory(null);
+    handleHome();
+  }, [handleHome]);
+
+  const openFullHistory = useCallback(() => {
+    setBackHistory(null);
+    browserCommands.history();
   }, []);
 
   const visibleItems = useMemo(() => {
@@ -189,6 +196,8 @@ export const BrowserToolbar = memo(function BrowserToolbar({
           visible={backHistory != null}
           entries={backHistory ?? []}
           onSelect={goBackTo}
+          onHome={goBackHome}
+          onFullHistory={openFullHistory}
           onClose={closeBackHistory}
         />
       </Box>

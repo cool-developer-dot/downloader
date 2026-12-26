@@ -20,7 +20,7 @@ import {
 
 import { normalizeLinkRules } from '@/downloads/bulk/link-rules';
 
-import { liveRecordingMigration } from './migrations';
+import { liveRecordingMigration, tabSleepMigration } from './migrations';
 import { settingsViewMigration } from './settings-view';
 import { normalizeDefaultTab } from '@/navigation/helpers/default-tab';
 import { normalizeTabSortOrder } from '@/browser/tabs/tab-list-ops';
@@ -213,6 +213,23 @@ export const useSettingsStore = createStore<SettingsStore>()(
         swipeNavigation: state.swipeNavigation,
         scrollSpeed: state.scrollSpeed,
         volumeKeyScroll: state.volumeKeyScroll,
+        popupBlocker: state.popupBlocker,
+        urlAutocomplete: state.urlAutocomplete,
+        domainHighlight: state.domainHighlight,
+        tabPreviews: state.tabPreviews,
+        tabAudioIndicator: state.tabAudioIndicator,
+        homeQuickAccess: state.homeQuickAccess,
+        homeRecentDownloads: state.homeRecentDownloads,
+        cardSpeed: state.cardSpeed,
+        cardAverageSpeed: state.cardAverageSpeed,
+        cardRemaining: state.cardRemaining,
+        cardElapsed: state.cardElapsed,
+        cardGraph: state.cardGraph,
+        downloadsTotalSpeed: state.downloadsTotalSpeed,
+        showInFolderButton: state.showInFolderButton,
+        autoOrganizeFiles: state.autoOrganizeFiles,
+        autoOrganizeBy: state.autoOrganizeBy,
+        pageHighlights: state.pageHighlights,
         preloadPages: state.preloadPages,
         cookiePolicy: state.cookiePolicy,
         doNotTrack: state.doNotTrack,
@@ -232,6 +249,7 @@ export const useSettingsStore = createStore<SettingsStore>()(
         startPageBackgroundGradient: state.startPageBackgroundGradient,
         startPageBackgroundPhoto: state.startPageBackgroundPhoto,
         tabSleepAfter: state.tabSleepAfter,
+        tabSleepDefaultOn: state.tabSleepDefaultOn,
         sitePermissions: state.sitePermissions,
         bookmarksBar: state.bookmarksBar,
         linkCheckWifiOnly: state.linkCheckWifiOnly,
@@ -402,6 +420,23 @@ export const useSettingsStore = createStore<SettingsStore>()(
           swipeNavigation:
             typeof raw.swipeNavigation === 'boolean' ? raw.swipeNavigation : current.swipeNavigation,
           scrollSpeed: raw.scrollSpeed === undefined ? current.scrollSpeed : normalizeScrollSpeed(raw.scrollSpeed),
+          urlAutocomplete: typeof raw.urlAutocomplete === 'boolean' ? raw.urlAutocomplete : current.urlAutocomplete,
+          domainHighlight: typeof raw.domainHighlight === 'boolean' ? raw.domainHighlight : current.domainHighlight,
+          tabPreviews: typeof raw.tabPreviews === 'boolean' ? raw.tabPreviews : current.tabPreviews,
+          tabAudioIndicator: typeof raw.tabAudioIndicator === 'boolean' ? raw.tabAudioIndicator : current.tabAudioIndicator,
+          homeQuickAccess: typeof raw.homeQuickAccess === 'boolean' ? raw.homeQuickAccess : current.homeQuickAccess,
+          homeRecentDownloads: typeof raw.homeRecentDownloads === 'boolean' ? raw.homeRecentDownloads : current.homeRecentDownloads,
+          cardSpeed: typeof raw.cardSpeed === 'boolean' ? raw.cardSpeed : current.cardSpeed,
+          cardAverageSpeed: typeof raw.cardAverageSpeed === 'boolean' ? raw.cardAverageSpeed : current.cardAverageSpeed,
+          cardRemaining: typeof raw.cardRemaining === 'boolean' ? raw.cardRemaining : current.cardRemaining,
+          cardElapsed: typeof raw.cardElapsed === 'boolean' ? raw.cardElapsed : current.cardElapsed,
+          cardGraph: typeof raw.cardGraph === 'boolean' ? raw.cardGraph : current.cardGraph,
+          downloadsTotalSpeed: typeof raw.downloadsTotalSpeed === 'boolean' ? raw.downloadsTotalSpeed : current.downloadsTotalSpeed,
+          showInFolderButton: typeof raw.showInFolderButton === 'boolean' ? raw.showInFolderButton : current.showInFolderButton,
+          autoOrganizeFiles: typeof raw.autoOrganizeFiles === 'boolean' ? raw.autoOrganizeFiles : current.autoOrganizeFiles,
+          autoOrganizeBy: raw.autoOrganizeBy === 'site' || raw.autoOrganizeBy === 'month' ? raw.autoOrganizeBy : 'type',
+          pageHighlights: typeof raw.pageHighlights === 'boolean' ? raw.pageHighlights : current.pageHighlights,
+          popupBlocker: typeof raw.popupBlocker === 'boolean' ? raw.popupBlocker : current.popupBlocker,
           volumeKeyScroll:
             typeof raw.volumeKeyScroll === 'boolean' ? raw.volumeKeyScroll : current.volumeKeyScroll,
           preloadPages: raw.preloadPages === undefined ? current.preloadPages : normalizePreloadPages(raw.preloadPages),
@@ -445,6 +480,7 @@ export const useSettingsStore = createStore<SettingsStore>()(
               : current.startPageBackgroundPhoto,
           tabSleepAfter:
             raw.tabSleepAfter === undefined ? current.tabSleepAfter : normalizeTabSleepAfter(raw.tabSleepAfter),
+          ...tabSleepMigration(raw),
           sitePermissions:
             typeof raw.sitePermissions === 'string'
               ? serializeSitePermissions(parseSitePermissions(raw.sitePermissions))

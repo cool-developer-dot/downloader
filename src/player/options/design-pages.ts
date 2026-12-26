@@ -1,7 +1,6 @@
 /**
- * The pages of the 65-screen design inside the Player (Faran, 2026-11-24): the ⋮ sheet's ways into design 24 "Video
- * tools" (first in Tools) and design 51 "Timers" (after Kid lock). The pages show the packages' own rows; these two
- * only open them.
+ * The ⋮ sheet's ways to two of the guide's Player screens: 24 "Video tools" (first in Tools) and 51 "Sleep & alarm"
+ * (after Kid lock). They only open them.
  */
 
 import { playerOptions, type PlayerOptionDefinition } from './player-options';

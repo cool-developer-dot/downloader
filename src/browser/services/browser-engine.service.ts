@@ -23,11 +23,6 @@ export function goForwardWebView(webView: WebView | null | undefined): void {
   webView?.goForward();
 }
 
-/** In-place navigation that preserves the WebView history stack. */
-export function assignWebViewUrl(webView: WebView | null | undefined, url: string): void {
-  webView?.injectJavaScript(`window.location.assign(${JSON.stringify(url)}); true;`);
-}
-
 /** Replace the current document (used when returning home / blanking). */
 export function replaceWebViewUrl(webView: WebView | null | undefined, url: string): void {
   webView?.injectJavaScript(`window.location.replace(${JSON.stringify(url)}); true;`);

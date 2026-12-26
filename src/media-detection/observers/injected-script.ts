@@ -530,6 +530,7 @@ export function buildMediaDetectionInjectedScript(): string {
   const batchMs = DETECTION_TIMING.mutationBatchMs;
   const maxBatch = DETECTION_TIMING.maxCandidatesPerBatch;
   const throttleMs = DETECTION_TIMING.bridgeThrottleMs;
+  const keptByApp = DETECTION_TIMING.maxDetectedPerPage;
 
   return `(function(){
   if (window.__VIDORAX_MEDIA_DETECTION__) { return true; }
@@ -544,6 +545,13 @@ export function buildMediaDetectionInjectedScript(): string {
   var seen = Object.create(null);
   var seenKeys = [];
   var MAX_SEEN = 320;
+  var reportCount = 0;
+  /** The page names more files than the app keeps for one page (see playersToReport). */
+  var crowded = false;
+  var KEPT_BY_APP = ${keptByApp};
+  /** Well below what the app keeps, so that a rescan finds everything it reported still remembered. */
+  var CROWDED_SCAN_FILES = ${keptByApp / 2};
+  var FAR_FROM_SCREEN = 1e9;
   var disposed = false;
   /** True once the page has negotiated encrypted media — protection evidence, never a bypass. */
   var emeRequested = false;
@@ -732,10 +740,17 @@ ${MSE_OBSERVATION_SOURCE}
     }
     var key = candidate.url + '|' + (candidate.mimeType || '') + '|' +
       (candidate.ownerElementIdentity || '') + '|' + String(candidate.width) + '|' + String(candidate.height);
-    if (seen[key]) return;
-    seen[key] = 1;
+    var reportedAt = seen[key];
+    // On a crowded page the app has dropped what was reported more than it keeps ago: near the screen again, it is
+    // reported again.
+    if (reportedAt && (!crowded || reportCount - reportedAt < KEPT_BY_APP)) return;
+    reportCount += 1;
+    seen[key] = reportCount;
     seenKeys.push(key);
-    if (seenKeys.length > MAX_SEEN) delete seen[seenKeys.shift()];
+    if (seenKeys.length > MAX_SEEN) {
+      var oldestKey = seenKeys.shift();
+      if (reportCount - seen[oldestKey] >= MAX_SEEN) delete seen[oldestKey];
+    }
     pending.push(candidate);
     // Bounded backlog: a pathological page can keep producing, but the newest evidence — the video the
     // user is looking at — must never be dropped for the oldest.
@@ -1121,30 +1136,68 @@ ${MSE_OBSERVATION_SOURCE}
     });
   }
 
-  function scanDocument(doc) {
+  /**
+   * How far a player is from the screen, in pixels. What plays (or just did) comes before everything else, and an
+   * opened player before the thumbnails around it, which only name their files.
+   */
+  function distanceFromScreen(el) {
+    try {
+      if (el.paused === false || (recentPlayUntil && recentPlayUntil.get(el) > Date.now())) return -1;
+    } catch (e) {}
+    try {
+      var r = el.getBoundingClientRect();
+      if (r.width >= 2 && r.height >= 2) {
+        var away = Math.max(0, r.top - (window.innerHeight || 0), -r.bottom) +
+          Math.max(0, r.left - (window.innerWidth || 0), -r.right);
+        return away === 0 && currentSourceOf(el) ? -0.5 : away;
+      }
+    } catch (e2) {}
+    return FAR_FROM_SCREEN;
+  }
+
+  /** Adds the document's players that name a file, in page order. */
+  function collectPlayers(doc, players) {
     if (!doc || !doc.querySelectorAll) return;
-    var videos = doc.querySelectorAll('video');
-    for (var i = 0; i < videos.length; i++) {
-      mediaFromElement(videos[i], 'dom_video');
-      var sources = videos[i].querySelectorAll('source');
-      for (var s = 0; s < sources.length; s++) {
+    function add(found, kind) {
+      for (var i = 0; i < found.length; i++) {
+        var sources = found[i].querySelectorAll('source');
+        var files = sources.length + (currentSourceOf(found[i]) ? 1 : 0);
+        if (files) players.push({ el: found[i], kind: kind, sources: sources, files: files, index: players.length });
+      }
+    }
+    add(doc.querySelectorAll('video'), 'dom_video');
+    add(shadowVideoScan(doc).videos, 'dom_video');
+    add(doc.querySelectorAll('audio'), 'dom_audio');
+  }
+
+  /**
+   * The players to report: all of them, unless they name more files than the app keeps for one page. Wikimedia's
+   * category pages show 200 videos in up to 8 qualities each: reporting them all kept the app too busy to answer a tap,
+   * over and over (they are more than 'seen' remembers), and left it with the end of the page. Such a page reports the
+   * players nearest to the screen, and the next ones where scrolling stops.
+   */
+  function playersToReport(players) {
+    var total = 0;
+    for (var i = 0; i < players.length; i++) total += players[i].files;
+    crowded = total > KEPT_BY_APP;
+    if (!crowded) return players;
+    for (var p = 0; p < players.length; p++) players[p].away = distanceFromScreen(players[p].el);
+    players.sort(function(a, b) { return a.away - b.away || a.index - b.index; });
+    var near = [];
+    var left = CROWDED_SCAN_FILES;
+    for (var n = 0; n < players.length && (!near.length || players[n].files <= left); n++) {
+      near.push(players[n]);
+      left -= players[n].files;
+    }
+    return near.sort(function(a, b) { return a.index - b.index; });
+  }
+
+  function reportPlayers(players) {
+    for (var i = 0; i < players.length; i++) {
+      mediaFromElement(players[i].el, players[i].kind);
+      var sources = players[i].sources;
+      for (var s = 0; s < sources.length && (!crowded || s < CROWDED_SCAN_FILES); s++) {
         mediaFromElement(sources[s], 'dom_source');
-      }
-    }
-    var shadowed = shadowVideoScan(doc).videos;
-    for (var sv = 0; sv < shadowed.length; sv++) {
-      mediaFromElement(shadowed[sv], 'dom_video');
-      var shadowSources = shadowed[sv].querySelectorAll('source');
-      for (var ss = 0; ss < shadowSources.length; ss++) {
-        mediaFromElement(shadowSources[ss], 'dom_source');
-      }
-    }
-    var audios = doc.querySelectorAll('audio');
-    for (var a = 0; a < audios.length; a++) {
-      mediaFromElement(audios[a], 'dom_audio');
-      var aSources = audios[a].querySelectorAll('source');
-      for (var as = 0; as < aSources.length; as++) {
-        mediaFromElement(aSources[as], 'dom_source');
       }
     }
   }
@@ -1171,15 +1224,17 @@ ${MSE_OBSERVATION_SOURCE}
 
   function scanDom() {
     pageUrl = location.href;
-    scanDocument(document);
+    var players = [];
+    collectPlayers(document, players);
     var shadowRoots = shadowVideoScan(document).roots;
     for (var r = 0; r < shadowRoots.length; r++) attachMediaListeners(shadowRoots[r]);
     var frameDocs = sameOriginFrameDocuments();
     for (var i = 0; i < frameDocs.length; i++) {
       // Media events inside a subframe never reach the top document, so each one needs its own listeners.
       attachMediaListeners(frameDocs[i]);
-      scanDocument(frameDocs[i]);
+      collectPlayers(frameDocs[i], players);
     }
+    reportPlayers(playersToReport(players));
   }
 
   function observePerfEntry(e) {
@@ -1388,6 +1443,7 @@ ${MSE_OBSERVATION_SOURCE}
   } catch (e) {}
 
   var scanTimer = null;
+  var scrollScanTimer = null;
   function scheduleScanDom() {
     if (disposed || suspended || scanTimer) return;
     scanTimer = setTimeout(function() {
@@ -2179,6 +2235,13 @@ ${MSE_OBSERVATION_SOURCE}
 
   function onScrollSettle() {
     scheduleActiveVideo();
+    if (!crowded) return;
+    // Only where scrolling stops: a fling past a hundred videos reports none of them.
+    if (scrollScanTimer) clearTimeout(scrollScanTimer);
+    scrollScanTimer = setTimeout(function() {
+      scrollScanTimer = null;
+      if (!disposed && !suspended) scanDom();
+    }, ${batchMs});
   }
 
   function detachObservers() {
@@ -2186,6 +2249,7 @@ ${MSE_OBSERVATION_SOURCE}
     try {
       if (batchTimer) { clearTimeout(batchTimer); batchTimer = null; }
       if (scanTimer) { clearTimeout(scanTimer); scanTimer = null; }
+      if (scrollScanTimer) { clearTimeout(scrollScanTimer); scrollScanTimer = null; }
       if (activeVideoTimer) { clearTimeout(activeVideoTimer); activeVideoTimer = null; }
       if (titleTimer) { clearTimeout(titleTimer); titleTimer = null; }
       if (mo) { mo.disconnect(); mo = null; }

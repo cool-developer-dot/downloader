@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { DsButton, DsChip, DsChipRow, DsSectionLabel, DsText } from '@/design';
 import { useTheme } from '@/hooks/use-theme';
-import { useTranslation, type TranslationKey } from '@/localization';
+import { useTranslation, type TranslateFn, type TranslationKey } from '@/localization';
 import {
   SECOND_SUBTITLE_POSITIONS,
   SUBTITLE_ANCHORS,
@@ -74,7 +74,20 @@ export type SubtitleStyleSheetProps = {
   onChange: (change: Partial<SubtitleStyle>) => void;
   onReset: () => void;
   onClose: () => void;
+  /** One part alone, with the preview (the placement guide's screen 21 has a row for each). All by default. */
+  only?: SubtitleStylePart;
+  title?: string;
 };
+
+/** What a part of the style is set to now, in words ("Large", "Yellow"). */
+export function subtitleStyleValue(t: TranslateFn, style: SubtitleStyle, part: SubtitleStylePart): string {
+  if (part === 'size') return t(SIZE_LABELS[style.size]);
+  if (part === 'color') return t(COLOR_LABELS[style.color]);
+  if (part === 'font') return t(FONT_LABELS[style.font]);
+  return part === 'edge' ? t(EDGE_LABELS[style.edge]) : t(ANCHOR_LABELS[style.anchor]);
+}
+
+export type SubtitleStylePart = 'size' | 'color' | 'font' | 'edge' | 'position';
 
 /**
  * P4 Subtitle style, app-wide, with a live preview: Size (#592), Colour (#593, the design's four swatches first), Font
@@ -88,11 +101,14 @@ export const SubtitleStyleSheet = memo(function SubtitleStyleSheet({
   onChange,
   onReset,
   onClose,
+  only,
+  title,
 }: SubtitleStyleSheetProps) {
   const theme = useTheme();
   const { t, rtl } = useTranslation();
+  const shows = (part: SubtitleStylePart) => !only || only === part;
   return (
-    <PlayerSheetFrame visible={visible} title={t('videoPlayer.subtitleStyleTitle')} onClose={onClose} testID="player-subtitle-style-sheet">
+    <PlayerSheetFrame visible={visible} title={title ?? t('videoPlayer.subtitleStyleTitle')} onClose={onClose} testID="player-subtitle-style-sheet">
       <View
         style={[styles.preview, { backgroundColor: PREVIEW_BACKGROUND }]}
         accessibilityLabel={t('videoPlayer.subtitlePreview')}
@@ -110,13 +126,18 @@ export const SubtitleStyleSheet = memo(function SubtitleStyleSheet({
         />
       </View>
 
+      {shows('size') ? (
+        <>
       <DsSectionLabel first>{t('videoPlayer.subtitleSize')}</DsSectionLabel>
       <DsChipRow testID="player-subtitle-size">
         {SUBTITLE_SIZES.map((size) => (
           <DsChip key={size} label={t(SIZE_LABELS[size])} selected={style.size === size} onPress={() => onChange({ size })} />
         ))}
       </DsChipRow>
-
+        </>
+      ) : null}
+      {shows('color') ? (
+        <>
       <DsSectionLabel>{t('videoPlayer.subtitleColor')}</DsSectionLabel>
       <View style={[styles.swatches, { flexDirection: rtl.rowDirection }]} accessibilityRole="radiogroup" testID="player-subtitle-color">
         {SUBTITLE_COLORS.map((color) => {
@@ -146,21 +167,30 @@ export const SubtitleStyleSheet = memo(function SubtitleStyleSheet({
           );
         })}
       </View>
-
+        </>
+      ) : null}
+      {shows('font') ? (
+        <>
       <DsSectionLabel>{t('videoPlayer.subtitleFont')}</DsSectionLabel>
       <DsChipRow testID="player-subtitle-font">
         {SUBTITLE_FONTS.map((font) => (
           <DsChip key={font} label={t(FONT_LABELS[font])} selected={style.font === font} onPress={() => onChange({ font })} />
         ))}
       </DsChipRow>
-
+        </>
+      ) : null}
+      {shows('edge') ? (
+        <>
       <DsSectionLabel>{t('videoPlayer.subtitleEdge')}</DsSectionLabel>
       <DsChipRow testID="player-subtitle-edge">
         {SUBTITLE_EDGES.map((edge) => (
           <DsChip key={edge} label={t(EDGE_LABELS[edge])} selected={style.edge === edge} onPress={() => onChange({ edge })} />
         ))}
       </DsChipRow>
-
+        </>
+      ) : null}
+      {shows('position') ? (
+        <>
       <DsSectionLabel>{t('videoPlayer.subtitlePosition')}</DsSectionLabel>
       <DsChipRow testID="player-subtitle-anchor">
         {SUBTITLE_ANCHORS.map((anchor) => (
@@ -204,7 +234,8 @@ export const SubtitleStyleSheet = memo(function SubtitleStyleSheet({
           </DsChipRow>
         </>
       ) : null}
-
+        </>
+      ) : null}
       <DsText variant="rowSub">{t('videoPlayer.subtitleStyleNote')}</DsText>
       <DsButton label={t('videoPlayer.subtitleStyleReset')} variant="secondary" fullWidth onPress={onReset} testID="player-subtitle-style-reset" />
     </PlayerSheetFrame>

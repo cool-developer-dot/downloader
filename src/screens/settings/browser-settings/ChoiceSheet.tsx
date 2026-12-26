@@ -22,6 +22,8 @@ export type ChoiceOption<T extends string> = {
 export type ChoiceSheetProps<T extends string> = {
   visible: boolean;
   title: string;
+  /** One line on what the choice does. */
+  subtitle?: string;
   options: readonly ChoiceOption<T>[];
   value: T;
   onSelect: (value: T) => void;
@@ -36,6 +38,7 @@ export type ChoiceSheetProps<T extends string> = {
 function ChoiceSheetBase<T extends string>({
   visible,
   title,
+  subtitle,
   options,
   value,
   onSelect,
@@ -76,6 +79,11 @@ function ChoiceSheetBase<T extends string>({
             <Text variant="title" accessibilityRole="header">
               {title}
             </Text>
+            {subtitle ? (
+              <Text variant="caption" color="textSecondary">
+                {subtitle}
+              </Text>
+            ) : null}
           </Box>
           <ScrollView contentContainerStyle={{ paddingHorizontal: 16 }} accessibilityRole="radiogroup">
             {options.map((option, index) => {

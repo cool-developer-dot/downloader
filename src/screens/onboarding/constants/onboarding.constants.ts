@@ -1,6 +1,6 @@
 import { resolveOnboardingSurfaces } from '@/theme/onboarding-surfaces';
 
-export const ONBOARDING_PAGE_COUNT = 3;
+export const ONBOARDING_PAGE_COUNT = 5;
 
 const DARK_SURFACES = resolveOnboardingSurfaces('dark');
 

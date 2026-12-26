@@ -3,14 +3,14 @@ import { Modal, Pressable as RNPressable, ScrollView, useWindowDimensions, View 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ds, DsRow, DsRowGroup, DsText, type DsIconName } from '@/design';
-import { completedActionErrorMessageKey } from '@/downloads/completed-file/action-errors';
 import { confirmLibraryFileAction } from '@/downloads/safety/file-safety-dialog';
 import { fileIntegrity } from '@/downloads/v2/file-integrity';
 import { getTreeExportPort, pickTreeFolder } from '@/downloads/v2/tree-export-port';
-import { isSystemDownloadId, openSystemDownloadWith, shareSystemDownload } from '@/files/system-downloads/system-downloads';
+import { openAnyFileWith, saveFilesTo, shareAnyFile } from '@/files/ops/file-ops';
 import { requestDelete } from '@/files/trash/useDeleteWithUndo';
 import { fileLabel } from '@/files/ui/file-fields';
 import type { FileEntry } from '@/files/ui/files-index';
+import { isLibraryFileId, isSystemDownloadId } from '@/files/ui/library-files';
 import { useTheme } from '@/hooks/use-theme';
 import { intlLocaleForLanguage, useTranslation, type TranslationKey } from '@/localization';
 import { fileChecksumPath, fileDetailsPath, filesFolderPath, filesTypePath, navigation, routePaths } from '@/navigation';
@@ -20,11 +20,11 @@ import { usePrivateMove } from '@/screens/private/usePrivateMove';
 import { useTourBlocker } from '@/tour/tour-store';
 import { useItemHiddenStore } from '@/library/item-organize-store';
 
-import { announce } from './announce';
+import { metaLineOf } from './hooks/meta-line';
+import { announce, announceOpen, announceShare, stoppedByReadOnly } from './announce';
 import { RenameFileDialog } from './components/RenameFileDialog';
 import { TagsDialog } from './components/TagsDialog';
 import { fileActionsFor, type FileAction } from './utils/file-actions';
-import { fileMetaLine } from './utils/file-rows';
 
 export type FileActionsSheetProps = {
   /** The file whose ⋮ was tapped; null when the sheet is closed. */
@@ -80,30 +80,26 @@ export const FileActionsSheet = memo(function FileActionsSheet({ file, onClose, 
             type: file.fileType,
             // A file the library could not find on the phone gets only Details and Delete.
             missing: file.localAvailability === 'missing',
-            canLock: canMoveToPrivate(file.id),
+            canLock: isLibraryFileId(file.id) && canMoveToPrivate(file.id),
             canSaveTo: getTreeExportPort() !== null,
-            canChecksum: typeof fileIntegrity()?.computeChecksum === 'function',
+            canChecksum: isLibraryFileId(file.id) && typeof fileIntegrity()?.computeChecksum === 'function',
             systemDownload: isSystemDownloadId(file.id),
           })
         : [],
     [file],
   );
 
-
   const saveTo = useCallback(
     async (target: FileEntry) => {
       const port = getTreeExportPort();
-      if (!port || !(await confirmLibraryFileAction(target.id, 'save', fileLabel(target)))) {
-        return;
-      }
+      if (isLibraryFileId(target.id) && !(await confirmLibraryFileAction(target.id, 'save', fileLabel(target)))) return;
       const treeUri = await pickTreeFolder();
-      if (!treeUri) {
-        return;
-      }
+      if (!treeUri) return;
       announce(t('fileManager.saveToCopying'));
       try {
-        await port.copyToFolder(target.id, treeUri, []);
-        const folder = (await port.getFolderName(treeUri).catch(() => null)) ?? '';
+        if (port && isLibraryFileId(target.id)) await port.copyToFolder(target.id, treeUri, []);
+        else await saveFilesTo([target], treeUri);
+        const folder = (await port?.getFolderName(treeUri).catch(() => null)) ?? '';
         announce(t('fileManager.saveToDone', { folder }));
       } catch {
         announce(t('fileManager.saveToFailed'));
@@ -112,43 +108,13 @@ export const FileActionsSheet = memo(function FileActionsSheet({ file, onClose, 
     [t],
   );
 
-  const shareFile = useCallback(
-    async (target: FileEntry) => {
-      if (isSystemDownloadId(target.id)) {
-        await shareSystemDownload(target).catch(() => announce(t('files.shareFailed')));
-        return;
-      }
-      try {
-        const { shareCompletedFile } = await import('@/downloads/completed-file/action-service');
-        const result = await shareCompletedFile(target.id);
-        if (!result.ok) announce(t(completedActionErrorMessageKey(result.error.code) as TranslationKey));
-      } catch {
-        announce(t('files.shareFailed'));
-      }
-    },
-    [t],
-  );
-
-  const openWith = useCallback(
-    async (target: FileEntry) => {
-      if (isSystemDownloadId(target.id)) {
-        await openSystemDownloadWith(target).catch(() => announce(t('files.openFailed')));
-        return;
-      }
-      try {
-        const { openCompletedFile } = await import('@/downloads/completed-file/action-service');
-        const result = await openCompletedFile(target.id);
-        if (!result.ok) announce(t(completedActionErrorMessageKey(result.error.code) as TranslationKey));
-      } catch {
-        announce(t('files.openFailed'));
-      }
-    },
-    [t],
-  );
+  const shareFile = useCallback(async (target: FileEntry) => announceShare(await shareAnyFile(target), t), [t]);
+  const openWith = useCallback(async (target: FileEntry) => announceOpen(await openAnyFileWith(target), t), [t]);
 
   const run = useCallback(
     (action: FileAction, target: FileEntry) => {
       onClose();
+      if ((action === 'rename' || action === 'delete' || action === 'lock') && stoppedByReadOnly()) return;
       switch (action) {
         case 'play':
           onOpen(target);
@@ -233,7 +199,7 @@ export const FileActionsSheet = memo(function FileActionsSheet({ file, onClose, 
                   {fileLabel(file)}
                 </DsText>
                 <DsText variant="rowSub" numberOfLines={1}>
-                  {fileMetaLine(file, intlLocaleForLanguage(language))}
+                  {metaLineOf(file, intlLocaleForLanguage(language))}
                 </DsText>
               </View>
             ) : null}

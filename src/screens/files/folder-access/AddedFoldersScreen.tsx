@@ -7,6 +7,7 @@ import { addFolder, listAddedFolders, removeFolder, type AddedFolderView } from 
 import { useTranslation } from '@/localization';
 import { navigation } from '@/navigation';
 import { routePaths } from '@/navigation/constants/route-paths';
+import { sensitiveAllowed } from '@/screens/files/confirm-sensitive';
 
 /**
  * F15 · design 27 "Folders VidoraX can open" (and the Files tab's "SD card" / "Folders I added" chips with `only`).
@@ -15,7 +16,8 @@ import { routePaths } from '@/navigation/constants/route-paths';
 export const AddedFoldersScreen = memo(function AddedFoldersScreen() {
   const { t } = useTranslation();
   const { only } = useLocalSearchParams<{ only?: string }>();
-  const sdOnly = only === 'sd';
+  const usb = only === 'usb';
+  const sdOnly = only === 'sd' || usb;
   const [folders, setFolders] = useState<AddedFolderView[]>([]);
 
   const reload = useCallback(() => {
@@ -38,7 +40,9 @@ export const AddedFoldersScreen = memo(function AddedFoldersScreen() {
         void add();
         return;
       }
-      navigation.push({ pathname: routePaths.addedFolder, params: { tree: folder.treeUri, name: folder.label } });
+      void sensitiveAllowed(folder.label).then((allowed) => {
+        if (allowed) navigation.push({ pathname: routePaths.addedFolder, params: { tree: folder.treeUri, name: folder.label } });
+      });
     },
     [add],
   );
@@ -60,8 +64,8 @@ export const AddedFoldersScreen = memo(function AddedFoldersScreen() {
   return (
     <DsScreen testID="added-folders-screen">
       <DsHeader
-        title={sdOnly ? t('filesCore.sdCardTitle') : t('filesCore.foldersTitle')}
-        subtitle={sdOnly ? t('filesCore.sdCardSub') : t('filesCore.foldersSub')}
+        title={usb ? t('guide.f748') : sdOnly ? t('filesCore.sdCardTitle') : t('filesCore.foldersTitle')}
+        subtitle={usb ? t('filesGuide.usbSub') : sdOnly ? t('filesCore.sdCardSub') : t('filesCore.foldersSub')}
         onBack={() => navigation.back()}
       />
       {folders.length > 0 ? (
@@ -87,13 +91,13 @@ export const AddedFoldersScreen = memo(function AddedFoldersScreen() {
         </DsRowGroup>
       ) : (
         <View style={{ paddingVertical: 24, gap: 6 }}>
-          <DsText variant="rowTitle">{sdOnly ? t('filesCore.noSdFolders') : t('filesCore.noFolders')}</DsText>
-          <DsText variant="rowSub">{t('filesCore.noFoldersHint')}</DsText>
+          <DsText variant="rowTitle">{usb ? t('filesGuide.usbNone') : sdOnly ? t('filesCore.noSdFolders') : t('filesCore.noFolders')}</DsText>
+          <DsText variant="rowSub">{usb ? t('filesGuide.usbHint') : t('filesCore.noFoldersHint')}</DsText>
         </View>
       )}
       <View style={{ marginTop: 16 }}>
         <DsButton
-          label={sdOnly ? t('filesCore.addFromSd') : t('filesCore.addFolder')}
+          label={usb ? t('filesGuide.usbAdd') : sdOnly ? t('filesCore.addFromSd') : t('filesCore.addFolder')}
           icon="plus"
           fullWidth
           onPress={() => void add()}

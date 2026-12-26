@@ -869,7 +869,8 @@ export function useBrowserEngineEvents(): BrowserEngineEventBridge {
         safeHost: sanitizeBrowserUrl(url).safeHost,
       });
       clearError();
-      loadUrl(url);
+      // Android: a WebView whose page process is gone can't be used again; the page opens in a new one.
+      loadUrl(url, { newWebView: true });
       return;
     }
 

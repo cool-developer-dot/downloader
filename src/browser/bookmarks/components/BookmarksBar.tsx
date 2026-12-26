@@ -3,7 +3,7 @@ import { ScrollView, View } from 'react-native';
 
 import { Pressable } from '@/components/base/Pressable';
 import { Text } from '@/components/base/Text';
-import { loadUrlActiveTab } from '@/browser/services';
+import { openInTab } from '@/browser/services/pasted-link.service';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
 import { bookmarkOrganizerRepository, type OrganizedBookmark } from '@/storage/repositories';
@@ -58,7 +58,7 @@ export const BookmarksBar = memo(function BookmarksBar() {
               key={item.id}
               accessibilityRole="link"
               accessibilityLabel={item.title}
-              onPress={() => loadUrlActiveTab(item.url)}
+              onPress={() => openInTab(item.url)}
               testID={`bookmarks-bar-${item.id}`}
               style={{ minHeight: 48, maxWidth: 180, justifyContent: 'center', paddingHorizontal: 10 }}>
               <Text variant="label" numberOfLines={1}>

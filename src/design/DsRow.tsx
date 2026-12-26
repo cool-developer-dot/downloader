@@ -18,6 +18,8 @@ export type DsRowProps = {
   leading?: ReactNode;
   title: string;
   subtitle?: string;
+  /** Cuts the title and the subtitle after this many lines (web addresses). Unlimited by default. */
+  maxLines?: number;
   /** Right-hand plain text (the design's "110%", "8", "Off"). */
   value?: string;
   /** A switch at the right; the row itself then toggles it when tapped (unless `onPress` is set). */
@@ -44,6 +46,7 @@ export const DsRow = memo(function DsRow({
   leading,
   title,
   subtitle,
+  maxLines,
   value,
   toggle,
   trailing,
@@ -91,10 +94,10 @@ export const DsRow = memo(function DsRow({
           </View>
         ) : null)}
       <View style={{ flex: 1, gap: 1 }}>
-        <DsText variant="rowTitle" color={destructive ? 'primary' : 'textPrimary'}>
+        <DsText variant="rowTitle" color={destructive ? 'primary' : 'textPrimary'} numberOfLines={maxLines}>
           {title}
         </DsText>
-        {subtitle ? <DsText variant="rowSub">{subtitle}</DsText> : null}
+        {subtitle ? <DsText variant="rowSub" numberOfLines={maxLines}>{subtitle}</DsText> : null}
       </View>
       {value != null ? <DsText variant="rowValue">{value}</DsText> : null}
       {toggle ? (

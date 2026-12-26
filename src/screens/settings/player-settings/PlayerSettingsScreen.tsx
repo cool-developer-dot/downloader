@@ -1,8 +1,7 @@
 import { memo, useCallback, useMemo, useState } from 'react';
 
-import { DsHeader, DsRow, DsRowGroup, DsScreen, DsSectionLabel } from '@/design';
+import { GuideScreen, useGuideInfo, useGuideSwitches, type GuideBindings, type GuideExtra } from '@/guide';
 import { useTranslation } from '@/localization';
-import { navigation, routePaths } from '@/navigation';
 import { setWatchHistoryPaused, useWatchHistoryPaused } from '@/playback/history-pause-preference';
 import { setResumePlayback, useResumePlayback } from '@/playback/resume-preference';
 import {
@@ -17,7 +16,7 @@ import {
   VOLUME_KEY_MODES,
   type VolumeKeysMode,
 } from '@/player/engine/headset-keys';
-import { setGesturesEnabled, useGestureSettings } from '@/player/gesture-settings-preference';
+import { setPlaybackExtras, usePlaybackExtras } from '@/player/extras/playback-extras';
 import { setDefaultOrientation, useDefaultOrientation } from '@/player/orientation-default-preference';
 import { ORIENTATION_MODES, type OrientationMode } from '@/player/orientation-mode';
 import { SEEK_STEP_OPTIONS } from '@/player/seek-step';
@@ -36,9 +35,9 @@ const VOLUME_KEY_LABELS = {
 type Sheet = 'orientation' | 'seek' | 'volumeKeys' | null;
 
 /**
- * Design 25 "Player settings" (Settings → Player, and the ⚙ of every Player page): the Player's app-wide settings in
- * the design's sections. Each row is the same setting the Player's own sheets change. The design's Decoder, AV1 / HDR
- * and DVD / Blu-ray rows are features the owner set as Not planned.
+ * Guide screen 25, the Player's "Settings" (also Settings → Player): decoder and screen, audio and battery, remote and
+ * privacy as the guide places them. The app's other app-wide Player settings, which the guide doesn't place, follow
+ * under "Other options"; the ones it places on another screen (Gestures, Sleep & alarm, Music) are only there.
  */
 export const PlayerSettingsScreen = memo(function PlayerSettingsScreen() {
   const { t } = useTranslation();
@@ -50,7 +49,7 @@ export const PlayerSettingsScreen = memo(function PlayerSettingsScreen() {
   const seekStep = useSeekStepSeconds();
   const background = useSettingsStore(selectBackgroundPlayback);
   const keys = useHeadsetKeySettings();
-  const gestures = useGestureSettings();
+  const extras = usePlaybackExtras();
   const display = useVideoDisplay(null);
   const historyPaused = useWatchHistoryPaused();
   const autoNext = useAutoPlayNext();
@@ -75,136 +74,46 @@ export const PlayerSettingsScreen = memo(function PlayerSettingsScreen() {
     [t],
   );
 
+  const { info, sheet: infoSheet } = useGuideInfo();
+  const always = t('guideInfo.alwaysOn');
+  const switches = useGuideSwitches({
+    f576: { value: display.fillCutout, onChange: setFillCutout, text: t('playerGuide.notch') },
+    f701: { value: keys.remoteKeys, onChange: (remoteKeys) => setHeadsetKeySettings({ remoteKeys }), text: t('playerGuide.remoteKeys') },
+  });
+  const bindings: GuideBindings<25> = {
+    f608: { onPress: info('f608', 'playerGuide.decoderHw'), value: always },
+    f610: { value: true, onChange: () => undefined, disabled: true, note: t('playerGuide.decoderAuto') },
+    f738: { onPress: info('f738', 'playerGuide.decoderFallback'), value: always },
+    f576: switches.row('f576'),
+    f578: { onPress: info('f578', 'playerGuide.foldable'), value: always },
+    f579: { onPress: info('f579', 'playerGuide.tvMode') },
+    f662: { value: extras.skipCorrupt, onChange: (skipCorrupt) => setPlaybackExtras({ skipCorrupt }), note: t('playerGuide.skipCorrupt') },
+    f699: { value: extras.batterySaver, onChange: (batterySaver) => setPlaybackExtras({ batterySaver }), note: t('playerGuide.batterySaver') },
+    f701: switches.row('f701'),
+    f704: { value: true, onChange: () => undefined, disabled: true, note: t('playerGuide.analytics') },
+    f687: { value: historyPaused, onChange: setWatchHistoryPaused, note: t('libraryStats.disableHistoryHint'), testID: 'player-settings-history' },
+  };
+  const other: GuideExtra[] = [
+    { id: 'player-settings-resume', label: t('playerDesign.resumePlayback'), note: t('playerDesign.resumePlaybackSub'), value: resume, onChange: setResumePlayback },
+    { id: 'player-settings-orientation', label: t('playerDesign.defaultOrientation'), value: t(`player.orientation.${orientation}`), onPress: () => setSheet('orientation') },
+    { id: 'player-settings-seek', label: t('videoPlayer.seekInterval'), value: t('videoPlayer.seekIntervalOption', { seconds: seekStep }), onPress: () => setSheet('seek') },
+    {
+      id: 'player-settings-background',
+      label: t('playerDesign.backgroundPlay'),
+      note: t('settings.backgroundPlaybackHint'),
+      value: background,
+      onChange: (on) => useSettingsStore.getState().updateSetting('backgroundPlayback', on),
+    },
+    { id: 'player-settings-volume-keys', label: t('playerDesign.volumeKeys'), value: t(VOLUME_KEY_LABELS[keys.volumeKeys]), onPress: () => setSheet('volumeKeys') },
+    { id: 'player-settings-info', label: t('videoPlayer.infoOverlay'), value: display.infoOverlay, onChange: setInfoOverlay },
+    { id: 'player-settings-auto-next', label: t('videoPlayer.upNextSubtitle'), value: autoNext, onChange: setAutoPlayNext },
+    { id: 'player-settings-next-episode', label: t('videoPlayer.nextEpisodePrompt'), value: nextEpisode, onChange: setNextEpisodePrompt },
+  ];
+
   return (
-    <DsScreen testID="player-settings-screen">
-      <DsHeader
-        title={t('playerDesign.playerSettings')}
-        subtitle={t('playerDesign.settingsSub')}
-        onBack={() => navigation.back()}
-        action={{
-          icon: 'settings',
-          accessibilityLabel: t('lightBrowserSettings.openAppSettingsA11y'),
-          onPress: () => navigation.navigate(routePaths.settings),
-          testID: 'player-settings-app-settings',
-        }}
-        testID="player-settings-header"
-      />
-
-      <DsSectionLabel first>{t('playerDesign.sectionVideo')}</DsSectionLabel>
-      <DsRowGroup testID="player-settings-video">
-        <DsRow
-          icon="play"
-          title={t('playerDesign.resumePlayback')}
-          toggle={{ value: resume, onValueChange: setResumePlayback, accessibilityHint: t('playerDesign.resumePlaybackSub') }}
-          testID="player-settings-resume"
-        />
-        <DsRow
-          icon="monitor"
-          title={t('playerDesign.defaultOrientation')}
-          subtitle={t(`player.orientation.${orientation}`)}
-          onPress={() => setSheet('orientation')}
-          testID="player-settings-orientation"
-        />
-        <DsRow
-          icon="fast-forward"
-          title={t('videoPlayer.seekInterval')}
-          subtitle={t('videoPlayer.seekIntervalOption', { seconds: seekStep })}
-          onPress={() => setSheet('seek')}
-          testID="player-settings-seek"
-        />
-      </DsRowGroup>
-
-      <DsSectionLabel>{t('playerDesign.sectionAudio')}</DsSectionLabel>
-      <DsRowGroup testID="player-settings-audio">
-        <DsRow
-          icon="headphones"
-          title={t('playerDesign.backgroundPlay')}
-          toggle={{
-            value: background,
-            onValueChange: (on) => useSettingsStore.getState().updateSetting('backgroundPlayback', on),
-            accessibilityHint: t('settings.backgroundPlaybackHint'),
-          }}
-          testID="player-settings-background"
-        />
-        <DsRow
-          icon="headphones"
-          title={t('playerEngine.keysUnplug')}
-          toggle={{ value: keys.pauseOnUnplug, onValueChange: (on) => setHeadsetKeySettings({ pauseOnUnplug: on }) }}
-          testID="player-settings-unplug"
-        />
-        <DsRow
-          icon="sliders-horizontal"
-          title={t('playerDesign.rowHeadsetButtons')}
-          toggle={{
-            value: keys.headsetButtons,
-            onValueChange: (on) => setHeadsetKeySettings({ headsetButtons: on }),
-            accessibilityHint: t('playerEngine.keysHeadsetSub'),
-          }}
-          testID="player-settings-headset"
-        />
-        <DsRow
-          icon="keyboard"
-          title={t('playerDesign.volumeKeys')}
-          subtitle={t(VOLUME_KEY_LABELS[keys.volumeKeys])}
-          onPress={() => setSheet('volumeKeys')}
-          testID="player-settings-volume-keys"
-        />
-      </DsRowGroup>
-
-      <DsSectionLabel>{t('playerDesign.sectionDisplay')}</DsSectionLabel>
-      <DsRowGroup testID="player-settings-display">
-        <DsRow
-          icon="hand"
-          title={t('videoPlayer.gestureControls')}
-          toggle={{ value: gestures.enabled, onValueChange: setGesturesEnabled }}
-          testID="player-settings-gestures"
-        />
-        <DsRow
-          icon="smartphone"
-          title={t('videoPlayer.notchArea')}
-          toggle={{ value: display.fillCutout, onValueChange: setFillCutout }}
-          testID="player-settings-notch"
-        />
-        <DsRow
-          icon="info"
-          title={t('videoPlayer.infoOverlay')}
-          toggle={{ value: display.infoOverlay, onValueChange: setInfoOverlay }}
-          testID="player-settings-info"
-        />
-        <DsRow
-          icon="lock"
-          title={t('playerEngine.keysLockScreen')}
-          toggle={{ value: keys.showOnLockScreen, onValueChange: (on) => setHeadsetKeySettings({ showOnLockScreen: on }) }}
-          testID="player-settings-lock-screen"
-        />
-      </DsRowGroup>
-
-      <DsSectionLabel>{t('playerDesign.sectionPlayback')}</DsSectionLabel>
-      <DsRowGroup testID="player-settings-playback">
-        <DsRow
-          icon="skip-forward"
-          title={t('videoPlayer.upNextSubtitle')}
-          toggle={{ value: autoNext, onValueChange: setAutoPlayNext }}
-          testID="player-settings-auto-next"
-        />
-        <DsRow
-          icon="tv"
-          title={t('videoPlayer.nextEpisodePrompt')}
-          toggle={{ value: nextEpisode, onValueChange: setNextEpisodePrompt }}
-          testID="player-settings-next-episode"
-        />
-        <DsRow
-          icon="eye-off"
-          title={t('libraryStats.disableHistory')}
-          toggle={{
-            value: historyPaused,
-            onValueChange: setWatchHistoryPaused,
-            accessibilityHint: t('libraryStats.disableHistoryHint'),
-          }}
-          testID="player-settings-history"
-        />
-      </DsRowGroup>
-
+    <GuideScreen screen={25} bindings={bindings} other={other} testID="player-settings-screen">
+      {infoSheet}
+      {switches.sheet}
       <ChoiceSheet
         visible={sheet === 'orientation'}
         title={t('playerDesign.defaultOrientation')}
@@ -241,6 +150,6 @@ export const PlayerSettingsScreen = memo(function PlayerSettingsScreen() {
         onClose={close}
         testID="player-settings-volume-sheet"
       />
-    </DsScreen>
+    </GuideScreen>
   );
 });

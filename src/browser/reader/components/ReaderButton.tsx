@@ -18,8 +18,9 @@ export const ReaderButton = memo(function ReaderButton({ hidden }: { hidden: boo
       onPress={() => readerMode.open()}
       accessibilityRole="button"
       accessibilityLabel={t('browserReader.buttonA11y')}
-      hitSlop={4}
-      style={{ width: BROWSER_TOUCH_TARGET, height: BROWSER_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' }}>
+      // Drawn narrow so the site's name keeps its room in the address bar; the touch area stays full size.
+      hitSlop={{ top: 4, bottom: 4, left: 6, right: 10 }}
+      style={{ width: BROWSER_TOUCH_TARGET - 16, marginEnd: -6, height: BROWSER_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' }}>
       <Icon name="book-open-page-variant-outline" size="sm" color="secondary" />
     </Pressable>
   );

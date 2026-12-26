@@ -3,6 +3,7 @@
  * Never uses signed CDN URLs as content identity.
  */
 
+import { parseUrl } from '../utils/parsed-url';
 import type {
   SocialContentIdentityResult,
   SocialCorrelationConfidence,
@@ -21,7 +22,7 @@ const VIDEO_ID_RE = /^\d{5,32}$/;
 
 export function isTikTokPageUrl(url: string): boolean {
   try {
-    const host = new URL(url).hostname.replace(/^www\./i, '').toLowerCase();
+    const host = parseUrl(url).hostname.replace(/^www\./i, '').toLowerCase();
     return TIKTOK_HOSTS.has(host);
   } catch {
     return false;

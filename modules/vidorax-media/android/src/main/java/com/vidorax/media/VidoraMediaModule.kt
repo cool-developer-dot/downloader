@@ -554,6 +554,11 @@ class VidoraMediaModule : Module() {
       withContext(Dispatchers.Main) { services.fileActions.share(appContext.currentActivity, items) }
     }
 
+    // Files made in VidoraX (`my-files/`): opened with or shared to another app.
+    AsyncFunction("handOverMyFiles") Coroutine { paths: List<String>, mimeTypes: List<String>, share: Boolean ->
+      withContext(Dispatchers.Main) { services.fileActions.handOver(appContext.currentActivity, paths, mimeTypes, share) }
+    }
+
     // Private downloads (#459, #463): an encrypted vault in no-backup storage (library/PrivateVault). The library is
     // only read here; JavaScript removes the original through its usual delete path once moveToVault resolves.
 

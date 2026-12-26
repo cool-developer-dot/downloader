@@ -120,6 +120,7 @@ export const DeviceVideosScreen = memo(function DeviceVideosScreen() {
       style={{ backgroundColor: theme.colors.background }}>
       <ScreenHeader
         title={t('deviceVideos.title')}
+        showBack
         subtitle={limited ? t('deviceVideos.limited') : t('deviceVideos.subtitle')}
         testID="device-videos-header"
       />

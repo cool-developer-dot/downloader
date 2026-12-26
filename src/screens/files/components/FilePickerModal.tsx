@@ -5,12 +5,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ds, DsCard, DsHeader, DsText } from '@/design';
 import { fileLabel } from '@/files/ui/file-fields';
 import type { FileEntry } from '@/files/ui/files-index';
-import { libraryFilesOnly } from '@/files/ui/library-files';
 import { useTheme } from '@/hooks/use-theme';
 import { intlLocaleForLanguage, useTranslation } from '@/localization';
 
+import { metaLineOf } from '../hooks/meta-line';
 import { listAllFiles } from '../hooks/use-files-data';
-import { fileMetaLine } from '../utils/file-rows';
 import { FileRow } from './FileRow';
 
 export type FilePickerModalProps = {
@@ -36,8 +35,7 @@ export const FilePickerModal = memo(function FilePickerModal({ visible, title, o
     void listAllFiles()
       .catch(() => [] as FileEntry[])
       .then((all) => {
-        // The checksum needs VidoraX's own file: one the browser handed to Android isn't offered.
-        if (live) setFiles(libraryFilesOnly(all).sort((a, b) => fileLabel(a).localeCompare(fileLabel(b), undefined, { sensitivity: 'base', numeric: true })));
+        if (live) setFiles(all.sort((a, b) => fileLabel(a).localeCompare(fileLabel(b), undefined, { sensitivity: 'base', numeric: true })));
       });
     return () => {
       live = false;
@@ -49,7 +47,7 @@ export const FilePickerModal = memo(function FilePickerModal({ visible, title, o
       <FileRow
         file={item}
         name={fileLabel(item)}
-        meta={fileMetaLine(item, locale)}
+        meta={metaLineOf(item, locale)}
         showThumbnail={false}
         first={index === 0}
         last={index === (files?.length ?? 0) - 1}

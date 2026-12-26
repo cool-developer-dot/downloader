@@ -4,9 +4,10 @@ import type { ActionSheetItem } from '@/components/bottom-sheets/ActionSheet';
 import { ActionSheetModal } from '@/components/bottom-sheets/ActionSheetModal';
 import { AppModal } from '@/components/modals/AppModal';
 import { useFolderColorsStore } from '@/files/organize/organize-stores';
+import { filesExtras, setFilesExtras, toggled, useFilesExtra } from '@/files/ui/files-extras';
 import type { FolderEntry } from '@/files/ui/files-index';
 import { lockFolder, removeFolderLock, useLockedFoldersStore } from '@/files/ui/locked-folders';
-import { useTranslation } from '@/localization';
+import { useTranslation, type TranslationKey } from '@/localization';
 import { navigation, routePaths } from '@/navigation';
 import { useAppLockStore } from '@/security/app-lock';
 
@@ -31,6 +32,10 @@ export const FolderMenu = memo(function FolderMenu({ folder, onClose, testID = '
   const appLockEnabled = useAppLockStore((state) => state.isEnabled);
   const [colorFolder, setColorFolder] = useState<FolderEntry | null>(null);
   const colors = useFolderColorsStore((state) => state.colors);
+  const starred = useFilesExtra('starred');
+  const sidebar = useFilesExtra('sidebar');
+  const tabs = useFilesExtra('tabs');
+  const extrasLists = useMemo(() => ({ starred, sidebar, tabs }), [sidebar, starred, tabs]);
 
   const actions = useMemo<ActionSheetItem[]>(() => {
     if (!folder) {
@@ -46,8 +51,24 @@ export const FolderMenu = memo(function FolderMenu({ folder, onClose, testID = '
         setColorFolder(folder);
       },
     };
+    const listed = (key: 'starred' | 'sidebar' | 'tabs') => extrasLists[key].includes(folder.id);
+    const list = (key: 'starred' | 'sidebar' | 'tabs', add: TranslationKey, remove: TranslationKey): ActionSheetItem => ({
+      id: key,
+      label: t(listed(key) ? remove : add),
+      onPress: () => {
+        onClose();
+        setFilesExtras({ [key]: toggled(filesExtras()[key], folder.id) });
+      },
+    });
+    // #940 Starred, #978 favourite places (Quick access and the drawer), #754 Tabs, #758 Home folder.
+    const places = [
+      list('starred', 'filesGuide.star', 'filesGuide.unstar'),
+      list('sidebar', 'filesGuide.toQuick', 'filesGuide.fromQuick'),
+      list('tabs', 'filesGuide.toTab', 'filesGuide.closeTab'),
+    ];
     if (!isLocked) {
       return [
+        ...places,
         color,
         {
           id: 'lock',
@@ -68,6 +89,7 @@ export const FolderMenu = memo(function FolderMenu({ folder, onClose, testID = '
     // The lock comes off only once the folder was opened with the PIN this session.
     return sessionUnlocked.includes(folder.id)
       ? [
+          ...places,
           color,
           {
             id: 'remove-lock',
@@ -79,8 +101,8 @@ export const FolderMenu = memo(function FolderMenu({ folder, onClose, testID = '
             },
           },
         ]
-      : [color];
-  }, [appLockEnabled, folder, locked, onClose, sessionUnlocked, t]);
+      : [...places, color];
+  }, [appLockEnabled, extrasLists, folder, locked, onClose, sessionUnlocked, t]);
 
   return (
     <>

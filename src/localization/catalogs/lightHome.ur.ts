@@ -3,7 +3,7 @@ import type { lightHomeEn } from './lightHome.en';
 
 export const lightHomeUr: CatalogStrings<typeof lightHomeEn> = {
   subtitle: 'لنک پیسٹ کریں، ویڈیو محفوظ کریں',
-  menuA11y: 'صفحے کے ٹولز',
+  menuA11y: 'براؤزر مینو',
   searchPlaceholder: 'تلاش کریں یا لنک پیسٹ کریں',
   searchA11y: 'تلاش کریں یا لنک پیسٹ کریں۔ تلاش کی اسکرین کھلتی ہے',
   micA11y: 'آواز سے تلاش',
@@ -11,7 +11,6 @@ export const lightHomeUr: CatalogStrings<typeof lightHomeEn> = {
   pasteCardTitle: 'لنک پیسٹ کریں، ویڈیو محفوظ کریں',
   pasteAndGo: 'پیسٹ کر کے کھولیں',
   scanQr: 'کیو آر اسکین',
-  noLinkInClipboard: 'کلپ بورڈ میں کوئی لنک نہیں۔ پہلے کوئی لنک کاپی کریں۔',
   linkRefused: 'یہ لنک نہیں کھولا جا سکتا۔',
   clipboardDetected: 'کلپ بورڈ مانیٹر: لنک ملا',
   clipboardDetectedPrompt: '”ڈاؤن لوڈ کریں؟“',

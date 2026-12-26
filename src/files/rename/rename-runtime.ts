@@ -6,11 +6,18 @@
 
 import { renameMediaFileOnDevice } from '@/downloads/engine';
 import { getV2Engine, isEngineOwned, renameEngineLibraryItem } from '@/downloads/v2';
+import { isLocalFileId, renameLocalFile } from '@/files/local/local-files';
+import { logOperation } from '@/files/ops/history';
 import { useDownloadsStore } from '@/store/downloads';
 
 import { splitExtension } from './batch-rename';
 
 export async function renameFileTo(id: string, newName: string): Promise<void> {
+  logOperation('rename', newName);
+  if (isLocalFileId(id)) {
+    renameLocalFile(id, newName);
+    return;
+  }
   if (isEngineOwned(useDownloadsStore.getState(), id)) {
     await renameEngineLibraryItem(getV2Engine(), id, splitExtension(newName)[0]);
     return;

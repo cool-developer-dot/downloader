@@ -23,6 +23,7 @@ import './p19-effects';
 import './design-pages';
 
 export {
+  playerOptionEntry,
   playerOptions,
   playerReady,
   type PlayerOptionContext,

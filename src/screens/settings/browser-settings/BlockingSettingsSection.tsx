@@ -207,7 +207,7 @@ export const BlockingSettingsSection = memo(function BlockingSettingsSection() {
 });
 
 /** A list of sites with remove buttons, and (with `onAdd`) a field to add one; `extra` goes above the add field. */
-const SiteListSheet = memo(function SiteListSheet({
+export const SiteListSheet = memo(function SiteListSheet({
   visible,
   title,
   empty,
@@ -367,7 +367,7 @@ function Chips<T extends string | number>({
 }
 
 /** B14 #277: sites with minutes a day, today's time used; add with a chosen number of minutes. */
-const TimeLimitsSheet = memo(function TimeLimitsSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export const TimeLimitsSheet = memo(function TimeLimitsSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   const limits = useSiteLimits();
   const [minutes, setMinutes] = useState<number>(30);
@@ -405,7 +405,7 @@ const TimeLimitsSheet = memo(function TimeLimitsSheet({ visible, onClose }: { vi
 });
 
 /** B14 #278: the timer (start / end), and the distracting sites it blocks. */
-const FocusSheet = memo(function FocusSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export const FocusSheet = memo(function FocusSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { t, language, rtl } = useTranslation();
   const limits = useSiteLimits();
   const update = useSettingsStore((s) => s.updateSetting);

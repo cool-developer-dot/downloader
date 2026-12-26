@@ -24,6 +24,7 @@ import { Button } from '@/components/buttons/Button';
 import { Switch } from '@/components/inputs/Switch';
 import { TextField } from '@/components/inputs/TextField';
 import { SafeAreaScreen } from '@/components/common/SafeAreaScreen';
+import { ScreenHeader } from '@/components/headers/ScreenHeader';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
 import { push, routePaths } from '@/navigation';
@@ -214,19 +215,7 @@ export const ReportProblemScreen = memo(function ReportProblemScreen({
         pb={40}
         accessible={false}
         accessibilityLabel={t('support.report.a11y')}>
-        {/* Header */}
-        <Box gap={8}>
-          <Text
-            variant="title"
-            accessibilityRole="header"
-            style={{
-              color: theme.colors.textPrimary,
-              textAlign: rtl.textAlign,
-              writingDirection: rtl.writingDirection,
-            }}>
-            {t('support.report.title')}
-          </Text>
-        </Box>
+        <ScreenHeader title={t('support.report.title')} showBack inset />
 
         {/* Success state */}
         {status === 'success' ? (

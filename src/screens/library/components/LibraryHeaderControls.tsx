@@ -24,7 +24,7 @@ const SORT_LABEL_KEYS: Record<LibrarySort, TranslationKey> = {
 };
 
 /** P9 #711: the length filter's choices. */
-const DURATION_LABEL_KEYS: Record<DurationBucket, TranslationKey> = {
+export const DURATION_LABEL_KEYS: Record<DurationBucket, TranslationKey> = {
   any: 'libraryStats.durationAny',
   under5: 'libraryStats.durationUnder5',
   from5to20: 'libraryStats.duration5to20',

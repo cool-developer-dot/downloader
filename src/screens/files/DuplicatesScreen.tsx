@@ -1,12 +1,13 @@
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { FlatList, View, type ListRenderItem } from 'react-native';
 
-import { ds, DsButton, DsCard, DsHeader, DsIcon, DsRow, DsScreen, DsSectionLabel, DsText } from '@/design';
+import { ds, DsButton, DsCard, DsHeader, DsIcon, DsRow, DsScreen, DsSectionLabel, DsText, DsThumb } from '@/design';
 import type { FileEntry } from '@/files/api';
 import { requestDelete } from '@/files/trash/useDeleteWithUndo';
 import { duplicatesToDelete, initialDuplicateSelection, keptCopy, toggleDuplicate } from '@/files/ui/duplicates-view';
 import { fileBytes, fileLabel } from '@/files/ui/file-fields';
+import { findSimilarImages } from '@/files/cleanup/similar-images';
 import { findDuplicates } from '@/files/ui/cleanup-port';
 import { intlLocaleForLanguage, useTranslation } from '@/localization';
 import { navigation } from '@/navigation';
@@ -31,6 +32,7 @@ export const DuplicatesScreen = memo(function DuplicatesScreen() {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [scanning, setScanning] = useState(false);
+  const similar = useLocalSearchParams<{ kind?: string }>().kind === 'similar';
   const abortRef = useRef<AbortController | null>(null);
 
   const scan = useCallback(() => {
@@ -39,18 +41,20 @@ export const DuplicatesScreen = memo(function DuplicatesScreen() {
     abortRef.current = controller;
     setScanning(true);
     setProgress(null);
-    void findDuplicates({ signal: controller.signal, onProgress: (done, total) => setProgress({ done, total }) })
+    const find = similar ? findSimilarImages : findDuplicates;
+    void find({ signal: controller.signal, onProgress: (done, total) => setProgress({ done, total }) })
       .then((found) => {
         if (controller.signal.aborted) return;
         const real = found.filter((group) => group.items.length > 1);
         setGroups(real);
-        setSelected(initialDuplicateSelection(real));
+        // Pictures that only look alike are not the same file: the user checks what goes.
+        setSelected(similar ? new Set() : initialDuplicateSelection(real));
       })
       .catch(() => undefined)
       .finally(() => {
         if (abortRef.current === controller) setScanning(false);
       });
-  }, []);
+  }, [similar]);
 
   useFocusEffect(
     useCallback(() => {
@@ -83,17 +87,18 @@ export const DuplicatesScreen = memo(function DuplicatesScreen() {
         const first = row.group.items[0];
         return (
           <DsSectionLabel>
-            {t('fileManager.duplicatesGroup', { count: row.group.items.length, size: formatFileBytes(first ? fileBytes(first) : 0) ?? '0 B' })}
+            {similar ? t('filesGuide.similarGroup', { count: row.group.items.length }) : t('fileManager.duplicatesGroup', { count: row.group.items.length, size: formatFileBytes(first ? fileBytes(first) : 0) ?? '0 B' })}
           </DsSectionLabel>
         );
       }
       const on = selected.has(row.item.id);
-      const kept = keptCopy(row.group) === row.item.id && !on;
+      const kept = !similar && keptCopy(row.group) === row.item.id && !on;
       const when = formatFileDate(row.item.downloadedAt, locale) ?? '';
       return (
         <ListCardCell first={row.first} last={row.last}>
           <DsRow
-            icon={fileTypeIcon(row.item.fileType)}
+            icon={similar ? undefined : fileTypeIcon(row.item.fileType)}
+            leading={similar ? <DsThumb uri={row.item.thumbnailUri} width={52} height={44} /> : undefined}
             title={fileLabel(row.item)}
             subtitle={kept ? `${when} · ${t('fileManager.duplicatesKept')}` : when}
             onPress={() => setSelected((current) => toggleDuplicate(current, row.group, row.item.id))}
@@ -108,7 +113,7 @@ export const DuplicatesScreen = memo(function DuplicatesScreen() {
         </ListCardCell>
       );
     },
-    [locale, selected, t],
+    [locale, selected, similar, t],
   );
 
   return (
@@ -121,8 +126,8 @@ export const DuplicatesScreen = memo(function DuplicatesScreen() {
         ListHeaderComponent={
           <View style={{ gap: ds.space.stack, paddingBottom: ds.space.stack }}>
             <DsHeader
-              title={t('fileManager.storageDuplicates')}
-              subtitle={t('fileManager.duplicatesHint')}
+              title={t(similar ? 'guide.f821' : 'fileManager.storageDuplicates')}
+              subtitle={t(similar ? 'filesGuide.similarHint' : 'fileManager.duplicatesHint')}
               onBack={() => navigation.back()}
               action={settingsAction}
             />
@@ -142,7 +147,7 @@ export const DuplicatesScreen = memo(function DuplicatesScreen() {
           scanning ? null : (
             <DsCard testID="files-duplicates-none">
               <DsText variant="bodyStrong" align="center">
-                {t('fileManager.duplicatesNone')}
+                {t(similar ? 'filesGuide.similarNone' : 'fileManager.duplicatesNone')}
               </DsText>
             </DsCard>
           )

@@ -2,7 +2,8 @@ import { memo, useCallback, useMemo, useState } from 'react';
 import { BackHandler, ScrollView, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 
-import { ds, DsHeader, DsIconButton, DsRow, DsRowGroup, DsScreen } from '@/design';
+import { ds, DsButton, DsHeader, DsRow, DsRowGroup, DsScreen, DsText } from '@/design';
+import { GuideGroups, GuideHeading, GuideOther, GuideTopBar, guideKey, useGuideInfo, type GuideBindings } from '@/guide';
 import { useTranslation } from '@/localization';
 import { useShowInFolderSheetActions } from '@/screens/library/hooks/useShowInFolderSheetAction';
 import { ConfirmModal } from '@/components/modals/ConfirmModal';
@@ -15,7 +16,10 @@ import {
   LibrarySkeleton,
 } from './components';
 import { navigation, routePaths } from '@/navigation';
-import { isSystemDownloadId, openSystemDownloadWith, shareSystemDownload } from '@/files/system-downloads/system-downloads';
+import { fileTypeOf } from '@/files/api';
+import { openAnyFileWith, shareAnyFile } from '@/files/ops/file-ops';
+import { isLibraryFileId } from '@/files/ui/library-files';
+import { announceOpen, announceShare } from '@/screens/files/announce';
 
 import { useLibraryScreen } from './hooks/useLibraryScreen';
 import { useWithSaveThumbnailAction } from './hooks/useSaveThumbnailSheetAction';
@@ -27,21 +31,35 @@ import { useFoldersStore } from '@/store/organization/folders';
 import { EmptyState } from '@/components/common/EmptyState';
 import { usePrivateMoveSheet } from '@/screens/library/hooks/usePrivateMoveSheet';
 import { useQueueSheetActions } from '@/screens/library/hooks/useQueueSheetActions';
-import { PrivateHeaderButton } from '@/screens/private/PrivateHeaderButton';
+import { usePrivateEntry } from '@/screens/private/use-private-entry';
 import { PrivateMoveDialog } from '@/screens/private/PrivateMoveDialog';
 // P7 Playlists: the item menu's Add to playlist / Select, the selection mode, the add sheet.
 import { AddToPlaylistSheet } from '@/screens/playlists/components/AddToPlaylistSheet';
+import { DURATION_BUCKETS } from '@/library/duration-buckets';
+import { groupSeries } from '@/player/extras/series';
+import { EngineChoiceSheet } from '@/screens/player/engine/EngineChoiceSheet';
+import { DURATION_LABEL_KEYS } from './components/LibraryHeaderControls';
 import { LibrarySelectionBar } from './components/LibrarySelectionBar';
 import { useLibraryPlaylists } from './hooks/useLibraryPlaylists';
 // P9 #628: Filter → Include / exclude folders.
 import { LibraryFolderVisibilitySheet } from './components/LibraryFolderVisibilitySheet';
 import { countByKind, itemsOfKind, type LibraryKind } from './utils/library-kind';
 
+/**
+ * Guide screen 18 "Library", the Player tab: the guide's views and actions, then the two folders, Videos and Audio. A
+ * view opens the folder it is about (Play Count and Duration Filter) or lists the series under the folders; Quick
+ * Delete opens the videos in a mode where a tap deletes.
+ */
 export const LibraryScreen = memo(function LibraryScreen() {
-  const { t } = useTranslation();
+  const { t, tp, rtl } = useTranslation();
   // The Player tab opens on two folders, Videos and Audio (null); a folder shows its list with its filters.
   const [kind, setKind] = useState<LibraryKind | null>(null);
-  const [moreVisible, setMoreVisible] = useState(false);
+  const [durationOpen, setDurationOpen] = useState(false);
+  const [bySeries, setBySeries] = useState(false);
+  const [openShow, setOpenShow] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const { info, sheet: infoSheet } = useGuideInfo();
+  const privateEntry = usePrivateEntry();
   const {
     visibleItems,
     searchDraft,
@@ -112,16 +130,17 @@ export const LibraryScreen = memo(function LibraryScreen() {
       return [];
     }
     const id = actionItemId;
-    // A browser download (a `sysdl:` item, as in Files): only what Android's DownloadManager can do for it.
-    if (isSystemDownloadId(id)) {
+    // A browser download or a file made in Files (as in Files): only what works without a library item.
+    if (!isLibraryFileId(id)) {
       const item = visibleItems.find((candidate) => candidate.id === id);
+      const file = item && { ...item, fileType: fileTypeOf(item.mimeType, item.fileName), folderId: item.folderId ?? null };
       return [
         {
           id: 'open',
           label: t('library.openWith'),
           onPress: () => {
             closeItemActions();
-            if (item) void openSystemDownloadWith(item).catch(() => undefined);
+            if (file) void openAnyFileWith(file).then((result) => announceOpen(result, t));
           },
         },
         {
@@ -129,7 +148,7 @@ export const LibraryScreen = memo(function LibraryScreen() {
           label: t('library.share'),
           onPress: () => {
             closeItemActions();
-            if (item) void shareSystemDownload(item).catch(() => undefined);
+            if (file) void shareAnyFile(file).then((result) => announceShare(result, t));
           },
         },
         {
@@ -202,7 +221,7 @@ export const LibraryScreen = memo(function LibraryScreen() {
   ]);
   const completedActionsWithThumbnail = useWithSaveThumbnailAction(
     completedActions,
-    actionItemId && !isSystemDownloadId(actionItemId) ? actionItemId : null,
+    actionItemId && isLibraryFileId(actionItemId) ? actionItemId : null,
     closeItemActions,
   );
 
@@ -243,6 +262,7 @@ export const LibraryScreen = memo(function LibraryScreen() {
     if (searchDraft) {
       onChangeSearch('');
     }
+    setDeleting(false);
     setKind(null);
   }, [onChangeSearch, searchDraft]);
 
@@ -309,26 +329,54 @@ export const LibraryScreen = memo(function LibraryScreen() {
           ? t('playerDesign.countVideos', { count: counts.videos })
           : t('playerDesign.folderVideosEmpty');
 
+  const openVideos = () => setKind('video');
+  const bindings: GuideBindings<18> = {
+    f628: { onPress: openFolderVisibility, selected: hiddenFolderCount > 0, value: hiddenFolderCount > 0 ? String(hiddenFolderCount) : undefined },
+    f708: {
+      onPress: () => {
+        onSelectSort('most_played');
+        openVideos();
+      },
+      selected: sort === 'most_played',
+    },
+    f711: { onPress: () => setDurationOpen(true), selected: durationBucket !== 'any', value: durationBucket === 'any' ? undefined : t(DURATION_LABEL_KEYS[durationBucket]) },
+    f732: { onPress: () => setBySeries((on) => !on), selected: bySeries },
+    f726: {
+      onPress: () => {
+        setDeleting(true);
+        openVideos();
+      },
+    },
+    f725: { onPress: info('f725', 'playerGuide.otg', { label: 'playerGuide.openAddedFolders', run: () => navigation.push(routePaths.addedFolders) }) },
+    xPlaylists: { onPress: () => navigation.push(routePaths.playlists) },
+    xNetworkStream: { onPress: () => navigation.push(routePaths.networkStream) },
+  };
+  const { series } = useMemo(
+    () => (bySeries ? groupSeries(itemsOfKind(visibleItems, 'video'), (item) => item.displayName) : { series: [] }),
+    [bySeries, visibleItems],
+  );
+  const seriesList = bySeries ? (
+    <View style={{ gap: 8 }}>
+      <GuideHeading>{t(guideKey('f732'))}</GuideHeading>
+      {series.length === 0 ? <DsText variant="body">{t('playerGuide.seriesNone')}</DsText> : null}
+      {series.map((group) => (
+        <DsRowGroup key={group.show} testID={`library-series-${group.show}`}>
+          <DsRow
+            icon="tv"
+            title={group.show}
+            subtitle={tp('playerGuide.episodesOther', group.items.length)}
+            trailing="none"
+            onPress={() => setOpenShow((show) => (show === group.show ? null : group.show))}
+          />
+          {openShow === group.show ? group.items.map((item) => <DsRow key={item.id} icon="play" title={item.displayName} onPress={() => openPlayer(item.id)} />) : null}
+        </DsRowGroup>
+      ))}
+    </View>
+  ) : null;
+
   const header =
     kind == null ? (
-      <View style={{ paddingHorizontal: ds.space.screenX, gap: 10, marginBottom: 10 }}>
-        <DsHeader
-          title={t('library.title')}
-          subtitle={subtitle}
-          action={
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <PrivateHeaderButton />
-              <DsIconButton
-                icon="ellipsis-vertical"
-                accessibilityLabel={t('playerDesign.moreA11y')}
-                onPress={() => setMoreVisible(true)}
-                testID="library-more-button"
-              />
-            </View>
-          }
-          testID="library-header"
-        />
-      </View>
+      <GuideTopBar screen={18} bindings={bindings} subtitle={subtitle} />
     ) : (
     <View style={{ paddingHorizontal: ds.space.screenX, gap: 10, marginBottom: 10 }}>
       <DsHeader
@@ -337,6 +385,14 @@ export const LibraryScreen = memo(function LibraryScreen() {
         onBack={leaveFolder}
         testID="library-header"
       />
+      {deleting ? (
+        <View style={{ flexDirection: rtl.rowDirection, alignItems: 'center', gap: 10 }} accessibilityLiveRegion="polite">
+          <DsText variant="rowSub" style={{ flex: 1 }}>
+            {t('playerGuide.deleteHint')}
+          </DsText>
+          <DsButton label={t('common.done')} variant="secondary" onPress={() => setDeleting(false)} testID="library-delete-done" />
+        </View>
+      ) : null}
       <LibraryHeaderControls
         inFolder
         kind={kind}
@@ -368,48 +424,6 @@ export const LibraryScreen = memo(function LibraryScreen() {
     </View>
   );
 
-  // ⋮ on the Player tab: the other ways to play (playlists, a stream, videos on the phone) and Include / exclude folders.
-  const moreActions = useMemo<ActionSheetItem[]>(
-    () => [
-      {
-        id: 'playlists',
-        label: t('playerDesign.kindPlaylists'),
-        onPress: () => {
-          setMoreVisible(false);
-          navigation.push(routePaths.playlists);
-        },
-      },
-      {
-        id: 'network',
-        label: t('playerDesign.rowNetwork'),
-        onPress: () => {
-          setMoreVisible(false);
-          navigation.push(routePaths.networkStream);
-        },
-      },
-      {
-        id: 'device-videos',
-        label: t('playerDesign.rowDeviceVideos'),
-        onPress: () => {
-          setMoreVisible(false);
-          navigation.push(routePaths.deviceVideos);
-        },
-      },
-      {
-        id: 'folders',
-        label:
-          hiddenFolderCount > 0
-            ? `${t('playerDesign.rowFolders')} · ${t('playerDesign.rowFoldersHidden', { count: hiddenFolderCount })}`
-            : t('playerDesign.rowFolders'),
-        onPress: () => {
-          setMoreVisible(false);
-          openFolderVisibility();
-        },
-      },
-    ],
-    [hiddenFolderCount, openFolderVisibility, t],
-  );
-
   // The Player tab's home: the two folders.
   const folders = (
     <DsRowGroup testID="library-folders">
@@ -439,12 +453,21 @@ export const LibraryScreen = memo(function LibraryScreen() {
         <LibrarySelectionBar count={playlists.selectedCount} onAdd={playlists.addSelected} onCancel={playlists.cancel} />
       ) : null}
 
-      <ActionSheetModal
-        visible={moreVisible}
-        onClose={() => setMoreVisible(false)}
-        title={t('playerDesign.moreTitle')}
-        actions={moreActions}
-        testID="library-more-sheet"
+      {infoSheet}
+      {privateEntry.dialog}
+      <EngineChoiceSheet
+        visible={durationOpen}
+        title={t(guideKey('f711'))}
+        subtitle={t('libraryStats.durationSubtitle')}
+        choices={DURATION_BUCKETS.map((value) => ({ value, label: t(DURATION_LABEL_KEYS[value]) }))}
+        selected={durationBucket}
+        onSelect={(bucket) => {
+          onSelectDuration(bucket);
+          setDurationOpen(false);
+          if (bucket !== 'any') openVideos();
+        }}
+        onClose={() => setDurationOpen(false)}
+        testID="library-duration-sheet"
       />
 
       <ActionSheetModal
@@ -490,9 +513,22 @@ export const LibraryScreen = memo(function LibraryScreen() {
 
       {status === 'loading' ? (
         <LibrarySkeleton />
-      ) : kind == null && status !== 'error' && status !== 'empty' ? (
-        <ScrollView contentContainerStyle={{ paddingHorizontal: ds.space.screenX, paddingBottom: 16 }}>
+      ) : kind == null && status !== 'error' ? (
+        <ScrollView contentContainerStyle={{ paddingHorizontal: ds.space.screenX, paddingTop: 16, paddingBottom: 24, gap: 18 }}>
           {folders}
+          {status === 'empty' ? (
+            <DsText variant="body" align="center" testID="library-empty-hint">
+              {t('library.emptyDescription')}
+            </DsText>
+          ) : null}
+          <GuideGroups screen={18} bindings={bindings} />
+          {seriesList}
+          <GuideOther
+            items={[
+              { id: 'library-device-videos', label: t('playerDesign.rowDeviceVideos'), onPress: () => navigation.push(routePaths.deviceVideos) },
+              ...(privateEntry.available ? [{ id: 'library-private', label: t('playerGuide.privateFolder'), onPress: privateEntry.open }] : []),
+            ]}
+          />
         </ScrollView>
       ) : status === 'error' ? (
         <LibraryErrorState
@@ -545,7 +581,7 @@ export const LibraryScreen = memo(function LibraryScreen() {
           viewMode={viewMode}
           refreshing={refreshing}
           onRefresh={handleRefresh}
-          onPressItem={playlists.selecting ? playlists.toggle : openPlayer}
+          onPressItem={playlists.selecting ? playlists.toggle : deleting ? requestDeleteItem : openPlayer}
           onLongPressItem={playlists.selecting ? playlists.toggle : openItemActions}
           selectedIds={playlists.selectedIds}
           listHeaderComponent={header}

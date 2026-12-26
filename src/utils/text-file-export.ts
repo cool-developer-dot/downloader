@@ -41,6 +41,11 @@ export function exportTextFile(input: TextExportInput): Promise<TextExportResult
   return exportTextFileWith(exportDeps, input);
 }
 
+/** The share sheet with a text, whatever the user picks there. */
+export async function shareText(content: string, title: string): Promise<void> {
+  await exportDeps.share(content, title);
+}
+
 /** B20 #210: several files into one folder the user picks once (see exportTextFilesWith). */
 export function exportTextFiles(files: readonly TextFile[], shareTitle: string): Promise<TextExportResult> {
   return exportTextFilesWith(exportDeps, files, shareTitle);

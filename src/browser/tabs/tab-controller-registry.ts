@@ -115,6 +115,7 @@ export function createNoopTabController(tabId: string): TabWebViewController {
     tabId,
     webViewRef,
     sourceUri: 'about:blank',
+    webViewKey: 0,
     navigationEpochRef,
     loadStartEpochRef,
     loadStartUrlRef,

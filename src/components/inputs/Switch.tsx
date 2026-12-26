@@ -45,10 +45,10 @@ export const Switch = memo(function Switch({
 
   const trackColor = useMemo(
     () => ({
-      false: theme.colors.border,
+      false: theme.colors.switchOff,
       true: theme.colors.primary,
     }),
-    [theme.colors.border, theme.colors.primary],
+    [theme.colors.switchOff, theme.colors.primary],
   );
 
   return (
@@ -71,7 +71,7 @@ export const Switch = memo(function Switch({
         disabled={disabled}
         trackColor={trackColor}
         thumbColor={theme.colors.white}
-        ios_backgroundColor={theme.colors.border}
+        ios_backgroundColor={theme.colors.switchOff}
         accessibilityRole="switch"
         accessibilityLabel={accessibilityLabel}
         accessibilityHint={accessibilityHint}

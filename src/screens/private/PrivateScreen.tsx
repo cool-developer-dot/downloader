@@ -3,7 +3,8 @@ import { memo, useCallback, useEffect, useReducer } from 'react';
 import { AppState, View } from 'react-native';
 
 import { ds, DsButton, DsCard, DsHeader, DsScreen, DsText } from '@/design';
-import { useTranslation } from '@/localization';
+import { useFilesExtra } from '@/files/ui/files-extras';
+import { translate, useTranslation } from '@/localization';
 import { navigation, routePaths } from '@/navigation';
 import { isExternalUiOpen } from '@/private-vault/external-ui';
 import {
@@ -17,6 +18,7 @@ import { clearVaultPlayback } from '@/private-vault/vault-port';
 import { usePrivateFolderCaptureBlock } from '@/privacy/use-private-folder-capture-block';
 import { selectAppLockEnabled, useAppLockStore } from '@/security/app-lock';
 
+import { announce } from '../files/announce';
 import { PrivatePinGate } from './PrivatePinGate';
 import { PrivateVaultList } from './PrivateVaultList';
 
@@ -33,6 +35,15 @@ export const PrivateScreen = memo(function PrivateScreen() {
   const [session, dispatch] = useReducer(reduceVaultSession, LOCKED_SESSION);
   // P11 #689: with "Block screenshots in Private" on, no screenshot or recording while Private is in front.
   usePrivateFolderCaptureBlock();
+  // #982: a guest of Files never gets to Private, whichever way it was opened.
+  const guest = useFilesExtra('guest');
+  useFocusEffect(
+    useCallback(() => {
+      if (!guest) return;
+      announce(translate('settingsGuide.guestClosed'));
+      navigation.back();
+    }, [guest]),
+  );
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {

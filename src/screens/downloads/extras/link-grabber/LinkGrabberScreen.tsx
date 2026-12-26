@@ -6,7 +6,8 @@ import { selectCurrentUrl, useBrowserStore } from '@/browser/stores';
 import { tabControllerRegistry } from '@/browser/tabs/tab-controller-registry';
 import { isValidBrowserPageUrl } from '@/browser/utils/url';
 import { Pressable } from '@/components/base/Pressable';
-import { ds, DsButton, DsCard, DsChip, DsChipRow, DsHeader, DsIcon, DsRow, DsRowGroup, DsScreen, DsText } from '@/design';
+import { ds, DsButton, DsCard, DsChip, DsChipRow, DsIcon, DsRow, DsRowGroup, DsText } from '@/design';
+import { GuideScreen, type GuideBindings } from '@/guide';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
 import type { TranslationKey } from '@/localization/types';
@@ -16,7 +17,6 @@ import { siteGrabberPath } from '@/screens/site-grabber/route';
 import { WATCHED_LINKS_ROUTE } from '@/screens/watched-links/route';
 
 import { toast } from '../shared/toast';
-import { useSettingsHeaderAction } from '../shared/use-settings-header-action';
 
 import {
   applyRules,
@@ -61,12 +61,12 @@ const CheckTile = memo(function CheckTile({ checked }: { checked: boolean }) {
 });
 
 /**
- * Design 43 "Link grabber": the video links of the page in the browser's active tab (Page Link Grabber #484), filtered
- * by chips and include / exclude rules, extended by a pattern download, and handed to Batch Add (#292) as a prefill.
+ * Guide screen 43 "Link grabber": Page Link Grabber (#484) reads the page in the browser's active tab; pattern
+ * downloads (#485), the site grabber (#486), feeds and watched links (#363 / #362) and the include / exclude rules
+ * (#505). The links it found follow, filtered by chips, and go to Batch Add (#292) as a prefill.
  */
 export const LinkGrabberScreen = memo(function LinkGrabberScreen() {
   const { t } = useTranslation();
-  const settingsAction = useSettingsHeaderAction();
   const currentUrl = useBrowserStore(selectCurrentUrl);
   const [status, setStatus] = useState<ScanStatus>('scanning');
   const [links, setLinks] = useState<string[]>([]);
@@ -155,8 +155,23 @@ export const LinkGrabberScreen = memo(function LinkGrabberScreen() {
   const openSiteGrabber = useCallback(() => navigation.push(siteGrabberPath(status === 'no-page' ? null : currentUrl)), [currentUrl, status]);
   const pageTitle = status === 'no-page' ? '—' : pageHostPath(currentUrl) || '—';
 
+  const bindings: GuideBindings<43> = {
+    f484: { onPress: () => void scan(), disabled: status === 'scanning', hint: t('lightLinkGrabber.rescanA11y'), testID: 'link-grabber-scan' },
+    f485: { onPress: () => setPatternOpen(true), selected: Boolean(pattern), testID: 'link-grabber-pattern' },
+    f486: { onPress: openSiteGrabber, hint: t('siteGrabber.rowHint'), testID: 'link-grabber-site' },
+    f363: { onPress: openFeeds, hint: t('watchedLinks.rowHint'), testID: 'link-grabber-rss' },
+    f362: { onPress: openFeeds, hint: t('watchedLinks.rowHint'), testID: 'link-grabber-polling' },
+    f505: {
+      onPress: () => setRulesOpen(true),
+      value: rules.include || rules.exclude ? t('common.on') : t('common.off'),
+      testID: 'link-grabber-rules',
+    },
+  };
+
   return (
-    <DsScreen
+    <GuideScreen
+      screen={43}
+      bindings={bindings}
       testID="link-grabber-screen"
       footer={
         <DsButton
@@ -167,8 +182,6 @@ export const LinkGrabberScreen = memo(function LinkGrabberScreen() {
           testID="link-grabber-add-selected"
         />
       }>
-      <DsHeader title={t('lightLinkGrabber.title')} subtitle={t('lightLinkGrabber.subtitle')} action={settingsAction} />
-
       <Pressable
         onPress={() => void scan()}
         disabled={status === 'scanning'}
@@ -211,21 +224,8 @@ export const LinkGrabberScreen = memo(function LinkGrabberScreen() {
         </DsRowGroup>
       ) : null}
 
-      <DsRowGroup testID="link-grabber-tools">
-        <DsRow
-          icon="layers"
-          title={t('lightLinkGrabber.patternDownload')}
-          subtitle={pattern || undefined}
-          onPress={() => setPatternOpen(true)}
-          testID="link-grabber-pattern"
-        />
-        <DsRow icon="cast" title={t('lightLinkGrabber.rssDownload')} subtitle={t('watchedLinks.rowHint')} onPress={openFeeds} testID="link-grabber-rss" />
-        <DsRow icon="box" title={t('lightLinkGrabber.includeExcludeRules')} onPress={() => setRulesOpen(true)} testID="link-grabber-rules" />
-        <DsRow icon="globe" title={t('lightLinkGrabber.siteGrabber')} subtitle={t('siteGrabber.rowHint')} onPress={openSiteGrabber} testID="link-grabber-site" />
-      </DsRowGroup>
-
       <PatternModal visible={patternOpen} initial={pattern} onAdd={addPattern} onClose={() => setPatternOpen(false)} />
       <RulesModal visible={rulesOpen} rules={rules} onApply={setRules} onClose={() => setRulesOpen(false)} />
-    </DsScreen>
+    </GuideScreen>
   );
 });

@@ -44,6 +44,7 @@ const INTROS: Record<ThemeMode, IntroColors> = {
   cream: buildIntro('cream'),
   midnight: buildIntro('midnight'),
   blush: buildIntro('blush'),
+  blue: buildIntro('blue'),
 };
 
 export function resolveIntroColors(mode: ThemeMode): IntroColors {

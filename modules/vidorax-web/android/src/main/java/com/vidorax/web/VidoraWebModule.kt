@@ -29,7 +29,9 @@ import com.vidorax.web.performance.ImageBlocking
 import com.vidorax.web.performance.PowerSaving
 import com.vidorax.web.performance.WebViewCache
 import com.vidorax.web.memory.AppMemory
+import com.vidorax.web.navigation.ForwardEdge
 import com.vidorax.web.navigation.NavigationMode
+import com.vidorax.web.navigation.ScrollSpeedTouch
 import com.vidorax.web.navigation.WebHistoryWindow
 import com.vidorax.web.network.DnsPrefetcher
 import com.vidorax.web.network.DownloadFileNames
@@ -51,6 +53,7 @@ import com.vidorax.web.offline.OfflinePages
 import com.vidorax.web.pdf.PdfDocuments
 import com.vidorax.web.pdf.PdfFiles
 import com.vidorax.web.keyboard.UrduKeyboards
+import com.vidorax.web.widget.QrWidget
 import com.vidorax.web.widget.SearchWidget
 import com.vidorax.web.devtools.SiteCookies
 import com.vidorax.web.scanner.QrScanner
@@ -87,6 +90,7 @@ private const val ON_SHORTCUT_OPEN = "onShortcutOpen"
 // B11 #107: a download from an incognito tab that went to Android's DownloadManager (JS shows the notice).
 private const val ON_INCOGNITO_DOWNLOAD = "onIncognitoDownload"
 private const val ON_SEARCH_WIDGET = "onSearchWidget"
+private const val ON_QR_WIDGET = "onQrWidget"
 private const val PDF_HINT = "pdf"
 
 // react-native-webview's own download defaults (RNCWebViewManagerImpl).
@@ -114,6 +118,10 @@ class VidoraWebModule : Module() {
   // B24 #65: a search-widget tap while JS was not listening, handed out by consumeSearchWidgetTap.
   @Volatile private var hasSearchWidgetListeners = false
   @Volatile private var unclaimedSearchWidgetTap = false
+
+  // #30: the same for the QR widget (consumeQrWidgetTap).
+  @Volatile private var hasQrWidgetListeners = false
+  @Volatile private var unclaimedQrWidgetTap = false
 
   // B9 #87: a bookmark shortcut tapped while JS was not listening, handed out by consumeShortcutUrl.
   private val unclaimedShortcutUrl = AtomicReference<String?>(null)
@@ -256,7 +264,7 @@ class VidoraWebModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("VidoraWeb")
 
-    Events(ON_NETWORK_MEDIA, ON_WEB_DOWNLOAD, ON_SHARED_TEXT, ON_CAPTURED_KEY, ON_BROWSER_WINDOW, ON_SELECTION_ACTION, ON_SHORTCUT_OPEN, ON_INCOGNITO_DOWNLOAD, ON_SEARCH_WIDGET)
+    Events(ON_NETWORK_MEDIA, ON_WEB_DOWNLOAD, ON_SHARED_TEXT, ON_CAPTURED_KEY, ON_BROWSER_WINDOW, ON_SELECTION_ACTION, ON_SHORTCUT_OPEN, ON_INCOGNITO_DOWNLOAD, ON_SEARCH_WIDGET, ON_QR_WIDGET)
 
     OnCreate {
       RNCWebViewHooks.setListener(webViewHooks)
@@ -278,6 +286,8 @@ class VidoraWebModule : Module() {
     OnStopObserving(ON_SHORTCUT_OPEN) { hasShortcutListeners = false }
     OnStartObserving(ON_SEARCH_WIDGET) { hasSearchWidgetListeners = true }
     OnStopObserving(ON_SEARCH_WIDGET) { hasSearchWidgetListeners = false }
+    OnStartObserving(ON_QR_WIDGET) { hasQrWidgetListeners = true }
+    OnStopObserving(ON_QR_WIDGET) { hasQrWidgetListeners = false }
     OnStopObserving(ON_SHARED_TEXT) { hasSharedTextListeners = false }
     // B6 #240: keys are only ever taken while JS listens for them.
     OnStartObserving(ON_CAPTURED_KEY) {
@@ -335,6 +345,21 @@ class VidoraWebModule : Module() {
       pending || SearchWidget.takeSearchTap(appContext.currentActivity?.intent)
     }
 
+    // #30: the QR widget — whether it started (or brought back) the app, once per tap, and Android's dialog to add it.
+    Function("consumeQrWidgetTap") {
+      val pending = unclaimedQrWidgetTap
+      unclaimedQrWidgetTap = false
+      pending || QrWidget.takeScanTap(appContext.currentActivity?.intent)
+    }
+
+    Function("canPinQrWidget") {
+      QrWidget.canPin(context)
+    }
+
+    AsyncFunction("pinQrWidget") {
+      QrWidget.pin(context)
+    }.runOnQueue(Queues.MAIN)
+
     // B24 #271: whether an Urdu keyboard is on, and Android's keyboard settings.
     Function("hasUrduKeyboard") {
       UrduKeyboards.hasUrduKeyboard(context)
@@ -385,6 +410,19 @@ class VidoraWebModule : Module() {
     Function("setKeyCapture") { volumeKeys: Boolean, combos: List<String> ->
       VidoraKeyChannel.configure(volumeKeys, combos)
     }
+
+    // B6 #53: how far the page moves for a finger's drag (1 = Android's own speed); see ScrollSpeedTouch.
+    AsyncFunction("setTouchScrollFactor") { viewTag: Int, factor: Double ->
+      val webView = webViewFor(viewTag) ?: return@AsyncFunction false
+      ScrollSpeedTouch.apply(webView, factor.toFloat())
+      true
+    }.runOnQueue(Queues.MAIN)
+
+    // B6 #45: the edge that goes forward with gesture navigation ("left", "right", "none"); see ForwardEdge.
+    AsyncFunction("reserveForwardEdge") { viewTag: Int, side: String ->
+      val webView = webViewFor(viewTag) ?: return@AsyncFunction false
+      ForwardEdge.reserve(webView, side)
+    }.runOnQueue(Queues.MAIN)
 
     Function("getNavigationMode") {
       NavigationMode.read(context)
@@ -840,6 +878,11 @@ class VidoraWebModule : Module() {
       // B24 #65: the search widget (before the bookmark shortcut and shared text).
       if (SearchWidget.takeSearchTap(intent)) {
         if (hasSearchWidgetListeners) sendEvent(ON_SEARCH_WIDGET, emptyMap<String, Any>()) else unclaimedSearchWidgetTap = true
+        return@OnNewIntent
+      }
+      // #30: the QR widget.
+      if (QrWidget.takeScanTap(intent)) {
+        if (hasQrWidgetListeners) sendEvent(ON_QR_WIDGET, emptyMap<String, Any>()) else unclaimedQrWidgetTap = true
         return@OnNewIntent
       }
       // B9 #87: a bookmark shortcut tapped while the app runs.

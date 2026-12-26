@@ -1,7 +1,6 @@
 /**
- * B6 #53 Scroll speed. Android sets the speed of a touch fling itself (the WebView's own scroller), so this setting
- * controls what the app scrolls: the starting speed of Auto scroll and how far one Volume-key / button step goes.
- * Pure.
+ * B6 #53 Scroll speed: how far a page moves for the finger (natively, `VidoraWeb.setTouchScrollFactor`), the starting
+ * speed of Auto scroll and how far one Volume-key step goes. Pure.
  */
 
 export type ScrollSpeed = 'slow' | 'normal' | 'fast';
@@ -25,5 +24,17 @@ export function scrollStepFraction(speed: ScrollSpeed): number {
       return 0.95;
     default:
       return 0.85;
+  }
+}
+
+/** How far the page moves for a finger's drag: 1 is Android's own speed, and what Normal leaves untouched. */
+export function touchScrollFactor(speed: ScrollSpeed): number {
+  switch (speed) {
+    case 'slow':
+      return 0.6;
+    case 'fast':
+      return 1.7;
+    default:
+      return 1;
   }
 }

@@ -1,4 +1,3 @@
-import { File } from 'expo-file-system';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { addLinkFromBatch, type BatchLinkResult } from '@/browser/media-actions/batch-add.service';
@@ -9,12 +8,10 @@ import { batchLinksFromText } from '@/downloads/bulk/batch-text';
 import { linkRuleSkip } from '@/downloads/bulk/link-rules';
 import { looksLikePlaylistUrl, parsePlaylist } from '@/downloads/bulk/playlist-parse';
 import { navigation, routePaths } from '@/navigation';
-import { withExpectedSystemScreen } from '@/security/app-lock/expected-system-screen';
 import { useSettingsStore } from '@/store/settings';
 
 import { batchAddPrefill } from './batch-add-prefill';
 
-const MAX_FILE_BYTES = 512 * 1024;
 const MAX_PLAYLIST_BYTES = 2 * 1024 * 1024;
 const PLAYLIST_TIMEOUT_MS = 10_000;
 const MAX_PLAYLISTS_PER_LOAD = 5;
@@ -26,6 +23,9 @@ export type BatchRow = {
   status: 'pending' | 'running' | 'done';
   result: BatchLinkResult | null;
 };
+
+/** Outcomes a second run of the list leaves alone. */
+const SETTLED: ReadonlySet<string> = new Set(['added', 'duplicate']);
 
 export type PlaylistNotice = { kind: 'loaded'; count: number } | { kind: 'stream' | 'none' | 'failed' } | null;
 
@@ -44,27 +44,8 @@ async function readPlaylist(url: string): Promise<string | null> {
   }
 }
 
-export type BatchStartOptions = {
-  /** A subset of `links` to run (the Playlist screen's selection); the whole list by default. */
-  links?: readonly string[];
-  /** Playlist "Cooldown between files": the wait before each link after the first. 0 by default. */
-  cooldownMs?: number;
-};
-
-function wait(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(done, ms);
-    function done() {
-      clearTimeout(timer);
-      signal.removeEventListener('abort', done);
-      resolve();
-    }
-    signal.addEventListener('abort', done);
-  });
-}
-
 /**
- * Batch Add (#292) and Import Links from File (#293), with patterns (#485), include/exclude rules (#505) and
+ * Batch Add (#292), with patterns (#485), include/exclude rules (#505) and
  * playlists with a choice of items (#368, #369). Links run one at a time; leaving the screen stops the run (a link
  * already handed to the engine stays queued there).
  */
@@ -73,7 +54,6 @@ export function useBatchAdd() {
   const [text, setText] = useState(() => batchAddPrefill.take() ?? '');
   const [rows, setRows] = useState<BatchRow[]>([]);
   const [running, setRunning] = useState(false);
-  const [fileError, setFileError] = useState<'too-large' | 'unreadable' | null>(null);
   const [unselected, setUnselected] = useState<ReadonlySet<string>>(() => new Set());
   const [titles, setTitles] = useState<Readonly<Record<string, string>>>({});
   const [playlistBusy, setPlaylistBusy] = useState(false);
@@ -103,30 +83,27 @@ export function useBatchAdd() {
   const selectAll = useCallback(() => setUnselected(new Set()), []);
   const selectNone = useCallback(() => setUnselected(new Set(candidates)), [candidates]);
 
-  const start = useCallback(async (options?: BatchStartOptions) => {
+  const start = useCallback(async () => {
     if (runningRef.current) {
       return;
     }
-    const wanted = options?.links;
-    const chosen = wanted ? links.filter((url) => wanted.includes(url)) : links;
-    const queue = chosen.map((url) => ({ url, mirrors: parsed.mirrors[url] ?? [] }));
+    // Running the list again checks what is left: a link already added is not downloaded a second time.
+    const settled = rows.filter((row) => row.result && SETTLED.has(row.result.outcome));
+    const done = new Set(settled.map((row) => row.url));
+    const queue = links.filter((url) => !done.has(url)).map((url) => ({ url, mirrors: parsed.mirrors[url] ?? [] }));
     if (queue.length === 0) {
       return;
     }
-    const cooldownMs = Math.max(0, options?.cooldownMs ?? 0);
     runningRef.current = true;
     const controller = new AbortController();
     abortRef.current = controller;
     setRunning(true);
-    setRows(queue.map(({ url, mirrors }) => ({ url, mirrors, status: 'pending', result: null })));
+    setRows([...settled, ...queue.map(({ url, mirrors }): BatchRow => ({ url, mirrors, status: 'pending', result: null }))]);
     for (let index = 0; index < queue.length; index += 1) {
-      if (index > 0 && cooldownMs > 0) {
-        await wait(cooldownMs, controller.signal);
-      }
       if (controller.signal.aborted) {
         break;
       }
-      setRows((current) => current.map((row, i) => (i === index ? { ...row, status: 'running' } : row)));
+      setRows((current) => current.map((row, i) => (i === settled.length + index ? { ...row, status: 'running' } : row)));
       let result: BatchLinkResult;
       try {
         result = await addLinkFromBatch(queue[index]!.url, controller.signal, {
@@ -139,14 +116,14 @@ export function useBatchAdd() {
       }
       // Stop while this link was being checked: it was never decided, so it waits like the links after it.
       if (controller.signal.aborted && result.outcome === 'needs-review') {
-        setRows((current) => current.map((row, i) => (i === index ? { ...row, status: 'pending', result: null } : row)));
+        setRows((current) => current.map((row, i) => (i === settled.length + index ? { ...row, status: 'pending', result: null } : row)));
         break;
       }
-      setRows((current) => current.map((row, i) => (i === index ? { ...row, status: 'done', result } : row)));
+      setRows((current) => current.map((row, i) => (i === settled.length + index ? { ...row, status: 'done', result } : row)));
     }
     runningRef.current = false;
     setRunning(false);
-  }, [links, parsed.mirrors, rules, titles]);
+  }, [links, parsed.mirrors, rows, rules, titles]);
 
   const stop = useCallback(() => abortRef.current?.abort(), []);
 
@@ -201,29 +178,16 @@ export function useBatchAdd() {
     setPlaylistBusy(false);
   }, [playlistBusy, playlistLinks]);
 
-  const importFromFile = useCallback(async () => {
-    setFileError(null);
-    try {
-      // The system file picker is part of this action: App Lock does not relock for it (fix/app-lock-grace).
-      const picked = await withExpectedSystemScreen(() => File.pickFileAsync({ mimeTypes: ['text/plain', 'text/*'] }));
-      if (picked.canceled || !picked.result) {
-        return;
-      }
-      const file = picked.result;
-      if (typeof file.size === 'number' && file.size > MAX_FILE_BYTES) {
-        setFileError('too-large');
-        return;
-      }
-      const content = await file.text();
-      setText((current) => (current.trim() ? `${current.trim()}\n${content.slice(0, MAX_FILE_BYTES)}` : content.slice(0, MAX_FILE_BYTES)));
-    } catch {
-      setFileError('unreadable');
-    }
-  }, []);
+  /** Links of this list still to add: none once every one is downloaded or already there. */
+  const remaining = useMemo(() => {
+    const done = new Set(rows.filter((row) => row.result && SETTLED.has(row.result.outcome)).map((row) => row.url));
+    return links.filter((url) => !done.has(url)).length;
+  }, [links, rows]);
 
   return {
     text,
     setText,
+    remaining,
     links,
     candidates,
     truncated: parsed.truncated,
@@ -242,7 +206,5 @@ export function useBatchAdd() {
     start,
     stop,
     openInBrowser,
-    importFromFile,
-    fileError,
   };
 }

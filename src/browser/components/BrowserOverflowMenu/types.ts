@@ -72,6 +72,11 @@ export type BrowserMenuItemModel = {
   showDividerBefore?: boolean;
 };
 
+/** The ⋮ popup also has these, which Page tools leaves to the page itself. */
+export type BrowserPopupItemId = BrowserMenuActionId | 'forward' | 'reload' | 'more_tools';
+
+export type BrowserPopupItem = Omit<BrowserMenuItemModel, 'id'> & { id: BrowserPopupItemId };
+
 export type BrowserOverflowAnchor = {
   x: number;
   y: number;

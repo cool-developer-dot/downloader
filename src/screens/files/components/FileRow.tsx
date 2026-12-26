@@ -1,5 +1,5 @@
 import { memo, useCallback } from 'react';
-import { View } from 'react-native';
+import { Image, View } from 'react-native';
 
 import { Pressable } from '@/components/base/Pressable';
 import { ds, DsIcon, DsIconButton, DsText, DsThumb } from '@/design';
@@ -10,6 +10,7 @@ import { useItemTagsStore, useTagColorsStore } from '@/library/item-organize-sto
 import { useTheme } from '@/hooks/use-theme';
 import { useRtl, useTranslation } from '@/localization';
 
+import { useApkIcon } from '../hooks/use-apk-icon';
 import { fileTypeIcon } from '../utils/file-rows';
 import { ListCardCell } from './ListCardCell';
 
@@ -83,6 +84,7 @@ export const FileRow = memo(function FileRow({
   const tagColors = useTagColorsStore((state) => state.colors);
   const handleMore = useCallback(() => onMore?.(file), [file, onMore]);
   const picture = showThumbnail && file.thumbnailUri ? file.thumbnailUri : null;
+  const apkIcon = useApkIcon(file);
 
   return (
     <ListCardCell first={first} last={last}>
@@ -117,6 +119,8 @@ export const FileRow = memo(function FileRow({
               width={thumbnailSize}
               height={Math.round(thumbnailSize * 0.75)}
             />
+          ) : apkIcon ? (
+            <Image source={{ uri: apkIcon }} style={{ width: ds.size.iconTile, height: ds.size.iconTile, borderRadius: ds.radius.iconTile }} />
           ) : (
             <View
               style={{

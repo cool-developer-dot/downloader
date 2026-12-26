@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useReducer, useState } from 'react';
-import { AccessibilityInfo, Platform, ToastAndroid } from 'react-native';
+import { useLocalSearchParams } from 'expo-router';
+import { Linking } from 'react-native';
 
-import { showAppDialog } from '@/components/modals/app-dialog';
 import { AppModal } from '@/components/modals/AppModal';
 import { DsHeader, DsIcon, DsRow, DsRowGroup, DsScreen, DsSectionLabel } from '@/design';
 import {
@@ -9,27 +9,37 @@ import {
   FILES_SORT_DIRECTIONS,
   FILES_SORT_KEYS,
   FILES_THUMBNAIL_SIZES,
-  FILES_VIEW_MODES,
   GRID_COLUMNS,
   LIST_THUMBNAIL_DP,
-  resetFilesViewSettings,
   setFilesViewSettings,
-  useFilesViewSettings,
   type FilesSortDirection,
   type FilesSortKey,
   type FilesThumbnailSize,
-  type FilesViewMode,
 } from '@/files/ui/files-view-settings';
-import { useTranslation, type TranslationKey } from '@/localization';
+import { DATE_FORMATS, ROOT_FOLDER, setFilesExtras, toggled, useFilesExtra, type DateFormat, type DetailColumn } from '@/files/ui/files-extras';
+import { setFolderLook, useFolderLook, type LookChange } from '@/files/ui/folder-look';
+import { ASSOCIATION_KINDS, type AssociationKind } from '@/files/ui/viewers';
+import { hasNoMedia, setNoMedia } from '@/files/ops/nomedia';
+import { useCustomOrderStore } from '@/files/organize/organize-stores';
+import { rescanLibrary } from '@/files/ui/files-source';
+import { pickTreeFolder } from '@/downloads/v2/tree-export-port';
+import { GuideScreen, useGuideInfo, useGuideSwitches, type GuideBindings } from '@/guide';
+import { intlLocaleForLanguage, translate, useTranslation, type TranslationKey } from '@/localization';
 import { FolderAccessSettingsRow } from '@/files/folder-access/FolderAccessChips';
-import { OpenWithVidoraXRow } from '@/files/open-with/OpenWithVidoraXRow';
-import { fileChecksumPath, navigation, routePaths } from '@/navigation';
+import { fileChecksumPath, filesFolderPath, navigation, routePaths } from '@/navigation';
 import { useAndroidBackHandler } from '@/navigation/hooks';
 import { updateThemePreference } from '@/services/auth/settings.service';
 import { AppearanceSection } from '@/screens/settings/components/AppearanceSection';
 import { selectThemeMode, useThemeStore, type ThemePreference } from '@/store/theme';
 
+import { announce, stoppedByReadOnly } from '@/screens/files/announce';
+import { pickFolder } from '@/screens/files/ask';
+import { PlacesSheet, type Places } from '@/screens/files/browse/PlacesSheet';
+import { useFolderLists } from '@/screens/files/browse/use-folder-lists';
+import { CheckSheet } from '@/screens/files/components/CheckSheet';
 import { FilePickerModal } from '@/screens/files/components/FilePickerModal';
+import { openSelectionDialog, SelectionMoreHost } from '@/screens/files/components/SelectionMoreHost';
+import { formatFileDate } from '@/screens/files/utils/file-rows';
 import { filesCapabilities } from '@/files/api';
 import { keepLabel } from '@/files/ui/bin-labels';
 import { getBinSettings, onBinChanged, setBinSettings } from '@/files/ui/trash-port';
@@ -37,10 +47,6 @@ import { useSaveLocationStore } from '@/downloads/v2/save-location-store';
 
 import { ChoiceSheet, type ChoiceOption } from '../browser-settings/ChoiceSheet';
 
-const VIEW_LABELS: Record<FilesViewMode, TranslationKey> = {
-  list: 'fileManager.viewList',
-  grid: 'fileManager.viewGrid',
-};
 const SIZE_LABELS: Record<FilesThumbnailSize, TranslationKey> = {
   small: 'fileManager.sizeSmall',
   medium: 'fileManager.sizeMedium',
@@ -57,6 +63,7 @@ const DIRECTION_LABELS: Record<FilesSortDirection, TranslationKey> = {
   desc: 'fileManager.sortDescending',
 };
 const THEME_LABELS: Record<ThemePreference, TranslationKey> = {
+  blue: 'settings.themeBlue',
   light: 'settings.themeLight',
   dark: 'settings.themeDark',
   red: 'settings.themeRed',
@@ -65,21 +72,92 @@ const THEME_LABELS: Record<ThemePreference, TranslationKey> = {
   blush: 'settings.themeBlush',
 };
 
-type Sheet = 'view' | 'size' | 'font' | null;
+const DATE_LABELS: Record<DateFormat, TranslationKey> = {
+  auto: 'filesGuide.dateAuto',
+  short: 'filesGuide.dateShort',
+  long: 'filesGuide.dateLong',
+  iso: 'filesGuide.dateIso',
+};
+const ASSOCIATION_LABELS: Record<AssociationKind, TranslationKey> = {
+  image: 'filesTab.images',
+  text: 'filesGuide.kindText',
+  epub: 'filesGuide.kindBook',
+  pdf: 'filesGuide.kindPdf',
+  archive: 'filesGuide.kindArchive',
+};
+
+type Sheet = 'size' | 'font' | 'columns' | 'date' | 'direction' | 'associations' | null;
+
+/** #972: adds or removes the file that hides a folder outside VidoraX from the gallery. */
+async function changeNoMedia(): Promise<void> {
+  if (stoppedByReadOnly()) return;
+  const tree = await pickTreeFolder();
+  if (!tree) return;
+  try {
+    const on = !hasNoMedia(tree);
+    if (!setNoMedia(tree, on)) announce(translate('filesGuide.noMediaRefused'));
+    else announce(translate(on ? 'filesGuide.noMediaOn' : 'filesGuide.noMediaOff'));
+  } catch {
+    announce(translate('filesGuide.noMediaFailed'));
+  }
+}
+
+async function rescanMedia(): Promise<void> {
+  announce(translate('filesGuide.rescanning'));
+  try {
+    await rescanLibrary();
+    announce(translate('filesGuide.rescanned'));
+  } catch {
+    announce(translate('errors.unexpected'));
+  }
+}
+
+/** #954: this folder (or one picked first) keeps the order its files are dragged into. */
+async function changeDragOrder(folderId: string | null): Promise<void> {
+  const id = folderId ?? (await pickFolder(translate('guide.f954')).then((picked) => picked && (picked.id ?? ROOT_FOLDER)));
+  if (!id) return;
+  const on = !(useCustomOrderStore.getState().byFolder[id]?.enabled ?? false);
+  useCustomOrderStore.getState().setEnabled(id, on);
+  announce(translate(on ? 'filesGuide.dragOrderOn' : 'filesGuide.dragOrderOff'));
+  if (!folderId) navigation.push(filesFolderPath(id));
+}
+
+/** #778: the colour of one folder's icon. */
+async function changeFolderColor(folderId: string | null): Promise<void> {
+  const id = folderId ?? (await pickFolder(translate('guide.f778')))?.id;
+  if (id) openSelectionDialog({ kind: 'color', fileIds: [], folderIds: [id], done: () => undefined });
+}
 
 /**
- * Design 27 "File manager settings" (Files F2): Settings → File manager, and the ⚙ of every Files screen but the tab.
- * VIEW: View as, Show thumbnails (+ Thumbnail size while on), Show hidden files, Sort by (its own page: Name / Date /
- * Size / Type, Ascending / Descending, Folders first), Show extensions, Accent color (the app's theme picker). SAFETY:
- * Confirm before delete, for Files, the Player tab and Downloads. Every change applies to the Files lists at once and
- * is kept (`files-view-settings.ts`).
- *
- * Order as in design 27: VIEW, then STORAGE ACCESS (Faran's F15 folder access, F16 "Open videos with VidoraX"), then
- * SAFETY (F8 "Recycle bin", Confirm before delete, F3's "Checksum verify").
+ * Guide screen 27 "File Manager Settings" on design 27: how the lists look (View, Sort, Look), how files behave
+ * (Behaviour), then the app's own Storage access and Safety rows. Opened from a folder (`?folder=`) while folders keep
+ * their own look (#764), the view and the sort are that folder's. Every change applies to the Files lists at once.
  */
 export const FilesSettingsScreen = memo(function FilesSettingsScreen() {
-  const { t } = useTranslation();
-  const settings = useFilesViewSettings();
+  const { t, language } = useTranslation();
+  const locale = intlLocaleForLanguage(language);
+  const { folder } = useLocalSearchParams<{ folder?: string }>();
+  const folderId = folder || null;
+  const settings = useFolderLook(folderId ?? '');
+  const perFolderLook = useFilesExtra('perFolderLook');
+  const forFolder = perFolderLook && folderId !== null;
+  const columns = useFilesExtra('columns');
+  const dateFormat = useFilesExtra('dateFormat');
+  const folderSize = useFilesExtra('folderSize');
+  const itemCount = useFilesExtra('itemCount');
+  const apkIcons = useFilesExtra('apkIcons');
+  const quickShareBar = useFilesExtra('quickShareBar');
+  const openElsewhere = useFilesExtra('openElsewhere');
+  const dragOrder = useCustomOrderStore((state) => (folderId ? (state.byFolder[folderId]?.enabled ?? false) : false));
+  const [today] = useState(() => new Date().toISOString());
+  const [places, setPlaces] = useState<Places | null>(null);
+  const { openQuick } = useFolderLists({ folderId, open: (id) => navigation.push(filesFolderPath(id)), show: setPlaces });
+  const { info, sheet: infoSheet } = useGuideInfo();
+  const switches = useGuideSwitches({
+    f764: { value: perFolderLook, onChange: (next) => setFilesExtras({ perFolderLook: next }), text: t('filesGuide.perFolderText') },
+    f771: { value: folderSize, onChange: (next) => setFilesExtras({ folderSize: next }), text: t('filesGuide.folderSizeText') },
+    f772: { value: itemCount, onChange: (next) => setFilesExtras({ itemCount: next }), text: t('filesGuide.itemCountText') },
+  });
   const themeMode = useThemeStore(selectThemeMode);
   const [sheet, setSheet] = useState<Sheet>(null);
   // F8: the bin's own settings (F13's), shown while its bin is live.
@@ -95,20 +173,6 @@ export const FilesSettingsScreen = memo(function FilesSettingsScreen() {
   const saveLocationFolder = useSaveLocationStore((s) => s.folderName);
   const defaultFolder = saveLocationEnabled && saveLocationFolder ? saveLocationFolder : t('filesTab.vidoraxPath');
   const closeSheet = useCallback(() => setSheet(null), []);
-  const confirmReset = useCallback(async () => {
-    const confirmed = await showAppDialog({
-      title: t('fileManager.resetConfirmTitle'),
-      message: t('fileManager.resetConfirmMessage'),
-      confirmLabel: t('fileManager.resetConfirm'),
-      cancelLabel: t('common.cancel'),
-      variant: 'warning',
-    });
-    if (!confirmed) return;
-    resetFilesViewSettings();
-    if (Platform.OS === 'android') ToastAndroid.show(t('fileManager.resetDone'), ToastAndroid.SHORT);
-    AccessibilityInfo.announceForAccessibility(t('fileManager.resetDone'));
-  }, [t]);
-
   // The Sort by page is part of this screen: Back returns to the settings.
   useAndroidBackHandler({
     enabled: sortPage,
@@ -118,10 +182,6 @@ export const FilesSettingsScreen = memo(function FilesSettingsScreen() {
     },
   });
 
-  const viewOptions = useMemo(
-    (): ChoiceOption<FilesViewMode>[] => FILES_VIEW_MODES.map((mode) => ({ value: mode, label: t(VIEW_LABELS[mode]) })),
-    [t],
-  );
   const sizeLine = useCallback(
     (size: FilesThumbnailSize) =>
       settings.viewMode === 'grid'
@@ -138,6 +198,37 @@ export const FilesSettingsScreen = memo(function FilesSettingsScreen() {
     key: t(SORT_LABELS[settings.sortKey]),
     direction: t(DIRECTION_LABELS[settings.sortDirection]),
   });
+
+  const look = (change: LookChange) => () => setFolderLook(folderId, change);
+  const bindings: GuideBindings<27> = {
+    f761: { onPress: look({ viewMode: 'list' }), selected: settings.viewMode === 'list' },
+    f762: { onPress: look({ viewMode: 'grid' }), selected: settings.viewMode === 'grid' },
+    f763: { onPress: () => setSheet('size'), value: t(SIZE_LABELS[settings.thumbnailSize]), disabled: !settings.showThumbnails },
+    f764: switches.row('f764'),
+    f769: { onPress: () => setSheet('columns'), value: columns.map((column) => t(SORT_LABELS[column])).join(', ') || t('common.off') },
+    f770: { value: settings.showExtensions, onChange: (on) => setFilesViewSettings({ showExtensions: on }), note: t('fileManager.showExtensionsHint') },
+    f771: switches.row('f771'),
+    f772: switches.row('f772'),
+    f773: { onPress: () => setSheet('date'), value: formatFileDate(today, locale, dateFormat) ?? undefined },
+    f765: { onPress: () => setSortPage(true), value: t(SORT_LABELS[settings.sortKey]) },
+    f766: { onPress: () => setSheet('direction'), value: t(DIRECTION_LABELS[settings.sortDirection]) },
+    f767: { value: settings.foldersFirst, onChange: (on) => setFilesViewSettings({ foldersFirst: on }), note: t('fileManager.foldersFirstHint') },
+    f768: { value: settings.showHidden, onChange: (on) => setFilesViewSettings({ showHidden: on }), note: t('fileManager.showHiddenHint') },
+    f775: { onPress: () => setThemeOpen(true), value: t(THEME_LABELS[themeMode]) },
+    f776: { onPress: () => setSheet('font'), value: t(SIZE_LABELS[settings.fontSize]) },
+    f778: { onPress: () => void changeFolderColor(folderId) },
+    f779: { onPress: () => setFilesViewSettings({ showThumbnails: !settings.showThumbnails }), selected: !settings.showThumbnails, hint: t('filesGuide.typeIconsHint') },
+    f780: { onPress: () => setFilesExtras({ apkIcons: !apkIcons }), selected: apkIcons },
+    f978: { onPress: openQuick },
+    f946: { onPress: () => navigation.push(routePaths.downloadSettings), value: defaultFolder, hint: t('fileManager.defaultFolderHint') },
+    f947: { onPress: () => setSheet('associations'), value: openElsewhere.length > 0 ? String(openElsewhere.length) : undefined },
+    f873: { onPress: info('f873', 'filesGuide.defaultAppText', { label: 'filesGuide.openAndroidSettings', run: () => void Linking.openSettings().catch(() => undefined) }) },
+    f964: { onPress: info('f964', 'filesGuide.mouseText') },
+    f954: { onPress: () => void changeDragOrder(folderId), selected: dragOrder },
+    f972: { onPress: info('f972', 'filesGuide.noMediaText', { label: 'filesGuide.chooseFolder', run: () => void changeNoMedia() }) },
+    f973: { onPress: () => void rescanMedia() },
+    f975: { onPress: () => setFilesExtras({ quickShareBar: !quickShareBar }), selected: quickShareBar, hint: t('filesGuide.quickShareHint') },
+  };
 
   const settingsAction = {
     icon: 'settings' as const,
@@ -159,7 +250,7 @@ export const FilesSettingsScreen = memo(function FilesSettingsScreen() {
               title={t(SORT_LABELS[key])}
               trailing={settings.sortKey === key ? check : 'none'}
               accessibilityLabel={settings.sortKey === key ? t('fileManager.selectedA11y', { name: t(SORT_LABELS[key]) }) : t(SORT_LABELS[key])}
-              onPress={() => setFilesViewSettings({ sortKey: key })}
+              onPress={() => setFolderLook(folderId, { sortKey: key })}
               testID={`files-sort-${key}`}
             />
           ))}
@@ -176,7 +267,7 @@ export const FilesSettingsScreen = memo(function FilesSettingsScreen() {
                   ? t('fileManager.selectedA11y', { name: t(DIRECTION_LABELS[direction]) })
                   : t(DIRECTION_LABELS[direction])
               }
-              onPress={() => setFilesViewSettings({ sortDirection: direction })}
+              onPress={() => setFolderLook(folderId, { sortDirection: direction })}
               testID={`files-sort-${direction}`}
             />
           ))}
@@ -195,93 +286,17 @@ export const FilesSettingsScreen = memo(function FilesSettingsScreen() {
   }
 
   return (
-    <DsScreen edges={['top', 'bottom']} testID="files-settings-screen">
-      <DsHeader
-        title={t('fileManager.settingsTitle')}
-        subtitle={t('fileManager.settingsSub')}
-        onBack={() => navigation.back()}
-        action={settingsAction}
-        testID="files-settings-header"
-      />
-
-      <DsSectionLabel first>{t('fileManager.sectionView')}</DsSectionLabel>
-      <DsRowGroup testID="files-settings-view">
-        <DsRow
-          icon="layout-grid"
-          title={t('fileManager.viewAs')}
-          subtitle={t(VIEW_LABELS[settings.viewMode])}
-          onPress={() => setSheet('view')}
-          testID="files-settings-view-as"
-        />
-        <DsRow
-          icon="image"
-          title={t('fileManager.showThumbnails')}
-          toggle={{ value: settings.showThumbnails, onValueChange: (on) => setFilesViewSettings({ showThumbnails: on }) }}
-          testID="files-settings-thumbnails"
-        />
-        {settings.showThumbnails ? (
-          <DsRow
-            icon="sliders-horizontal"
-            title={t('fileManager.thumbnailSize')}
-            subtitle={sizeLine(settings.thumbnailSize)}
-            onPress={() => setSheet('size')}
-            testID="files-settings-thumbnail-size"
-          />
-        ) : null}
-        {/* #776: the Files lists' name and "size · date" text. */}
-        <DsRow
-          icon="text-cursor-input"
-          title={t('fileManager.fontSize')}
-          subtitle={t(SIZE_LABELS[settings.fontSize])}
-          onPress={() => setSheet('font')}
-          testID="files-settings-font-size"
-        />
-        <DsRow
-          icon="eye"
-          title={t('fileManager.showHidden')}
-          toggle={{
-            value: settings.showHidden,
-            onValueChange: (on) => setFilesViewSettings({ showHidden: on }),
-            accessibilityHint: t('fileManager.showHiddenHint'),
-          }}
-          testID="files-settings-hidden"
-        />
-        <DsRow
-          icon="arrow-up-down"
-          title={t('fileManager.sortBy')}
-          subtitle={sortSummary}
-          onPress={() => setSortPage(true)}
-          testID="files-settings-sort"
-        />
-        <DsRow
-          icon="type"
-          title={t('fileManager.showExtensions')}
-          subtitle={t('fileManager.showExtensionsHint')}
-          toggle={{ value: settings.showExtensions, onValueChange: (on) => setFilesViewSettings({ showExtensions: on }) }}
-          testID="files-settings-extensions"
-        />
-        <DsRow
-          icon="folder"
-          title={t('fileManager.defaultFolder', { folder: defaultFolder })}
-          accessibilityHint={t('fileManager.defaultFolderHint')}
-          onPress={() => navigation.push(routePaths.downloadSettings)}
-          testID="files-settings-default-folder"
-        />
-        <DsRow
-          icon="palette"
-          title={t('fileManager.accentColor')}
-          subtitle={t(THEME_LABELS[themeMode])}
-          accessibilityHint={t('fileManager.accentColorHint')}
-          onPress={() => setThemeOpen(true)}
-          testID="files-settings-accent"
-        />
-      </DsRowGroup>
-
-      {/* Faran's F15 (SD card and folders the user picked) and F16 (VidoraX as the app that opens videos). */}
+    <GuideScreen
+      screen={27}
+      title={t('fileManager.settingsTitle')}
+      subtitle={forFolder ? t('filesGuide.folderLookOnly') : t('fileManager.settingsSub')}
+      bindings={bindings}
+      edges={['top', 'bottom']}
+      testID="files-settings-screen">
+      {/* Faran's F15 (SD card and folders the user picked). */}
       <DsSectionLabel>{t('filesCore.storageAccessSection')}</DsSectionLabel>
       <DsRowGroup testID="files-settings-storage-access">
         <FolderAccessSettingsRow />
-        <OpenWithVidoraXRow />
       </DsRowGroup>
 
       <DsSectionLabel>{t('fileManager.sectionSafety')}</DsSectionLabel>
@@ -320,27 +335,57 @@ export const FilesSettingsScreen = memo(function FilesSettingsScreen() {
           onPress={() => setChecksumPickerOpen(true)}
           testID="files-settings-checksum"
         />
-        {/* #950: every setting on this page back to the defaults (asks first; files are not touched). */}
-        <DsRow
-          icon="undo-2"
-          title={t('fileManager.resetSettings')}
-          subtitle={t('fileManager.resetSettingsHint')}
-          onPress={() => void confirmReset()}
-          testID="files-settings-reset"
-        />
       </DsRowGroup>
 
+      {switches.sheet}
+      {infoSheet}
+      <SelectionMoreHost />
+      <PlacesSheet sheet={places} onClose={() => setPlaces(null)} />
+      <CheckSheet
+        visible={sheet === 'columns'}
+        title={t('guide.f769')}
+        note={t('filesGuide.columnsNote')}
+        options={[
+          { value: 'type', label: t('fileManager.sortType') },
+          { value: 'size', label: t('fileManager.sortSize') },
+          { value: 'date', label: t('fileManager.sortDate') },
+        ]}
+        checked={columns}
+        onToggle={(column) => setFilesExtras({ columns: toggled(columns, column) as DetailColumn[] })}
+        onClose={closeSheet}
+      />
+      <CheckSheet
+        visible={sheet === 'associations'}
+        title={t('guide.f947')}
+        note={t('filesGuide.associationsNote')}
+        options={ASSOCIATION_KINDS.map((kind) => ({ value: kind, label: t(ASSOCIATION_LABELS[kind]) }))}
+        checked={openElsewhere as AssociationKind[]}
+        onToggle={(kind) => setFilesExtras({ openElsewhere: toggled(openElsewhere, kind) })}
+        onClose={closeSheet}
+      />
       <ChoiceSheet
-        visible={sheet === 'view'}
-        title={t('fileManager.viewAs')}
-        options={viewOptions}
-        value={settings.viewMode}
-        onSelect={(viewMode) => {
-          setFilesViewSettings({ viewMode });
+        visible={sheet === 'date'}
+        title={t('guide.f773')}
+        options={DATE_FORMATS.map((format) => ({ value: format, label: `${t(DATE_LABELS[format])} · ${formatFileDate(today, locale, format)}` }))}
+        value={dateFormat}
+        onSelect={(value) => {
+          setFilesExtras({ dateFormat: value });
           closeSheet();
         }}
         onClose={closeSheet}
-        testID="files-settings-view-sheet"
+        testID="files-settings-date-sheet"
+      />
+      <ChoiceSheet
+        visible={sheet === 'direction'}
+        title={t('fileManager.sortOrder')}
+        options={FILES_SORT_DIRECTIONS.map((direction) => ({ value: direction, label: t(DIRECTION_LABELS[direction]) }))}
+        value={settings.sortDirection}
+        onSelect={(sortDirection) => {
+          setFolderLook(folderId, { sortDirection });
+          closeSheet();
+        }}
+        onClose={closeSheet}
+        testID="files-settings-direction-sheet"
       />
       <ChoiceSheet
         visible={sheet === 'font'}
@@ -379,6 +424,6 @@ export const FilesSettingsScreen = memo(function FilesSettingsScreen() {
       <AppModal visible={themeOpen} onClose={() => setThemeOpen(false)} title={t('fileManager.accentColor')} showCloseButton testID="files-settings-theme">
         <AppearanceSection themeMode={themeMode} onThemeChange={(mode) => void updateThemePreference(mode)} testID="files-settings-theme-picker" />
       </AppModal>
-    </DsScreen>
+    </GuideScreen>
   );
 });

@@ -37,10 +37,12 @@ function maskedValue(value: string): string {
 export type HeadersModalProps = {
   visible: boolean;
   onClose: () => void;
+  /** The name field's first value (Referer, from its own row). */
+  initialName?: string;
 };
 
 /** Design 44 → Custom headers · Referer (H15, #444): the saved headers, add one (a Referer for instance), remove, clear. */
-export const HeadersModal = memo(function HeadersModal({ visible, onClose }: HeadersModalProps) {
+export const HeadersModal = memo(function HeadersModal({ visible, onClose, initialName = '' }: HeadersModalProps) {
   const { t, rtl } = useTranslation();
   const headers = useNetworkOptionsStore((s) => s.headers);
   const hydrated = useNetworkOptionsStore((s) => s.headersHydrated);
@@ -51,11 +53,11 @@ export const HeadersModal = memo(function HeadersModal({ visible, onClose }: Hea
   useEffect(() => {
     if (visible) {
       void ensureNetworkHeadersHydrated();
-      setName('');
+      setName(initialName);
       setValue('');
       setError(null);
     }
-  }, [visible]);
+  }, [initialName, visible]);
 
   const add = useCallback(() => {
     // Read right before acting: the list may have changed since this was typed.

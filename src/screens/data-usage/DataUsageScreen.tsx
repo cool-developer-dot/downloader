@@ -96,7 +96,7 @@ export const DataUsageScreen = memo(function DataUsageScreen() {
         paddingBottom: 40,
         gap: settingsTokens.spacing.sectionGap,
       }}>
-      <ScreenHeader title={t('dataUsage.title')} showBack onBackPress={goBack} testID="data-usage-header" />
+      <ScreenHeader inset title={t('dataUsage.title')} showBack onBackPress={goBack} testID="data-usage-header" />
 
       <SettingsSection
         testID="data-usage-figures"

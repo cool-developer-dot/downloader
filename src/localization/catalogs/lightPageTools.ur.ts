@@ -25,5 +25,10 @@ export const lightPageToolsUr: CatalogStrings<typeof lightPageToolsEn> = {
   copy: 'کاپی',
   translate: 'ترجمہ',
   selectFirst: 'پہلے صفحے پر متن منتخب کریں',
-  more: 'مزید',
+  sectionPage: 'یہ صفحہ',
+  sectionSave: 'محفوظ اور شیئر کریں',
+  sectionLists: 'میرے صفحات اور ویڈیوز',
+  sectionTab: 'ٹیب اور پروفائل',
+  moreTools: 'مزید ٹولز',
+  moreToolsA11y: 'اس صفحے کے لیے مزید ٹولز',
 };

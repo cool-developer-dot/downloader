@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { Box } from '@/components/base/Box';
@@ -16,9 +16,12 @@ export type AppearanceSectionProps = {
   onThemeChange: (mode: ThemePreference) => void;
   disabled?: boolean;
   testID?: string;
+  /** More of the same card, under the swatches (the language). */
+  children?: ReactNode;
 };
 
 const LABELS: Record<ThemePreference, { label: TranslationKey; a11y: TranslationKey }> = {
+  blue: { label: 'settings.themeBlue', a11y: 'settings.themeBlueA11y' },
   light: { label: 'settings.themeLight', a11y: 'settings.themeLightA11y' },
   dark: { label: 'settings.themeDark', a11y: 'settings.themeDarkA11y' },
   red: { label: 'settings.themeRed', a11y: 'settings.themeRedA11y' },
@@ -98,12 +101,13 @@ const ThemeSwatch = memo(function ThemeSwatch({ mode, selected, disabled, onPres
   );
 });
 
-/** The theme picker: six swatches in the PDF's order (Light, Dark, Red, Cream, Midnight, Blush). */
+/** The theme picker: swatches in the PDF's order (Light, Dark, Red, Cream, Midnight, Blush). */
 export const AppearanceSection = memo(function AppearanceSection({
   themeMode,
   onThemeChange,
   disabled = false,
   testID = 'settings-appearance',
+  children,
 }: AppearanceSectionProps) {
   const settingsTokens = useSettingsTokens();
   const { t, rtl } = useTranslation();
@@ -164,6 +168,7 @@ export const AppearanceSection = memo(function AppearanceSection({
           ))}
         </View>
       </View>
+      {children}
     </SettingsSection>
   );
 });

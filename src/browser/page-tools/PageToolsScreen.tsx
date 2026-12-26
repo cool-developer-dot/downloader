@@ -1,91 +1,39 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, Share, ToastAndroid } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 
-import { ActionSheetModal } from '@/components/bottom-sheets/ActionSheetModal';
-import type { ActionSheetItem } from '@/components/bottom-sheets/ActionSheet';
-import { DsChip, DsChipRow, DsHeader, DsRow, DsRowGroup, DsScreen, DsSectionLabel, type DsIconName } from '@/design';
+import { findInPage } from '@/browser/find/find-in-page.service';
+import { ReaderAppearanceSheet } from '@/browser/reader/components/ReaderAppearanceSheet';
+import { selectionMenuService } from '@/browser/selection/selection-menu.service';
+import { GuideOther, GuideScreen, type GuideBindings } from '@/guide';
 import { useBrowserMenuActions } from '@/browser/components/BrowserOverflowMenu/browser-menu-actions';
+import { PAGE_TOOL_SECTIONS } from '@/browser/components/BrowserOverflowMenu/menu-layout';
 import type { BrowserMenuActionId, BrowserMenuFeedback } from '@/browser/components/BrowserOverflowMenu/types';
 import { isIncognitoTabId } from '@/browser/incognito/incognito-state';
-import { normalizeForceDark, normalizeTextZoom, parseSiteDisplays } from '@/browser/page-display/page-display-settings';
+import { normalizeTextZoom, parseSiteDisplays } from '@/browser/page-display/page-display-settings';
 import { pageDisplayRequests } from '@/browser/page-display/page-display-requests';
 import { siteKey } from '@/browser/privacy/privacy-settings';
-import { useReaderAvailable } from '@/browser/reader/reader-mode.service';
-import { requestAddressBarFocus } from '@/browser/services/address-bar-focus';
+import { readerMode, useReaderAvailable } from '@/browser/reader/reader-mode.service';
 import { selectCurrentUrl, selectDesktopMode, useBrowserStore } from '@/browser/stores';
 import { extractPageHostname, isValidBrowserPageUrl } from '@/browser/utils';
-import { useTranslation } from '@/localization';
-import { navigation, routePaths } from '@/navigation';
+import { useTranslation, type TranslationKey } from '@/localization';
+import { navigation } from '@/navigation';
 import { useSettingsStore } from '@/store/settings';
 
+import { PageImagesSheet } from './PageImagesSheet';
 import { buildTranslateTextUrl, openTabAfterCurrent, requestPageSelection, searchSelection } from './page-selection.service';
 
-/** The design's rows cover these menu actions; everything else the menu offered is listed under MORE. */
-const DESIGN_ROWS: ReadonlySet<BrowserMenuActionId> = new Set<BrowserMenuActionId>([
-  'find_in_page',
-  'reader_mode',
-  'desktop_site',
-  'page_display',
-  'highlights_page',
-  'draw',
-  'screenshot',
-  'full_page',
-  'print_page',
-  'save_offline',
-  // The header's ⚙ opens Browser settings; the app's Settings is a tab of the bottom bar.
-  'settings',
-]);
-
-const MORE_ICONS: Record<BrowserMenuActionId, DsIconName> = {
-  profile: 'user',
-  active_downloads: 'download',
-  recent_downloads: 'file-down',
-  grab_links: 'link',
-  continue_watching: 'circle-play',
-  recently_watched: 'clock',
-  history: 'history',
-  bookmarks: 'bookmark',
-  new_tab: 'plus',
-  new_incognito_tab: 'venetian-mask',
-  reopen_closed_tab: 'undo-2',
-  duplicate_tab: 'copy',
-  move_to_window: 'app-window',
-  add_bookmark: 'star',
-  reading_list_add: 'book-open',
-  copy_link: 'link',
-  share: 'share-2',
-  qr_code: 'qr-code',
-  save_page_note: 'notebook-pen',
-  notes: 'notebook',
-  saved_pages: 'archive',
-  highlights_page: 'highlighter',
-  highlights: 'highlighter',
-  draw: 'pencil',
-  watch_page: 'bell',
-  devtools: 'code',
-  search_site: 'search',
-  translate: 'languages',
-  find_in_page: 'search',
-  reader_mode: 'file-text',
-  page_display: 'type',
-  hard_reload: 'refresh-cw',
-  scroll_top: 'arrow-up-to-line',
-  scroll_bottom: 'arrow-down-to-line',
-  auto_scroll: 'scroll-text',
-  desktop_site: 'monitor',
-  open_external: 'external-link',
-  screenshot: 'camera',
-  full_page: 'image',
-  print_page: 'printer',
-  save_offline: 'download',
-  save_site: 'globe',
-  downloads: 'download',
-  settings: 'settings',
-  exit: 'log-out',
+const SECTION_LABELS: Record<(typeof PAGE_TOOL_SECTIONS)[number]['id'], TranslationKey> = {
+  page: 'lightPageTools.sectionPage',
+  save: 'lightPageTools.sectionSave',
+  lists: 'lightPageTools.sectionLists',
+  tab: 'lightPageTools.sectionTab',
 };
 
-type Sheet = 'annotate' | 'capture' | null;
+/** These open a screen of their own (a `>` row); the others act on the page at once (TAP). */
+const OPENS_A_SCREEN = new Set<string>(['saved_pages', 'notes', 'highlights', 'continue_watching', 'recently_watched', 'profile', 'devtools', 'grab_links', 'save_site', 'qr_code']);
+
+type Sheet = 'reader' | 'images' | null;
 
 function toast(message: string): void {
   ToastAndroid.show(message, ToastAndroid.SHORT);
@@ -93,9 +41,9 @@ function toast(message: string): void {
 }
 
 /**
- * Design 3 "Browser · Page menu" — the Page tools screen that replaces the ⋮ popup: the design's rows over the
- * browser menu's actions (`useBrowserMenuActions`), the "Selected text" chips, and under MORE every other action the
- * menu offered, in the menu's order.
+ * Guide screen 3 "Page menu", from "More tools" in the ⋮: Find in Page in the top bar, its options, Reading, Capture &
+ * save and Selected text over the browser menu's actions (`useBrowserMenuActions`); then the other actions under the
+ * headings they belong to (`menu-layout.ts`). What the ⋮ menu itself holds isn't repeated here, except Desktop site.
  */
 export const PageToolsScreen = memo(function PageToolsScreen() {
   const { t, language } = useTranslation();
@@ -111,7 +59,7 @@ export const PageToolsScreen = memo(function PageToolsScreen() {
   const update = useSettingsStore((s) => s.updateSetting);
   const globalZoom = normalizeTextZoom(useSettingsStore((s) => s.pageTextZoom));
   const sitesRaw = useSettingsStore((s) => s.pageDisplaySites);
-  const forceDark = normalizeForceDark(useSettingsStore((s) => s.pageForceDark));
+  const highlights = useSettingsStore((s) => s.pageHighlights !== false);
   const site = siteKey(currentUrl);
   const textZoom = useMemo(() => {
     const own = site ? parseSiteDisplays(sitesRaw)[site]?.textZoom : undefined;
@@ -181,149 +129,84 @@ export const PageToolsScreen = memo(function PageToolsScreen() {
     pageDisplayRequests.open();
   }, [back]);
 
-  const openCalculator = useCallback(() => {
-    requestAddressBarFocus();
-    back();
-  }, [back]);
-
-  const openSettings = useCallback(() => navigation.push(routePaths.browserSettings), []);
-
-  const annotateActions = useMemo(
-    (): ActionSheetItem[] => [
-      { id: 'highlights_page', label: t('browserAnnotate.onThisPage'), onPress: () => handleItemPress('highlights_page') },
-      { id: 'draw', label: t('browserAnnotate.draw'), onPress: () => handleItemPress('draw') },
-    ],
-    [handleItemPress, t],
-  );
-  const captureActions = useMemo(
-    (): ActionSheetItem[] => [
-      { id: 'print_page', label: t('browserCapture.print'), onPress: () => handleItemPress('print_page') },
-      { id: 'full_page', label: t('browserCapture.fullPage'), onPress: () => handleItemPress('full_page') },
-      { id: 'screenshot', label: t('browserCapture.screenshot'), onPress: () => handleItemPress('screenshot') },
-    ],
-    [handleItemPress, t],
+  const sections = useMemo(
+    () =>
+      PAGE_TOOL_SECTIONS.map(({ id, items: ids }) => ({
+        id,
+        items: ids.map((itemId) => items.find((item) => item.id === itemId)).filter((item) => item != null),
+      })),
+    [items],
   );
 
-  const moreItems = useMemo(() => items.filter((item) => !DESIGN_ROWS.has(item.id)), [items]);
+  const find = useSyncExternalStore(findInPage.subscribe, findInPage.getState, findInPage.getState);
+  const findOptions = findInPage.getOptions();
+  const pageOnly = !hasPage ? { disabled: true, hint: t('guideNotes.openPageFirst') } : {};
+  const saveOnly = !hasPage || incognito ? { disabled: true, hint: t(hasPage ? 'browserAnnotate.watchIncognito' : 'guideNotes.openPageFirst') } : {};
+  const openFind = { onPress: () => handleItemPress('find_in_page'), ...pageOnly };
+  const reader = (readAloud: boolean) => ({
+    onPress: () => {
+      back();
+      readerMode.open({ readAloud });
+    },
+    disabled: !hasPage || !readerAvailable,
+    note: hasPage && !readerAvailable ? t('browserReader.notArticle') : undefined,
+  });
+
+  const bindings: GuideBindings<3> = {
+    f66: { ...openFind, testID: 'page-tools-find' },
+    f67: { ...openFind, hint: t('guideNotes.matchCount') },
+    f68: { ...openFind, hint: t('guideNotes.matchStep') },
+    f69: { value: find.open ? find.matchCase : findOptions.matchCase, onChange: (next) => findInPage.setOptions({ matchCase: next }) },
+    f70: { value: find.open ? find.wholeWord : findOptions.wholeWord, onChange: (next) => findInPage.setOptions({ wholeWord: next }) },
+    f71: { value: findOptions.highlightAll, onChange: (next) => findInPage.setOptions({ highlightAll: next }) },
+    f161: { ...reader(false), testID: 'page-tools-reader' },
+    f172: { onPress: () => setSheet('reader') },
+    f173: { ...reader(true), testID: 'page-tools-read-aloud' },
+    f261: {
+      value: highlights,
+      onChange: (next) => {
+        update('pageHighlights', next);
+        selectionMenuService.start();
+      },
+      note: t('guideNotes.highlights'),
+    },
+    f279: { onPress: () => handleItemPress('draw'), ...saveOnly },
+    f174: { onPress: () => handleItemPress('screenshot'), ...saveOnly },
+    f175: { onPress: () => handleItemPress('full_page'), ...saveOnly },
+    f176: { onPress: () => handleItemPress('print_page'), ...saveOnly, hint: t('guideNotes.saveAsPdf') },
+    f177: { onPress: () => handleItemPress('print_page'), ...saveOnly },
+    f178: { onPress: () => handleItemPress('save_offline'), ...saveOnly, testID: 'page-tools-save-offline' },
+    f280: { onPress: () => setSheet('images'), ...pageOnly },
+    f72: { onPress: searchSelected, testID: 'page-tools-search' },
+    f73: { onPress: copySelection, testID: 'page-tools-copy' },
+    f74: { onPress: shareSelection, testID: 'page-tools-share' },
+    xTranslateSelection: { onPress: translateSelected, testID: 'page-tools-translate' },
+  };
 
   return (
-    <DsScreen testID="page-tools-screen">
-      <DsHeader
-        title={t('lightPageTools.title')}
-        subtitle={hasPage && host ? host : t('lightPageTools.home')}
-        action={{ icon: 'settings', accessibilityLabel: t('lightPageTools.settingsA11y'), onPress: openSettings, testID: 'page-tools-settings' }}
+    <GuideScreen screen={3} bindings={bindings} subtitle={hasPage && host ? host : t('lightPageTools.home')} testID="page-tools-screen">
+      <GuideOther
+        items={[
+          { id: 'page-tools-desktop', label: t('lightPageTools.desktopSite'), value: desktopMode, onChange: toggleDesktop, disabled: !hasPage },
+          { id: 'page-tools-text-size', label: t('lightPageTools.textSize'), value: `${textZoom}%`, onPress: openPageDisplay, disabled: !hasPage },
+          { id: 'page-tools-highlights-page', label: t('browserAnnotate.onThisPage'), onPress: () => handleItemPress('highlights_page'), ...saveOnly },
+        ]}
       />
-      <DsRowGroup testID="page-tools-rows">
-        <DsRow
-          icon="search"
-          title={t('lightPageTools.findInPage')}
-          subtitle={t('lightPageTools.findInPageHint')}
-          onPress={() => handleItemPress('find_in_page')}
-          disabled={!hasPage}
-          testID="page-tools-find"
+      {sections.map((section) => (
+        <GuideOther
+          key={section.id}
+          heading={t(SECTION_LABELS[section.id])}
+          items={section.items.map((item) => ({
+            id: `page-tools-more-${item.id}`,
+            label: item.label,
+            onPress: () => handleItemPress(item.id as BrowserMenuActionId),
+            disabled: !item.enabled,
+            control: OPENS_A_SCREEN.has(item.id) ? 'row' : 'button',
+          }))}
         />
-        <DsRow
-          icon="file-text"
-          title={t('lightPageTools.readerMode')}
-          subtitle={t('lightPageTools.readerModeHint')}
-          onPress={() => handleItemPress('reader_mode')}
-          disabled={!hasPage || !readerAvailable}
-          accessibilityHint={readerAvailable ? undefined : t('browserReader.notArticle')}
-          testID="page-tools-reader"
-        />
-        <DsRow
-          icon="monitor"
-          title={t('lightPageTools.desktopSite')}
-          subtitle={t('lightPageTools.desktopSiteHint')}
-          toggle={{ value: desktopMode, onValueChange: toggleDesktop, accessibilityLabel: t('browser.desktopSiteA11y') }}
-          disabled={!hasPage}
-          testID="page-tools-desktop"
-        />
-        <DsRow
-          icon="type"
-          title={t('lightPageTools.textSize')}
-          subtitle={t('lightPageTools.textSizeHint')}
-          value={`${textZoom}%`}
-          onPress={openPageDisplay}
-          disabled={!hasPage}
-          accessibilityLabel={`${t('lightPageTools.textSize')}, ${t('browserPageDisplay.percentA11y', { value: textZoom })}`}
-          testID="page-tools-text-size"
-        />
-        <DsRow
-          icon="pencil"
-          title={t('lightPageTools.highlightDraw')}
-          subtitle={t('lightPageTools.highlightDrawHint')}
-          onPress={() => setSheet('annotate')}
-          disabled={!hasPage || incognito}
-          testID="page-tools-annotate"
-        />
-        <DsRow
-          icon="file-text"
-          title={t('lightPageTools.savePdf')}
-          subtitle={t('lightPageTools.savePdfHint')}
-          onPress={() => setSheet('capture')}
-          disabled={!hasPage || incognito}
-          testID="page-tools-capture"
-        />
-        <DsRow
-          icon="download"
-          title={t('lightPageTools.saveOffline')}
-          onPress={() => handleItemPress('save_offline')}
-          disabled={!hasPage || incognito}
-          testID="page-tools-save-offline"
-        />
-        <DsRow
-          icon="moon"
-          title={t('lightPageTools.nightLight')}
-          subtitle={t('lightPageTools.nightLightHint')}
-          toggle={{
-            value: forceDark !== 'off',
-            onValueChange: (next) => update('pageForceDark', next ? 'on' : 'off'),
-            accessibilityLabel: t('browserPageDisplay.forceDark'),
-          }}
-          onPress={openPageDisplay}
-          testID="page-tools-night-light"
-        />
-        <DsRow icon="cpu" title={t('lightPageTools.calculator')} onPress={openCalculator} testID="page-tools-calculator" />
-      </DsRowGroup>
-
-      <DsSectionLabel>{t('lightPageTools.selectedText')}</DsSectionLabel>
-      <DsChipRow testID="page-tools-selection-chips">
-        <DsChip label={t('lightPageTools.copy')} selected onPress={copySelection} testID="page-tools-copy" />
-        <DsChip label={t('common.share')} onPress={shareSelection} testID="page-tools-share" />
-        <DsChip label={t('common.search')} onPress={searchSelected} testID="page-tools-search" />
-        <DsChip label={t('lightPageTools.translate')} onPress={translateSelected} testID="page-tools-translate" />
-      </DsChipRow>
-
-      <DsSectionLabel>{t('lightPageTools.more')}</DsSectionLabel>
-      <DsRowGroup testID="page-tools-more">
-        {moreItems.map((item) => (
-          <DsRow
-            key={item.id}
-            icon={item.id === 'auto_scroll' && item.icon === 'stop' ? 'pause' : MORE_ICONS[item.id]}
-            title={item.label}
-            onPress={() => handleItemPress(item.id)}
-            disabled={!item.enabled}
-            accessibilityLabel={item.accessibilityLabel}
-            testID={`page-tools-more-${item.id}`}
-          />
-        ))}
-      </DsRowGroup>
-
-      <ActionSheetModal
-        visible={sheet === 'annotate'}
-        title={t('lightPageTools.highlightDraw')}
-        actions={annotateActions}
-        onClose={closeSheet}
-        testID="page-tools-annotate-sheet"
-      />
-      <ActionSheetModal
-        visible={sheet === 'capture'}
-        title={t('lightPageTools.savePdf')}
-        actions={captureActions}
-        onClose={closeSheet}
-        testID="page-tools-capture-sheet"
-      />
-    </DsScreen>
+      ))}
+      <ReaderAppearanceSheet visible={sheet === 'reader'} onClose={closeSheet} />
+      <PageImagesSheet visible={sheet === 'images'} onClose={closeSheet} />
+    </GuideScreen>
   );
 });

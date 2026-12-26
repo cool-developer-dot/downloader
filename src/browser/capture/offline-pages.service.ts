@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import * as Crypto from 'expo-crypto';
 import { getVidoraWeb, isVidoraWebAvailable } from '@modules/vidorax-web';
 
-import { loadUrlActiveTab } from '@/browser/services';
+import { openInTab } from '@/browser/services/pasted-link.service';
 import { useBrowserStore } from '@/browser/stores';
 import { isValidBrowserPageUrl } from '@/browser/utils';
 import { getTabWebViewTag } from '@/browser/webview/webview-view-tags';
@@ -136,5 +136,5 @@ export async function openReadingListUri(uri: string, openOnline: (url: string) 
 }
 
 export function openSavedPageOnline(page: SavedPage): void {
-  loadUrlActiveTab(page.url);
+  openInTab(page.url);
 }

@@ -8,7 +8,7 @@ export const lightSearchUr: CatalogStrings<typeof lightSearchEn> = {
   micA11y: 'آواز سے تلاش',
   clearA11y: 'صاف کریں',
   suggestions: 'تجاویز',
-  urlAutocomplete: 'پتے کی تکمیل',
+  changeEngine: 'سرچ انجن بدلتا ہے',
   openSuggestionA11y: '{title} کھولیں',
   shortcuts: 'تلاش کے شارٹ کٹ',
   shortcutA11y: '{name} سے تلاش کریں',

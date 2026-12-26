@@ -3,10 +3,14 @@
  * verification a pasted link gets — YouTube, private hosts, DRM and live are refused there as everywhere), and,
  * when it finds exactly one verified video, through the normal download path at the default quality
  * (`enqueueBrowserMediaDownload` → handoff → the engine's atomic duplicate check). Nothing is published to a tab.
+ *
+ * A link to any other file (a document, a picture, a song, an archive…) is saved as it is, like the browser does with
+ * it (`plain-file-link.ts`); apps and programs are left for the browser, which asks first.
  */
 
 import { sizeAllowed, type LinkRules } from '@/downloads/bulk/link-rules';
-import type { PageFetchRequest } from '@modules/vidorax-media/src/VidoraMedia.types';
+import type { PageFetchRequest, PageFetchResult } from '@modules/vidorax-media/src/VidoraMedia.types';
+import { getVidoraWeb, isVidoraWebAvailable } from '@modules/vidorax-web';
 
 import { buildBrowserUserAgent } from '@/browser/constants/user-agent';
 import {
@@ -16,6 +20,14 @@ import {
   shouldRetryBatchCheck,
   type BatchOutcome,
 } from '@/browser/services/link-intake';
+import {
+  engineLeavesFile,
+  isTextFile,
+  namesVideoFile,
+  plainFileVerdict,
+  type FirstRead,
+  type PlainFileVerdict,
+} from '@/browser/services/plain-file-link';
 import { getV2Engine } from '@/downloads/v2/engine-port';
 import { startFtpDownload, type FtpStartOutcome } from '@/downloads/v2/ftp-download';
 import { ftpLinkWithoutCredentials, isFtpLink } from '@/downloads/v2/sources';
@@ -119,6 +131,8 @@ async function addPageLink(url: string, signal: AbortSignal, options: BatchLinkO
     return { url, outcome: 'needs-review', detail: 'UNAVAILABLE', title: null, downloadId: null };
   }
 
+  // What the link itself turned out to be (the tab read; the desktop and player reads are about a page).
+  let firstRead: FirstRead | null = null;
   const analyze = () => analyzePastedLink<DirectOffer>({
     url,
     signal,
@@ -134,7 +148,20 @@ async function addPageLink(url: string, signal: AbortSignal, options: BatchLinkO
           timeoutMs: mode === 'tab' ? TAB_FETCH_TIMEOUT_MS : OTHER_FETCH_TIMEOUT_MS,
           maxBytes: PAGE_MAX_BYTES,
         };
-        return engine.fetchPage!(request);
+        const fetched = await engine.fetchPage!(request);
+        if (mode !== 'tab') {
+          return fetched;
+        }
+        // A video sent as a generic binary is still checked as a video: the engine reads its first bytes.
+        if (fetched.kind === 'failure' && fetched.code === 'UNSUPPORTED_CONTENT' && namesVideoFile(url)) {
+          firstRead = { kind: 'media', contentType: null };
+          return { kind: 'media', finalUrl: url, status: 200, contentType: null, contentLength: null, redirects: fetched.redirects, elapsedMs: fetched.elapsedMs };
+        }
+        firstRead = firstReadOf(fetched);
+        // A text file (`data.json`, `notes.txt`) is the file the user wants, not a page to look for a video in.
+        return fetched.kind === 'document' && isTextFile(fetched.contentType, [fetched.finalUrl, url])
+          ? { kind: 'failure', code: 'UNSUPPORTED_CONTENT', status: fetched.status, redirects: fetched.redirects, elapsedMs: fetched.elapsedMs }
+          : fetched;
       },
       verify: ({ candidates, pageUrl, extraction, signal: verifySignal }) =>
         verifyDirectCandidates(
@@ -164,6 +191,13 @@ async function addPageLink(url: string, signal: AbortSignal, options: BatchLinkO
   // The server says the link is gone (404 / 410): nothing to review in the browser, so it is not offered there.
   if (!signal.aborted && result.status === 'UNRESOLVED' && (result.reason === 'HTTP_404' || result.reason === 'HTTP_410')) {
     return { url, outcome: 'refused', detail: 'NOT_FOUND', title, downloadId: null };
+  }
+  if (!signal.aborted) {
+    const file = plainFileVerdict({ url, finalUrl: result.finalUrl, read: firstRead, analysisStatus: result.status });
+    const media = (firstRead as FirstRead | null)?.kind === 'media';
+    if (file && (file.kind !== 'save' || !media || engineLeavesFile(await probeFile(result.finalUrl ?? url)))) {
+      return addPlainFile(url, file);
+    }
   }
   if (result.status !== 'SUPPORTED' || !result.offer || signal.aborted) {
     return {
@@ -198,6 +232,37 @@ async function addPageLink(url: string, signal: AbortSignal, options: BatchLinkO
     title,
     downloadId: enqueue.ok ? (enqueue.downloadId ?? null) : null,
   };
+}
+
+/** The engine's own look at a media file the video check refused; null when it could not look. */
+async function probeFile(url: string) {
+  const engine = getV2Engine();
+  try {
+    return engine ? await engine.probe({ url, request: { useCookies: !isIncognitoInFront() } }) : null;
+  } catch {
+    return null;
+  }
+}
+
+function firstReadOf(fetched: PageFetchResult): FirstRead {
+  if (fetched.kind !== 'failure') {
+    return { kind: fetched.kind, contentType: fetched.contentType };
+  }
+  return { kind: fetched.code === 'UNSUPPORTED_CONTENT' ? 'other' : 'failed', contentType: null };
+}
+
+/** Saves a plain file through Android's DownloadManager (the phone's Downloads; Files lists it). */
+async function addPlainFile(url: string, file: PlainFileVerdict): Promise<BatchLinkResult> {
+  const result = (outcome: BatchOutcome, detail: string): BatchLinkResult => ({ url, outcome, detail, title: file.fileName, downloadId: null });
+  if (file.kind === 'protected') {
+    return result('refused', 'PROTECTED_FILE');
+  }
+  // An app or program needs the browser's warning; an incognito download needs that session's own cookies (B11).
+  if (file.kind === 'confirm' || isIncognitoInFront()) {
+    return result('needs-review', file.kind === 'confirm' ? 'PROGRAM_FILE' : 'UNRESOLVED');
+  }
+  const started = isVidoraWebAvailable() ? await getVidoraWeb().startSystemDownload(url, null, null, null).catch(() => false) : false;
+  return started ? result('added', 'FILE_SAVED') : result('needs-review', 'UNAVAILABLE');
 }
 
 function abortableDelay(ms: number, signal: AbortSignal): Promise<void> {

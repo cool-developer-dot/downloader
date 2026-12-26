@@ -189,6 +189,8 @@ export const NEVER_IN_BACKUP: readonly string[] = [
   mmkvKeys.favoritesPerItemMigratedV1,
   mmkvKeys.downloadNotificationEvents,
   mmkvKeys.inAppReview,
+  mmkvKeys.kidsMode,
+  mmkvKeys.backupPlan,
 ];
 
 /**

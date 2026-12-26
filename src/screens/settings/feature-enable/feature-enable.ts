@@ -25,7 +25,7 @@ export type EnableSpec = {
 };
 
 export const ENABLE_FEATURES: Readonly<Record<EnableFeature, EnableSpec>> = {
-  liveRecording: { title: 'featureEnable.liveRecording', route: '/downloads/settings', setting: 'liveRecording' },
+  liveRecording: { title: 'featureEnable.liveRecording', route: '/downloads/live-convert', setting: 'liveRecording' },
   remoteControl: { title: 'featureEnable.remoteControl', route: '/remote-control', setting: null },
   subtitles: { title: 'featureEnable.subtitles', route: '/downloads/settings', setting: null },
 };

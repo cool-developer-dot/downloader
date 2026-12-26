@@ -102,7 +102,48 @@ export function selectGrabbedLinks(raw: readonly unknown[], pageUrl: string, max
   return out;
 }
 
-type PendingGrab = { resolve: (links: string[] | null) => void; timer: ReturnType<typeof setTimeout> };
+/**
+ * #280 "Download Images": the script that asks the page for its pictures — what each `<img>` shows now, at least
+ * `PAGE_IMAGE_MIN_SIDE` px on both sides (so no icons or tracking dots), answered like the links above.
+ */
+export const PAGE_IMAGE_MIN_SIDE = 80;
+export function buildPageImagesScript(requestId: string): string {
+  return `(function(){
+  try {
+    var links = [], seen = {}, chars = 0, images = document.images;
+    for (var i = 0; i < images.length && links.length < ${PAGE_LINKS_MAX_RAW}; i++) {
+      var node = images[i];
+      var url = String(node.currentSrc || node.src || '');
+      if (!/^https?:/i.test(url) || url.length > ${PAGE_LINK_MAX_LENGTH} || seen[url]) continue;
+      if (node.naturalWidth < ${PAGE_IMAGE_MIN_SIDE} || node.naturalHeight < ${PAGE_IMAGE_MIN_SIDE}) continue;
+      if (chars + url.length > ${PAGE_LINKS_MAX_CHARS}) break;
+      seen[url] = true;
+      chars += url.length;
+      links.push(url);
+    }
+    window.ReactNativeWebView.postMessage(JSON.stringify({
+      channel: ${JSON.stringify(BROWSER_CHROME_CHANNEL)},
+      type: 'page_links',
+      payload: { requestId: ${JSON.stringify(requestId)}, pageUrl: String(location.href), links: links },
+      ts: Date.now()
+    }));
+  } catch (e) {}
+  return true;
+})();`;
+}
+
+/** Pure: the pictures the sheet offers — http(s) addresses the app may fetch, each once, in page order. */
+export function selectPageImages(raw: readonly unknown[], pageUrl: string): string[] {
+  const out = new Set<string>();
+  for (const value of raw) {
+    const url = typeof value === 'string' ? resolvePageUrl(value, pageUrl) : null;
+    if (url && url.length <= PAGE_LINK_MAX_LENGTH && classifyIntakeLink(url) === 'ok') out.add(url);
+  }
+  return [...out];
+}
+
+type Select = (raw: readonly unknown[], pageUrl: string) => string[];
+type PendingGrab = { select: Select; resolve: (links: string[] | null) => void; timer: ReturnType<typeof setTimeout> };
 
 const pending = new Map<string, PendingGrab>();
 let sequence = 0;
@@ -115,7 +156,7 @@ export function receivePageLinks(requestId: string, pageUrl: string, links: read
   }
   pending.delete(requestId);
   clearTimeout(waiting.timer);
-  waiting.resolve(selectGrabbedLinks(links, pageUrl));
+  waiting.resolve(waiting.select(links, pageUrl));
   return true;
 }
 
@@ -126,6 +167,20 @@ export type PageScriptTarget = { injectJavaScript: (script: string) => void };
  * has none), or null when the page did not answer within `timeoutMs` (still loading, or no page script ran).
  */
 export function grabPageLinks(target: PageScriptTarget | null | undefined, timeoutMs = 4_000): Promise<string[] | null> {
+  return askPage(target, buildPageLinkGrabberScript, selectGrabbedLinks, timeoutMs);
+}
+
+/** The same for the page's pictures (#280). */
+export function grabPageImages(target: PageScriptTarget | null | undefined, timeoutMs = 4_000): Promise<string[] | null> {
+  return askPage(target, buildPageImagesScript, selectPageImages, timeoutMs);
+}
+
+function askPage(
+  target: PageScriptTarget | null | undefined,
+  script: (requestId: string) => string,
+  select: Select,
+  timeoutMs: number,
+): Promise<string[] | null> {
   if (!target) {
     return Promise.resolve(null);
   }
@@ -136,9 +191,9 @@ export function grabPageLinks(target: PageScriptTarget | null | undefined, timeo
       pending.delete(requestId);
       resolve(null);
     }, timeoutMs);
-    pending.set(requestId, { resolve, timer });
+    pending.set(requestId, { select, resolve, timer });
     try {
-      target.injectJavaScript(buildPageLinkGrabberScript(requestId));
+      target.injectJavaScript(script(requestId));
     } catch {
       pending.delete(requestId);
       clearTimeout(timer);

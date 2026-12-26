@@ -4,13 +4,13 @@
 
 import type { ThemeMode } from './colors';
 
-/** User-selectable persisted preference: the six themes of the design, in the PDF's order. */
-export type ThemePreference = 'light' | 'dark' | 'red' | 'cream' | 'midnight' | 'blush';
+/** User-selectable persisted preference: the six design themes in the PDF's order, then Blue (the placement guide's colours). */
+export type ThemePreference = 'light' | 'dark' | 'red' | 'cream' | 'midnight' | 'blush' | 'blue';
 
 /** First-run / missing / malformed preference default. */
 export const DEFAULT_THEME_PREFERENCE: ThemePreference = 'light';
 
-export const THEME_PREFERENCES: readonly ThemePreference[] = ['light', 'dark', 'red', 'cream', 'midnight', 'blush'] as const;
+export const THEME_PREFERENCES: readonly ThemePreference[] = ['light', 'dark', 'red', 'cream', 'midnight', 'blush', 'blue'] as const;
 
 export function isThemePreference(value: unknown): value is ThemePreference {
   return typeof value === 'string' && (THEME_PREFERENCES as readonly string[]).includes(value);

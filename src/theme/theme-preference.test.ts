@@ -19,8 +19,8 @@ describe('theme preference', () => {
     }
   });
 
-  test('the six design themes survive a round trip, in the PDF order', () => {
-    assert.deepEqual([...THEME_PREFERENCES], ['light', 'dark', 'red', 'cream', 'midnight', 'blush']);
+  test('the six design themes and Blue survive a round trip, in order', () => {
+    assert.deepEqual([...THEME_PREFERENCES], ['light', 'dark', 'red', 'cream', 'midnight', 'blush', 'blue']);
     for (const preference of THEME_PREFERENCES) {
       assert.equal(normalizeThemePreference(preference), preference);
       assert.equal(isThemePreference(preference), true);
@@ -39,6 +39,7 @@ describe('theme preference', () => {
   });
 
   test('Android is told dark for Dark and Midnight only', () => {
+    assert.equal(nightModeOf('blue'), 'light');
     assert.equal(nightModeOf('light'), 'light');
     assert.equal(nightModeOf('red'), 'light');
     assert.equal(nightModeOf('cream'), 'light');

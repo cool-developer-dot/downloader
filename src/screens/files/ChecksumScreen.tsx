@@ -1,4 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
+import * as Crypto from 'expo-crypto';
 import { useLocalSearchParams } from 'expo-router';
 import { memo, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
@@ -6,12 +7,15 @@ import { ActivityIndicator, View } from 'react-native';
 import { TextField } from '@/components/inputs/TextField';
 import { DsButton, DsCard, DsHeader, DsScreen, DsText } from '@/design';
 import { checksumPercent, fileIntegrity, groupSha256, isSha256, storedChecksum } from '@/downloads/v2/file-integrity';
+import { fileOnPhone } from '@/files/ops/bytes';
+import { isLibraryFileId } from '@/files/ui/library-files';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
 import { navigation } from '@/navigation';
 import { useDownloadsStore } from '@/store/downloads';
 
 import { announce } from './announce';
+import { listAllFiles } from './hooks/use-files-data';
 import { useFilesSettingsAction } from './hooks/use-files-settings-action';
 import { compareChecksum } from './utils/checksum-compare';
 
@@ -20,6 +24,20 @@ function paramOf(value: string | string[] | undefined): string {
 }
 
 type State = { kind: 'computing'; percent: number | null } | { kind: 'done'; sha256: string } | { kind: 'failed' } | { kind: 'unavailable' };
+
+const inLibrary = (id: string) => isLibraryFileId(id);
+/** The whole file is read into memory here, so a very big one is refused. */
+const MAX_IN_MEMORY = 200 * 1024 * 1024;
+
+/** A file made in VidoraX, or one in Android's Downloads: the native checksum only knows the library. */
+async function checksumOf(id: string): Promise<string> {
+  const entry = (await listAllFiles()).find((file) => file.id === id);
+  if (!entry) throw new Error('missing');
+  const file = await fileOnPhone(entry);
+  if (file.size > MAX_IN_MEMORY) throw new Error('too big');
+  const digest = await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, await file.bytes());
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
 
 /** How often the running computation's progress is read. */
 const PROGRESS_POLL_MS = 500;
@@ -41,13 +59,22 @@ export const ChecksumScreen = memo(function ChecksumScreen() {
   const settingsAction = useFilesSettingsAction();
   // Older builds have no checksum: say so instead of a spinner that never ends.
   const [state, setState] = useState<State>(() =>
-    typeof fileIntegrity()?.computeChecksum === 'function' && id ? { kind: 'computing', percent: null } : { kind: 'unavailable' },
+    (inLibrary(id) ? typeof fileIntegrity()?.computeChecksum === 'function' : true) && id ? { kind: 'computing', percent: null } : { kind: 'unavailable' },
   );
   const [pasted, setPasted] = useState('');
   const liveRef = useRef(true);
 
   useEffect(() => {
     liveRef.current = true;
+    if (id && !inLibrary(id)) {
+      void checksumOf(id).then(
+        (sha256) => liveRef.current && setState({ kind: 'done', sha256 }),
+        () => liveRef.current && setState({ kind: 'failed' }),
+      );
+      return () => {
+        liveRef.current = false;
+      };
+    }
     const port = fileIntegrity();
     let timer: ReturnType<typeof setInterval> | null = null;
     const finish = (next: State) => {

@@ -9,36 +9,33 @@ import {
   type IncognitoSearchEngine,
 } from '@/browser/incognito/incognito-settings';
 import { normalizeSearchEngineId, SEARCH_ENGINES } from '@/browser/search/search-engines';
-import { DsCard, DsHeader, DsIcon, DsRow, DsRowGroup, DsScreen, DsText } from '@/design';
+import { GuideScreen, useGuideInfo, type GuideBindings } from '@/guide';
 import { useTranslation } from '@/localization';
 import { navigation, routePaths } from '@/navigation';
 import { ChoiceSheet, type ChoiceOption } from '@/screens/settings/browser-settings/ChoiceSheet';
+import { UserScriptsSheet } from '@/screens/settings/browser-settings/DeveloperSettingsSection';
 import { useAppLockStore } from '@/security/app-lock/app-lock.store';
 import { useSettingsStore } from '@/store/settings';
 
 import { notify } from './not-available';
 
-/**
- * Design 6 "Incognito": the private-session card and the incognito rows, over B11 (incognito tabs, FLAG_SECURE,
- * wipe on close, the incognito search engine) and App Lock (the incognito lock).
- */
+/** Guide screen 6 "Incognito", over B11 (incognito tabs, FLAG_SECURE, wipe on close, its search engine) and App Lock. */
 export const BrowserIncognitoScreen = memo(function BrowserIncognitoScreen() {
   const { t } = useTranslation();
-  const userScripts = useUserScripts();
-  const incognitoScripts = userScripts.filter((script) => script.enabled && script.allowIncognito).length;
+  const scripts = useUserScripts();
+  const allowedScripts = scripts.filter((script) => script.enabled && script.allowIncognito).length;
   const update = useSettingsStore((s) => s.updateSetting);
   const normalEngine = normalizeSearchEngineId(useSettingsStore((s) => s.searchEngine));
   const incognitoEngine = normalizeIncognitoSearchEngine(useSettingsStore((s) => s.incognitoSearchEngine));
   const appLockOn = useAppLockStore((s) => s.isEnabled);
-  const [picker, setPicker] = useState(false);
-  const back = useCallback(() => navigation.back(), []);
+  const [sheet, setSheet] = useState<'engine' | 'scripts' | null>(null);
+  const close = useCallback(() => setSheet(null), []);
+  const { info, sheet: infoSheet } = useGuideInfo();
 
-  const newTab = useCallback(async () => {
+  const newTab = async () => {
     const outcome = await openIncognitoTab();
     if (outcome === 'opened') navigation.returnToBrowser();
-  }, []);
-
-  const engineName = SEARCH_ENGINES[searchEngineFor(normalEngine, incognitoEngine, true)].name;
+  };
   const options = useMemo(
     (): ChoiceOption<IncognitoSearchEngine>[] =>
       INCOGNITO_SEARCH_ENGINES.map((value) => ({
@@ -49,75 +46,39 @@ export const BrowserIncognitoScreen = memo(function BrowserIncognitoScreen() {
   );
   const alwaysOn = () => notify(t('lightIncognito.alwaysOn'));
 
+  const bindings: GuideBindings<6> = {
+    f104: { onPress: () => void newTab(), testID: 'browser-incognito-new-tab' },
+    f105: {
+      onPress: () => navigation.push(appLockOn ? routePaths.appLockDisable : routePaths.appLockSetup),
+      selected: appLockOn,
+      hint: t('lightIncognito.lockOnA11y'),
+      testID: 'browser-incognito-lock',
+    },
+    f106: { value: true, onChange: alwaysOn, note: t('lightIncognito.alwaysOn') },
+    f109: { value: true, onChange: alwaysOn, note: t('lightIncognito.alwaysOn') },
+    f107: { onPress: info('f107', 'guideInfo.incognitoNotice'), value: t('common.on') },
+    f108: { onPress: info('f108', 'guideInfo.incognitoTheme'), value: t('guideInfo.incognitoThemeValue') },
+    f111: { onPress: () => setSheet('engine'), value: SEARCH_ENGINES[searchEngineFor(normalEngine, incognitoEngine, true)].name, testID: 'browser-incognito-search' },
+    xExtensionsInIncognito: {
+      onPress: () => setSheet('scripts'),
+      note: t('lightIncognito.extensionsSub', { allowed: allowedScripts, total: scripts.length }),
+      testID: 'browser-incognito-extensions',
+    },
+  };
+
   return (
-    <DsScreen testID="browser-incognito-screen">
-      <DsHeader
-        title={t('lightIncognito.title')}
-        subtitle={t('lightIncognito.subtitle')}
-        action={{
-          icon: 'ellipsis-vertical',
-          accessibilityLabel: t('browserIncognito.newTabA11y'),
-          onPress: () => void newTab(),
-          testID: 'browser-incognito-new-tab',
-        }}
-      />
-
-      <DsCard style={{ alignItems: 'center', paddingVertical: 26, gap: 6 }} testID="browser-incognito-card">
-        <DsIcon name="eye" size={28} color="textPrimary" strokeWidth={2.4} />
-        <DsText variant="cardTitle" align="center" style={{ marginTop: 6 }}>
-          {t('lightIncognito.privateSession')}
-        </DsText>
-        <DsText variant="body" align="center">
-          {t('lightIncognito.privateSessionBody')}
-        </DsText>
-      </DsCard>
-
-      <DsRowGroup testID="browser-incognito-rows">
-        <DsRow
-          icon="lock"
-          title={t('lightIncognito.lock')}
-          subtitle={t('lightIncognito.lockHint')}
-          toggle={{
-            value: appLockOn,
-            onValueChange: (next) => navigation.push(next ? routePaths.appLockSetup : routePaths.appLockDisable),
-            accessibilityLabel: `${t('lightIncognito.lock')}. ${t('lightIncognito.lockOnA11y')}`,
-          }}
-          testID="browser-incognito-lock"
-        />
-        <DsRow
-          icon="ban"
-          title={t('lightIncognito.screenshots')}
-          toggle={{ value: true, onValueChange: alwaysOn }}
-          testID="browser-incognito-screenshots"
-        />
-        <DsRow icon="trash-2" title={t('lightIncognito.wipe')} toggle={{ value: true, onValueChange: alwaysOn }} testID="browser-incognito-wipe" />
-        <DsRow
-          icon="search"
-          title={t('browserIncognito.searchEngine')}
-          subtitle={engineName}
-          onPress={() => setPicker(true)}
-          accessibilityHint={t('browserSettings.chooseA11y', { setting: t('browserIncognito.searchEngine'), value: engineName })}
-          testID="browser-incognito-search"
-        />
-        {/* User scripts run in incognito only when allowed per script (Developer tools → User scripts). */}
-        <DsRow
-          icon="layers"
-          title={t('lightIncognito.extensions')}
-          subtitle={t('lightIncognito.extensionsSub', { allowed: incognitoScripts, total: userScripts.length })}
-          onPress={() => navigation.push(routePaths.browserDeveloper)}
-          testID="browser-incognito-extensions"
-        />
-      </DsRowGroup>
-
+    <GuideScreen screen={6} bindings={bindings} subtitle={t('lightIncognito.subtitle')} testID="browser-incognito-screen">
       <ChoiceSheet
-        visible={picker}
+        visible={sheet === 'engine'}
         title={t('browserIncognito.searchEngine')}
         options={options}
         value={incognitoEngine}
         onSelect={(next) => update('incognitoSearchEngine', next)}
-        onClose={() => setPicker(false)}
+        onClose={close}
         testID="browser-incognito-search-sheet"
       />
-    </DsScreen>
+      <UserScriptsSheet visible={sheet === 'scripts'} onClose={close} />
+      {infoSheet}
+    </GuideScreen>
   );
 });

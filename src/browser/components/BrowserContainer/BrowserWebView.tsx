@@ -61,6 +61,7 @@ import {
   isBrowserRouteVisible,
   subscribeBrowserRouteVisible,
 } from '@/browser/webview/webview-activity';
+import { applyTouchScrollNative, forgetTouchScroll } from '@/browser/scroll/touch-scroll.service';
 import { clearTabWebViewTag, setTabWebViewTag } from '@/browser/webview/webview-view-tags';
 import { ANTI_FINGERPRINT_PAGE_SCRIPT, DO_NOT_TRACK_PAGE_SCRIPT } from '@/browser/privacy/privacy-page-script';
 import { SPELL_CHECK_OFF_PAGE_SCRIPT } from '@/browser/startup/spell-check';
@@ -140,6 +141,7 @@ export const BrowserWebView = memo(function BrowserWebView({
   const {
     webViewRef,
     sourceUri,
+    webViewKey,
     reload,
     stopLoading,
     loadUrl,
@@ -226,7 +228,8 @@ export const BrowserWebView = memo(function BrowserWebView({
   // B6 #42 Hard reload: one reload without the HTTP cache (the desktop-mode switch's LOAD_NO_CACHE path);
   // finalizeLoadEnd puts the cache mode back. The counter re-runs it while the cache mode is already off.
   const [hardReloadSeq, setHardReloadSeq] = useState(0);
-  const handledHardReloadRef = useRef(0);
+  /** Asked for, not started yet: a load that ends meanwhile (the one just stopped) must not put the cache back. */
+  const hardReloadWaitingRef = useRef(false);
 
   useEffect(() => {
     if (!tabId) return undefined;
@@ -235,17 +238,25 @@ export const BrowserWebView = memo(function BrowserWebView({
       const tab = useBrowserStore.getState().tabs.find((t) => t.id === tabId);
       if (!tab || isBrowserHomeUrl(tab.url)) return;
       if (tab.loading) stopLoading();
+      hardReloadWaitingRef.current = true;
       setCacheMode(BROWSER_WEBVIEW_CACHE_MODE_UA_RELOAD);
       setHardReloadSeq((seq) => seq + 1);
     });
   }, [stopLoading, tabId]);
 
+  // React Native runs view commands (reload) before the property changes of the same frame, so a reload sent with the
+  // new cache mode still used the saved copies. Two frames later the WebView has the new mode for certain.
   useEffect(() => {
-    if (hardReloadSeq === handledHardReloadRef.current || cacheMode !== BROWSER_WEBVIEW_CACHE_MODE_UA_RELOAD) {
-      return;
+    if (!hardReloadWaitingRef.current || cacheMode !== BROWSER_WEBVIEW_CACHE_MODE_UA_RELOAD) {
+      return undefined;
     }
-    handledHardReloadRef.current = hardReloadSeq;
-    reload();
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        hardReloadWaitingRef.current = false;
+        reload();
+      });
+    });
+    return () => cancelAnimationFrame(frame);
   }, [cacheMode, hardReloadSeq, reload]);
 
   useEffect(() => {
@@ -295,6 +306,8 @@ export const BrowserWebView = memo(function BrowserWebView({
     applyPageDisplayNative(tag, pageUrl);
     // B18: pictures off / software layer for the page now loading.
     applySaverNative(tag, pageUrl);
+    // B6 #53: the finger's scroll speed.
+    applyTouchScrollNative(tag);
     // B14: the page's site, for "Allow ads on this site" (only while ad or tracker blocking is on).
     applyBlockingPage(tag, pageUrl);
     // B11: confirm an incognito WebView is in the session's profile before its page loads.
@@ -330,6 +343,7 @@ export const BrowserWebView = memo(function BrowserWebView({
       }
       if (tabId) {
         clearTabWebViewTag(tabId, nativeViewTagRef.current);
+        if (nativeViewTagRef.current != null) forgetTouchScroll(nativeViewTagRef.current);
         // B11: a later WebView for this incognito tab (after sleep / the mount pool) is checked again.
         forgetIncognitoWebView(tabId);
       }
@@ -676,7 +690,7 @@ ${LITE_PAGE_SCRIPT}` : ''}`,
 
   const finalizeLoadEnd = useCallback(
     (url: string) => {
-      if (cacheMode !== BROWSER_WEBVIEW_CACHE_MODE_DEFAULT) {
+      if (cacheMode !== BROWSER_WEBVIEW_CACHE_MODE_DEFAULT && !hardReloadWaitingRef.current) {
         setCacheMode(BROWSER_WEBVIEW_CACHE_MODE_DEFAULT);
       }
       if (desktopReloadPendingRef.current) {
@@ -782,7 +796,7 @@ true;`);
 
   const handleError = useCallback(
     (event: WebViewErrorEvent) => {
-      if (cacheMode !== BROWSER_WEBVIEW_CACHE_MODE_DEFAULT) {
+      if (cacheMode !== BROWSER_WEBVIEW_CACHE_MODE_DEFAULT && !hardReloadWaitingRef.current) {
         setCacheMode(BROWSER_WEBVIEW_CACHE_MODE_DEFAULT);
       }
       desktopReloadPendingRef.current = false;
@@ -917,6 +931,8 @@ true;`);
   // Phase 6A: never pass `incognito` — Android setIncognito clears global CookieManager.
   return (
     <WebView
+      // Another WebView when this one's page process was killed (Android: it can't be used again).
+      key={webViewKey}
       onLayout={(event) => {
         const target = (event.nativeEvent as { target?: number }).target;
         if (typeof target === 'number') bindNativeScope(target);

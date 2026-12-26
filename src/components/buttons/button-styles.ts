@@ -85,7 +85,8 @@ export function getButtonVisualStyle(
       backgroundColor: theme.colors.surface,
       borderColor: theme.colors.border,
       textColor: theme.colors.textDisabled,
-      borderWidth: variant === 'outline' ? 1 : 0,
+      // Always an edge: on the page's near-white the surface alone can't be seen.
+      borderWidth: 1,
     };
   }
 

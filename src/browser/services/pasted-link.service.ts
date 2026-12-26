@@ -41,16 +41,16 @@ export function openPastedLink(url: string, options: { source: 'omnibox' | 'shar
     return true;
   }
   if (!shouldAnalyzePastedLink(trimmed) || !isDirectAnalysisAvailable()) {
-    return loadNowOrWhenReady(tabId, trimmed);
+    return openInTab(trimmed, tabId);
   }
   const controller = tabControllerRegistry.get(tabId);
   if (!controller || controller.tabId !== tabId) {
-    return loadNowOrWhenReady(tabId, trimmed);
+    return openInTab(trimmed, tabId);
   }
 
-  // A navigation the user starts in this tab meanwhile (Back, Home, another link) wins over the deferred one.
+  // A navigation the user starts from the browser meanwhile (Back, Home, another address) wins over the deferred one.
+  // The page changing its own address (a feed, a late redirect) does not: that used to drop the link without a word.
   const epochAtPaste = controller.navigationEpochRef.current;
-  const urlAtPaste = useBrowserStore.getState().tabs.find((tab) => tab.id === tabId)?.url ?? null;
   let sessionId = 0;
   const load = () => {
     if (!isDirectSessionCurrent(tabId, sessionId)) {
@@ -62,11 +62,11 @@ export function openPastedLink(url: string, options: { source: 'omnibox' | 'shar
       cancelDirectAnalysis(tabId, 'tab_closed');
       return;
     }
-    if (live && (live.navigationEpochRef.current !== epochAtPaste || tab.url !== urlAtPaste)) {
+    if (live && live.navigationEpochRef.current !== epochAtPaste) {
       cancelDirectAnalysis(tabId, 'user_navigated');
       return;
     }
-    loadUrlForTab(tabId, trimmed);
+    openInTab(trimmed, tabId);
   };
   sessionId = startDirectAnalysis({ tabId, url: trimmed, source: options.source, onRelease: load });
   // The page itself starts loading after the first fetch; show that the link was taken meanwhile.
@@ -75,11 +75,12 @@ export function openPastedLink(url: string, options: { source: 'omnibox' | 'shar
 }
 
 /**
- * Loads `url` in `tabId` now, or — when the tab has no WebView yet (a link that started the app arrives before the
- * browser has mounted) — hands it to BrowserScreen, which loads it as soon as that tab's controller is ready. Without
- * the second part a link from another app was dropped on a cold start and the restored tab stayed in front.
+ * Loads `url` in `tabId` (default: the active tab) now, or — when the tab has no WebView yet (a link that started the
+ * app arrives before the browser has mounted; a tab whose page was put away) — hands it to BrowserScreen, which loads
+ * it as soon as that tab's controller is ready. Every address the user opens goes through here: links, searches,
+ * suggestions, tiles. Searches used to give up instead of waiting ("sometimes a search does nothing").
  */
-function loadNowOrWhenReady(tabId: string, url: string): boolean {
+export function openInTab(url: string, tabId: string = useBrowserStore.getState().activeTabId): boolean {
   if (loadUrlForTab(tabId, url)) {
     return true;
   }

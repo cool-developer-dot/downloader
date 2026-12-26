@@ -14,7 +14,7 @@ import { useSettingsStore } from '@/store/settings';
 import { SettingsRow, SettingsSection } from '../components';
 import { ChoiceSheet, type ChoiceOption } from './ChoiceSheet';
 
-const SLEEP_LABELS: Record<TabSleepAfter, TranslationKey> = {
+export const SLEEP_LABELS: Record<TabSleepAfter, TranslationKey> = {
   off: 'browserTabSound.sleepOff',
   '15m': 'browserTabSound.sleep15m',
   '30m': 'browserTabSound.sleep30m',
@@ -25,7 +25,7 @@ const SLEEP_LABELS: Record<TabSleepAfter, TranslationKey> = {
 const MEMORY_POLL_MS = 5_000;
 
 /** Reads the app's memory now and every 5 s while shown (VidoraWeb `getAppMemory`); null on older native builds. */
-function useAppMemory(): AppMemoryInfo | null {
+export function useAppMemory(): AppMemoryInfo | null {
   const [memory, setMemory] = useState<AppMemoryInfo | null>(null);
   useEffect(() => {
     if (!isVidoraWebAvailable()) return undefined;

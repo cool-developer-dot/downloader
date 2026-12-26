@@ -20,6 +20,7 @@ export const EQ_MAX_DB = 12;
 
 export const BUILT_IN_PRESETS = ['flat', 'bass', 'vocal', 'rock', 'pop', 'classical', 'jazz'] as const;
 export type BuiltInPreset = (typeof BUILT_IN_PRESETS)[number];
+export const isBuiltInPreset = (preset: string): preset is BuiltInPreset => (BUILT_IN_PRESETS as readonly string[]).includes(preset);
 
 export const PRESET_GAINS: Readonly<Record<BuiltInPreset, readonly number[]>> = {
   flat: [0, 0, 0, 0, 0],

@@ -11,10 +11,11 @@ import { intlLocaleForLanguage, useTranslation } from '@/localization';
 import { navigation } from '@/navigation';
 import { buildPlaybackSummaryMap, listLocalPlaybackSummaries, useContinueWatchingQuery, useRecentPlaybackQuery } from '@/playback/hooks';
 
+import { metaLineOf } from './hooks/meta-line';
 import { ListCardCell } from './components/ListCardCell';
 import { useAllFiles } from './hooks/use-files-data';
 import { useFilesSettingsAction } from './hooks/use-files-settings-action';
-import { fileMetaLine, fileTypeIcon, formatFileBytes } from './utils/file-rows';
+import {  fileTypeIcon, formatFileBytes } from './utils/file-rows';
 
 /**
  * Files F9 · #856 Clean downloads (`/files/clean-downloads`): pick downloads to clear by rule — watched to the end
@@ -50,7 +51,7 @@ export const CleanDownloadsScreen = memo(function CleanDownloadsScreen() {
   const renderFile = useCallback<ListRenderItem<FileEntry>>(
     ({ item, index }) => (
       <ListCardCell first={index === 0} last={index === picked.length - 1}>
-        <DsRow icon={fileTypeIcon(item.fileType)} title={fileLabel(item)} subtitle={fileMetaLine(item, locale)} trailing="none" testID={`files-clean-${item.id}`} />
+        <DsRow icon={fileTypeIcon(item.fileType)} title={fileLabel(item)} subtitle={metaLineOf(item, locale)} trailing="none" testID={`files-clean-${item.id}`} />
       </ListCardCell>
     ),
     [locale, picked.length],

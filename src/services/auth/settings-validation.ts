@@ -6,7 +6,7 @@ import {
 import type { ThemePreference } from '@/store/theme';
 import { isThemePreference, normalizeThemePreference } from '@/theme/theme-preference';
 
-const VALID_API_THEMES: ThemeMode[] = ['SYSTEM', 'LIGHT', 'LOGO', 'DARK', 'RED', 'CREAM', 'MIDNIGHT', 'BLUSH'];
+const VALID_API_THEMES: ThemeMode[] = ['SYSTEM', 'BLUE', 'LIGHT', 'LOGO', 'DARK', 'RED', 'CREAM', 'MIDNIGHT', 'BLUSH'];
 
 export function isValidThemePreference(value: unknown): value is ThemePreference {
   return isThemePreference(value);
@@ -17,6 +17,7 @@ export function isValidApiTheme(value: unknown): value is ThemeMode {
 }
 
 const API_BY_PREFERENCE: Record<ThemePreference, ThemeMode> = {
+  blue: 'BLUE',
   light: 'LIGHT',
   dark: 'DARK',
   red: 'RED',

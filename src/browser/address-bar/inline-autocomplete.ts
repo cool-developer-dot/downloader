@@ -10,7 +10,30 @@
  *   also offers `wikipedia.org`), ranked by everything recorded on them — visits plus 2 per bookmark, summed over
  *   their pages, so a site used often beats one bookmarked once — then shorter.
  * - What the user typed is kept as typed (case, scheme, `www.`); only the rest is added.
+ * - With nothing of the user's own that fits (a new phone has no history yet), a few well-known sites are completed
+ *   from three letters on. Only names that are nobody's search word: `weather` or `target` must stay a search.
  */
+
+export const WELL_KNOWN_SITES: readonly string[] = [
+  'google.com',
+  'wikipedia.org',
+  'amazon.com',
+  'daraz.pk',
+  'bbc.com',
+  'cnn.com',
+  'github.com',
+  'stackoverflow.com',
+  'yahoo.com',
+  'bing.com',
+  'duckduckgo.com',
+  'dailymotion.com',
+  'vimeo.com',
+  'espncricinfo.com',
+  'imdb.com',
+  'w3schools.com',
+  'olx.com.pk',
+];
+const WELL_KNOWN_MIN_LETTERS = 3;
 
 export type AutocompleteSource = {
   host: string;
@@ -69,7 +92,9 @@ export function inlineCompletion(
       return typed + candidate.host.slice(needle.length);
     }
   }
-  return null;
+  if (needle.length < WELL_KNOWN_MIN_LETTERS) return null;
+  const known = WELL_KNOWN_SITES.find((host) => host.length > needle.length && host.startsWith(needle));
+  return known ? typed + known.slice(needle.length) : null;
 }
 
 /**

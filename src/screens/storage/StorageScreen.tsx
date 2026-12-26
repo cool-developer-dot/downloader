@@ -3,23 +3,23 @@ import { memo, useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { ConfirmModal } from '@/components/modals/ConfirmModal';
-import { ds, DsButton, DsCard, DsChip, DsChipRow, DsHeader, DsRow, DsRowGroup, DsScreen, DsSectionLabel, DsText } from '@/design';
+import { ds, DsButton, DsCard, DsHeader, DsRow, DsRowGroup, DsScreen, DsSectionLabel, DsText } from '@/design';
 import { useSaveLocationStore } from '@/downloads/v2/save-location-store';
 import { useLeftoverFiles } from '@/downloads/v2/leftovers';
-import { filesCapabilities } from '@/files/api';
-import { getLowSpaceSettings, planOneTapClean, runClean, setLowSpaceSettings, useLowSpace } from '@/files/ui/cleanup-port';
+import { planOneTapClean, runClean, setLowSpaceSettings, useLowSpace } from '@/files/ui/cleanup-port';
 import { storageBarParts, type StoragePart } from '@/files/ui/storage-bar';
+import { GuideGroups, GuideMenuButton } from '@/guide';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation, type TranslationKey } from '@/localization';
 import { filesSearchWithPath, filesTypeBySizePath, navigation, routePaths } from '@/navigation';
 import { announce } from '@/screens/files/announce';
-import { useFilesSettingsAction } from '@/screens/files/hooks/use-files-settings-action';
 import { useStorageOverview } from '@/screens/files/hooks/use-files-data';
 import { formatFileBytes } from '@/screens/files/utils/file-rows';
 import { ChoiceSheet, type ChoiceOption } from '@/screens/settings/browser-settings/ChoiceSheet';
 import { useStorageManager } from '@/storage-manager';
 
 import { LeftoverFilesCard } from './components/LeftoverFilesCard';
+import { useStorageGuide } from './use-storage-guide';
 
 type CleanPlan = Awaited<ReturnType<typeof planOneTapClean>>;
 
@@ -34,20 +34,18 @@ const PART_LABELS: Record<StoragePart, TranslationKey> = {
 };
 
 /**
- * Files F9 · design 59 Storage: "{free} free of {total}", a bar in three parts (VidoraX, other apps, free) with its
- * legend, each type's size (opening its list biggest first), Largest files, Duplicates (F14), the FILTERS chips, and a
- * cleaning card — one-tap clean (F14's plan; the existing Clear cache and leftover parts stay inside it), Clean
- * downloads (#856) and Low space alert. The download location stays at the bottom as a row.
+ * Guide screen 59 "Storage analyzer" on design 59: "{free} free of {total}", a bar in three parts (VidoraX, other apps,
+ * free) with its legend, each type's size (opening its list biggest first) and Largest files; then the guide's Search &
+ * find, Find, Clean and Card check, and a cleaning card — one-tap clean (F14's plan; the existing Clear cache and
+ * leftover parts stay inside it) with the low space limit. The download location stays at the bottom as a row.
  */
 export const StorageScreen = memo(function StorageScreen() {
   const theme = useTheme();
   const { t, rtl } = useTranslation();
-  const settingsAction = useFilesSettingsAction();
   const { data, refreshing, refresh } = useStorageOverview();
   const manager = useStorageManager();
   const leftovers = useLeftoverFiles();
   const lowSpace = useLowSpace();
-  const [lowSpaceOn, setLowSpaceOn] = useState(() => getLowSpaceSettings().enabled);
   const [plan, setPlan] = useState<CleanPlan | null>(null);
   const [cleaning, setCleaning] = useState(false);
   const [confirmCache, setConfirmCache] = useState(false);
@@ -88,6 +86,8 @@ export const StorageScreen = memo(function StorageScreen() {
     }
   }, [plan, refreshAll, t]);
 
+  const guide = useStorageGuide({ cleanable: plan?.total ?? 0, clean: () => void clean(), refresh: refreshAll });
+
   const limitOptions = useMemo<ChoiceOption<LowSpaceLimit>[]>(
     () => LOW_SPACE_LIMITS.map((value) => ({ value, label: formatFileBytes(Number(value)) ?? value })),
     [],
@@ -110,7 +110,7 @@ export const StorageScreen = memo(function StorageScreen() {
         title={t('fileManager.storageTitle')}
         subtitle={space ? t('fileManager.storageFreeOf', { free: size(space.freeBytes), total: size(space.totalBytes) }) : undefined}
         onBack={() => navigation.back()}
-        action={settingsAction}
+        action={<GuideMenuButton screen={59} />}
         testID="storage-header"
       />
 
@@ -189,25 +189,11 @@ export const StorageScreen = memo(function StorageScreen() {
           onPress={() => navigation.push(filesSearchWithPath({ sort: 'size' }))}
           testID="storage-largest"
         />
-        {filesCapabilities.duplicates ? (
-          <DsRow
-            icon="layers"
-            title={t('fileManager.storageDuplicates')}
-            subtitle={t('fileManager.storageCleanUp')}
-            onPress={() => navigation.push(routePaths.filesDuplicates)}
-            testID="storage-duplicates"
-          />
-        ) : null}
       </DsRowGroup>
 
-      <DsSectionLabel>{t('fileManager.storageFilters')}</DsSectionLabel>
-      <DsChipRow>
-        <DsChip label={t('fileManager.filterOver100')} onPress={() => navigation.push(filesSearchWithPath({ minMb: 100, sort: 'size' }))} testID="storage-filter-large" />
-        <DsChip label={t('fileManager.filterOld')} onPress={() => navigation.push(filesSearchWithPath({ oldMonths: 6 }))} testID="storage-filter-old" />
-        {filesCapabilities.duplicates ? (
-          <DsChip label={t('fileManager.filterDuplicate')} onPress={() => navigation.push(routePaths.filesDuplicates)} testID="storage-filter-duplicate" />
-        ) : null}
-      </DsChipRow>
+      <View style={{ gap: 18, marginTop: 6 }}>
+        <GuideGroups screen={59} bindings={guide.bindings} />
+      </View>
 
       <DsSectionLabel>{t('fileManager.storageCleaning')}</DsSectionLabel>
       <DsCard testID="storage-one-tap">
@@ -239,26 +225,6 @@ export const StorageScreen = memo(function StorageScreen() {
           testID="storage-clear-cache"
         />
         <DsRow
-          icon="list-checks"
-          title={t('fileManager.cleanDownloads')}
-          subtitle={t('fileManager.cleanDownloadsHint')}
-          onPress={() => navigation.push(routePaths.filesCleanDownloads)}
-          testID="storage-clean-downloads"
-        />
-        <DsRow
-          icon="bell"
-          title={t('fileManager.lowSpace')}
-          subtitle={t('fileManager.lowSpaceSub', { size: size(lowSpace.thresholdBytes) })}
-          toggle={{
-            value: lowSpaceOn,
-            onValueChange: (enabled) => {
-              setLowSpaceSettings({ enabled });
-              setLowSpaceOn(enabled);
-            },
-          }}
-          testID="storage-low-space-switch"
-        />
-        <DsRow
           icon="gauge"
           title={t('fileManager.lowSpaceLimit')}
           value={size(lowSpace.thresholdBytes)}
@@ -279,6 +245,7 @@ export const StorageScreen = memo(function StorageScreen() {
         />
       </DsRowGroup>
 
+      {guide.sheets}
       <ConfirmModal
         visible={confirmCache}
         variant="delete"

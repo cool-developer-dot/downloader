@@ -26,12 +26,17 @@ export function useSelection(orderedIds: readonly string[]) {
   const [raw, setRaw] = useState<ReadonlySet<string>>(EMPTY_SELECTION);
   const dragRef = useRef<Drag | null>(null);
   const selected = useMemo(() => withoutRemovedIds(raw, orderedIds), [orderedIds, raw]);
-  const active = selected.size > 0;
+  // Started from a button (#788): the mode is on before anything is picked, until it is left.
+  const [open, setOpen] = useState(false);
+  const active = open || selected.size > 0;
 
   const clear = useCallback(() => {
     dragRef.current = null;
+    setOpen(false);
     setRaw(EMPTY_SELECTION);
   }, []);
+
+  const start = useCallback(() => setOpen(true), []);
 
   const toggle = useCallback((id: string) => setRaw((current) => toggleSelection(current, id)), []);
 
@@ -81,7 +86,7 @@ export function useSelection(orderedIds: readonly string[]) {
   // Leaving the screen clears the selection.
   useFocusEffect(useCallback(() => () => clear(), [clear]));
 
-  return { selected, active, count: selected.size, toggle, startWith, dragStart, dragOver, dragEnd, selectAll, invert, clear };
+  return { selected, active, count: selected.size, toggle, startWith, dragStart, dragOver, dragEnd, selectAll, invert, start, clear };
 }
 
 export type SelectionController = ReturnType<typeof useSelection>;

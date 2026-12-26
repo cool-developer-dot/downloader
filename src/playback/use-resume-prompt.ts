@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { isAudiobook } from '@/player/extras/audiobook';
 import type { PlayerController } from '@/player/types';
 
 import { PLAYBACK_LOCAL_NAMESPACE } from './constants';
@@ -56,8 +57,8 @@ function loadResume(
     loadPlaybackState(PLAYBACK_LOCAL_NAMESPACE, mediaId),
     null,
   );
-  // Design 25 "Resume playback" off: every video starts from the beginning.
-  if (merged && canResumeFrom(merged) && isResumePlaybackOn()) {
+  // Design 25 "Resume playback" off: every video starts from the beginning. Audiobook mode (#654) resumes audio anyway.
+  if (merged && canResumeFrom(merged) && (isResumePlaybackOn() || isAudiobook(mediaId))) {
     return { mediaId, generation, candidate: merged, decision: 'pending' };
   }
   if (merged?.completed) {

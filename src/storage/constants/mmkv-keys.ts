@@ -55,6 +55,8 @@ export const mmkvKeys = {
   browserClosedGroups: 'vidorax.mmkv.browser.closedGroups.v1',
   /** B1 — the last 10 closed tabs (URL, title, position, pinned), for Reopen closed tab and Undo (local only). */
   browserClosedTabs: 'vidorax.mmkv.browser.closedTabs.v1',
+  /** #44 — the earlier pages of each open or reopenable tab (address, title), for Back after a restart (local only). */
+  browserTabTrails: 'vidorax.mmkv.browser.tabTrails.v1',
   /** B20 — the browser profiles (id, name, colour) and which one is in use; see src/storage/profile. */
   browserProfiles: 'vidorax.mmkv.browser.profiles.v1',
   browserProfileActive: 'vidorax.mmkv.browser.profiles.active.v1',
@@ -94,6 +96,14 @@ export const mmkvKeys = {
   playerStreamQuality: 'vidorax.mmkv.player.streamQuality.v1',
   /** Faran's P15: headphones, headset buttons, volume and remote keys, showing over the lock screen (app-wide). */
   playerHeadsetKeys: 'vidorax.mmkv.player.headsetKeys.v1',
+  /** Placement guide, Player: screen on, picture colours, blue light, one-hand, intro, fade, buffer… (app-wide). */
+  playerExtras: 'vidorax.mmkv.player.extras.v1',
+  /** Placement guide #727: the user's note on a video. */
+  playerVideoNotes: 'vidorax.mmkv.player.videoNotes.v1',
+  /** Placement guide, screen 51: the music alarm's time and song. */
+  playerMusicAlarm: 'vidorax.mmkv.player.musicAlarm.v1',
+  /** Placement guide #639 / #640: lyrics the user added to a song (plain or .lrc). */
+  playerLyrics: 'vidorax.mmkv.player.lyrics.v1',
   /** Faran's P16: pitch correction, remembering each video's speed, the speed button's one-tap shortcut (app-wide). */
   playerSpeedSettings: 'vidorax.mmkv.player.speedSettings.v1',
   /** Faran's P16 #736: each video's (or book's) own speed, `{ [mediaId]: { rate, at } }`, the most recent 300. */
@@ -138,6 +148,17 @@ export const mmkvKeys = {
    * screenshots was only `privacyBlockScreenshotsApp` (still written, and read once to move a phone's setting over).
    */
   filesSecuritySettings: 'vidorax.files.securitySettings.v1',
+  // Placement guide, screens 26–29 and 56–60
+  /** The files made in VidoraX itself (copies, archives, unpacked and edited files), kept in `my-files/`. */
+  filesLocal: 'vidorax.files.local.v1',
+  /** What was copied, moved, deleted… (#957) and when each file was opened (#958). */
+  filesHistory: 'vidorax.files.history.v1',
+  /** The Files screens' other choices: home folder, folder tabs, per-folder view, columns, archives, searches… */
+  filesExtras: 'vidorax.files.extras.v1',
+  /** Guide #688 / #690: Kids mode, its folder and the parental PIN's hash. Never in a backup. */
+  kidsMode: 'vidorax.kidsMode.v1',
+  /** Guide #931 / #933: the backup's weekly and changes-only choices, and what the last backup held. */
+  backupPlan: 'vidorax.backupPlan.v1',
 } as const;
 
 export type MmkvKey = (typeof mmkvKeys)[keyof typeof mmkvKeys];

@@ -42,6 +42,7 @@ export const themes = {
   cream: buildTheme('cream'),
   midnight: buildTheme('midnight'),
   blush: buildTheme('blush'),
+  blue: buildTheme('blue'),
 } as const;
 
 export type Theme = {

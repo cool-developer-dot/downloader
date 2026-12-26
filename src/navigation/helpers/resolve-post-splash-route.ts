@@ -1,4 +1,5 @@
 import { routePaths, type RoutePath } from '../constants/route-paths';
+import { WATCHED_LINKS_ROUTE } from '@/screens/watched-links/route';
 import { defaultTabRoute } from './default-tab';
 
 /**
@@ -11,6 +12,9 @@ const LAUNCH_DESTINATIONS: Record<string, RoutePath> = {
   library: routePaths.library,
   // The "Paste link" app shortcut, also on a cold start.
   'paste-link': routePaths.pasteLink,
+  // The data-limit notice and a watched link's "new video" notice, tapped while VidoraX was not running.
+  'data-usage': routePaths.dataUsage,
+  'watched-links': WATCHED_LINKS_ROUTE as RoutePath,
 };
 
 /**

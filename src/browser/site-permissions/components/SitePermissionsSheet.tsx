@@ -26,27 +26,30 @@ const KIND_LABELS: Record<SitePermissionKind, TranslationKey> = {
  */
 export const SitePermissionsSheet = memo(function SitePermissionsSheet({
   site,
+  kinds,
   onClose,
 }: {
   /** null = hidden; '' = all sites. */
   site: string | null;
+  /** Only the sites that asked for one of these (the guide's Location / Camera and mic / Notification rows). */
+  kinds?: readonly SitePermissionKind[];
   onClose: () => void;
 }) {
   const { t, rtl } = useTranslation();
   const raw = useSettingsStore((s) => s.sitePermissions);
   const all = useMemo(() => sitePermissionList(parseSitePermissions(raw)), [raw]);
-  const list = site ? all.filter((row) => row.site === site) : all;
+  const list = site ? all.filter((row) => row.site === site) : kinds ? all.filter((row) => kinds.some((kind) => row.entry.blocked.includes(kind))) : all;
   // The site from the lock icon is shown even before it asked for anything (its pop-up switch).
   const rows = site && list.length === 0 ? [{ site, entry: { blocked: [], popupsAllowed: false, updatedAt: 0 } }] : list;
 
   return (
     <SheetFrame
       visible={site != null}
-      title={site ? site : t('browserSitePermissions.manage')}
+      title={site ? site : kinds ? kinds.map((kind) => t(KIND_LABELS[kind])).join(' · ') : t('browserSitePermissions.manage')}
       onClose={onClose}
       testID="site-permissions-sheet"
       footer={
-        !site && all.length > 0 ? (
+        !site && !kinds && all.length > 0 ? (
           <Button
             title={t('browserSitePermissions.resetAll')}
             variant="outline"
@@ -84,7 +87,7 @@ export const SitePermissionsSheet = memo(function SitePermissionsSheet({
               testID={`site-permissions-reset-${host}`}
             />
           </View>
-          {SITE_PERMISSION_KINDS.filter((kind) => entry.blocked.includes(kind)).map((kind) => (
+          {SITE_PERMISSION_KINDS.filter((kind) => entry.blocked.includes(kind) && (!kinds || kinds.includes(kind))).map((kind) => (
             <View
               key={kind}
               accessible
@@ -98,6 +101,7 @@ export const SitePermissionsSheet = memo(function SitePermissionsSheet({
               </Text>
             </View>
           ))}
+          {kinds ? null : (
           <View style={{ minHeight: 48, flexDirection: rtl.rowDirection, alignItems: 'center', gap: 8 }}>
             <View style={{ flex: 1 }}>
               <Text variant="body">{t('browserSitePermissions.allowPopups')}</Text>
@@ -113,6 +117,7 @@ export const SitePermissionsSheet = memo(function SitePermissionsSheet({
               testID={`site-permissions-popups-${host}`}
             />
           </View>
+          )}
         </Box>
       ))}
     </SheetFrame>

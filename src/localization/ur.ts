@@ -77,6 +77,13 @@ import { playerCastUr } from './catalogs/playerCast.ur';
 import { playerDesignUr } from './catalogs/playerDesign.ur';
 import { filesCoreUr } from './catalogs/filesCore.ur';
 import { filesUr } from './catalogs/files.ur';
+import { guideUr } from './catalogs/guide.ur';
+import { guideUiUr } from './catalogs/guideUi.ur';
+import { guideNotesUr } from './catalogs/guideNotes.ur';
+import { filesGuideUr } from './catalogs/filesGuide.ur';
+import { settingsGuideUr } from './catalogs/settingsGuide.ur';
+import { playerGuideUr } from './catalogs/playerGuide.ur';
+import { guideInfoUr } from './catalogs/guideInfo.ur';
 
 export const ur: CatalogStrings<typeof en> = {
   common: {
@@ -1749,12 +1756,14 @@ export const ur: CatalogStrings<typeof en> = {
     theme: 'تھیم',
     themeHint: 'لائٹ، ڈارک، ریڈ، کریم، مڈنائٹ یا بلش',
     themeA11y: 'تھیم کی ترجیح',
+    themeBlue: 'نیلا',
     themeLight: 'لائٹ',
     themeDark: 'ڈارک',
     themeRed: 'ریڈ',
     themeCream: 'کریم',
     themeMidnight: 'مڈنائٹ',
     themeBlush: 'بلش',
+    themeBlueA11y: 'نیلا تھیم',
     themeLightA11y: 'لائٹ تھیم',
     themeDarkA11y: 'ڈارک تھیم',
     themeRedA11y: 'ریڈ تھیم',
@@ -2650,7 +2659,7 @@ export const ur: CatalogStrings<typeof en> = {
     clipboardOpen: 'کھولیں',
     batchTitle: 'کئی لنکس شامل کریں',
     batchRowHint: 'لنکس پیسٹ کریں یا ٹیکسٹ فائل امپورٹ کریں؛ ہر ایک چیک ہو کر شامل ہوتا ہے',
-    batchHint: 'لنکس والا متن پیسٹ کریں۔ ہر لنک ایک ایک کر کے چیک ہوتا ہے؛ ایک ویڈیو والا صفحہ ڈیفالٹ کوالٹی پر شامل ہو جاتا ہے۔',
+    batchHint: 'لنکس والا متن پیسٹ کریں۔ ہر لنک ایک ایک کر کے چیک ہوتا ہے؛ ایک ویڈیو والا صفحہ ڈیفالٹ کوالٹی پر شامل ہو جاتا ہے، اور فائل کا لنک وہی فائل محفوظ کرتا ہے۔',
     batchField: 'لنکس',
     batchCount: '{count} لنکس ملے',
     importFile: 'فائل سے امپورٹ کریں',
@@ -2666,7 +2675,7 @@ export const ur: CatalogStrings<typeof en> = {
     outcomeReview: 'جائزہ درکار',
     outcomeRefused: 'اجازت نہیں (YouTube یا نجی پتہ)',
     needsReview: 'جائزہ درکار',
-    needsReviewHint: 'خودکار طور پر ایک ویڈیو نہیں ملی۔ انتخاب کے لیے صفحہ کھولیں۔',
+    needsReviewHint: 'جس لنک کو جائزہ درکار ہو اسے براؤزر میں کھولنے کے لیے تھپتھپائیں۔',
     open: 'کھولیں',
   },
   terms: {
@@ -3024,4 +3033,11 @@ export const ur: CatalogStrings<typeof en> = {
   filesCore: filesCoreUr,
   // The File Manager (Hamza's F1–F11): the Files tab and its screens, File manager settings, Private folder, Security
   fileManager: filesUr,
+  guide: guideUr,
+  guideUi: guideUiUr,
+  guideNotes: guideNotesUr,
+  guideInfo: guideInfoUr,
+  playerGuide: playerGuideUr,
+  filesGuide: filesGuideUr,
+  settingsGuide: settingsGuideUr,
 };

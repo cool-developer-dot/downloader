@@ -18,10 +18,11 @@ const MEASURED: Record<ThemeMode, { page: string; card: string; divider: string;
   cream: { page: '#FBF6EC', card: '#FFFDF8', divider: '#EEE3D0', tile: '#F8E3D6', switchOff: '#D6D5DB', accent: '#C8321F', text: '#2B2118', textSecondary: '#8A7B6A', success: '#12B76A' },
   midnight: { page: '#0D1424', card: '#151D31', divider: '#232D47', tile: '#3A1F2B', switchOff: '#3A4565', accent: '#FF4A3D', text: '#EAF0FF', textSecondary: '#8F9BB8', success: '#3DDC97' },
   blush: { page: '#FFF5F7', card: '#FFFFFF', divider: '#F8DDE3', tile: '#FFE1E7', switchOff: '#D6D5DB', accent: '#E0313F', text: '#3A1A22', textSecondary: '#94626D', success: '#12B76A' },
+  blue: { page: '#F3F5FA', card: '#FFFFFF', divider: '#D9DEE9', tile: '#E4EBFD', switchOff: '#C9D0DE', accent: '#1D4ED8', text: '#161A24', textSecondary: '#6B7385', success: '#12B76A' },
 };
 
 describe('design themes', () => {
-  test('every preference has a theme and the themes are the six of the PDF', () => {
+  test('every preference has a theme and the themes are the six of the PDF and Blue', () => {
     assert.deepEqual(Object.keys(colors), [...THEME_PREFERENCES]);
     assert.deepEqual(Object.keys(designPalettes), [...THEME_PREFERENCES]);
   });
@@ -44,7 +45,7 @@ describe('design themes', () => {
     });
   }
 
-  test('only Red paints the header and the bottom bar as an accent band with white text', () => {
+  test('Blue paints the header, Red the header and the bottom bar, as an accent band with white text', () => {
     for (const mode of THEME_PREFERENCES) {
       const c = colors[mode];
       if (mode === 'red') {
@@ -54,6 +55,15 @@ describe('design themes', () => {
         assert.equal(c.bottomNavBackground, '#D92D20');
         assert.equal(c.bottomNavActive, '#FFFFFF');
         assert.notEqual(c.bottomNavActivePill, 'transparent');
+        assert.equal(c.statusBarStyle, 'light');
+      } else if (mode === 'blue') {
+        // The placement guide's colours: a #1D4ED8 header band over a white bottom bar.
+        assert.equal(c.headerStyle, 'band');
+        assert.equal(c.headerBackground, '#1D4ED8');
+        assert.equal(c.headerText, '#FFFFFF');
+        assert.equal(c.bottomNavBackground, '#FFFFFF');
+        assert.equal(c.bottomNavActive, '#1D4ED8');
+        assert.equal(c.bottomNavActivePill, 'transparent');
         assert.equal(c.statusBarStyle, 'light');
       } else {
         assert.equal(c.headerStyle, 'flat');

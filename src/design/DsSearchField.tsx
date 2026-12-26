@@ -20,6 +20,8 @@ export type DsSearchFieldAction = {
 export type DsSearchFieldProps = Omit<TextInputProps, 'style'> & {
   /** Leading icon (the design: a search glass; none for the plain "https://…" field). */
   icon?: DsIconName | null;
+  /** Drawn instead of the leading icon (the search engine's badge). */
+  leading?: ReactNode;
   /** Up to two small actions at the end (mic · camera, mic · ✕). */
   actions?: DsSearchFieldAction[];
   /** When set, the field is a button that opens something else (no keyboard here). */
@@ -35,7 +37,7 @@ export type DsSearchFieldProps = Omit<TextInputProps, 'style'> & {
  */
 export const DsSearchField = memo(
   forwardRef<TextInput, DsSearchFieldProps>(function DsSearchField(
-    { icon = 'search', actions, onPress, trailing, style, testID, placeholder, value, ...input },
+    { icon = 'search', leading, actions, onPress, trailing, style, testID, placeholder, value, ...input },
     ref,
   ) {
     const theme = useTheme();
@@ -81,7 +83,7 @@ export const DsSearchField = memo(
           accessibilityRole="button"
           accessibilityLabel={input.accessibilityLabel ?? placeholder}
           style={({ pressed }) => [frame, { backgroundColor: pressed ? theme.colors.surfacePressed : theme.colors.card }, style]}>
-          {icon ? <DsIcon name={icon} size={ds.size.fieldIcon + 2} color="textPrimary" strokeWidth={2} /> : null}
+          {leading ?? (icon ? <DsIcon name={icon} size={ds.size.fieldIcon + 2} color="textPrimary" strokeWidth={2} /> : null)}
           <DsText variant="rowTitle" color={value ? 'textPrimary' : 'textSecondary'} numberOfLines={1} style={{ flex: 1, fontFamily: nativeFontFamilies.body }}>
             {value || placeholder}
           </DsText>
@@ -92,7 +94,7 @@ export const DsSearchField = memo(
 
     return (
       <View testID={testID} style={[frame, style]}>
-        {icon ? <DsIcon name={icon} size={ds.size.fieldIcon + 2} color="textPrimary" strokeWidth={2} /> : null}
+        {leading ?? (icon ? <DsIcon name={icon} size={ds.size.fieldIcon + 2} color="textPrimary" strokeWidth={2} /> : null)}
         <TextInput
           ref={ref}
           value={value}

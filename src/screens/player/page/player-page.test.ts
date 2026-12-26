@@ -1,5 +1,5 @@
 /**
- * P1 — screen 19, the Video player page: the card's size and the chip / tile / menu mapping.
+ * P1 — screen 19, the Video player page: the card's size and the strings.
  */
 
 import assert from 'node:assert/strict';
@@ -9,7 +9,6 @@ import { videoPlayerEn } from '../../../localization/catalogs/videoPlayer.en.ts'
 import { videoPlayerUr } from '../../../localization/catalogs/videoPlayer.ur.ts';
 
 import { CARD_DESIGN_RATIO, playerCardSize } from './card-size.ts';
-import { NOT_YET_ACTIONS, PAGE_CHIP_FLAGS, PAGE_CHIPS, PAGE_TILES, shownPageChips } from './player-page-actions.ts';
 
 describe('video card size', () => {
   it('is the design card (326 × 169) on the design screen when the picture is unknown or wide', () => {
@@ -27,51 +26,6 @@ describe('video card size', () => {
     assert.deepEqual(playerCardSize(0, { width: 1920, height: 1080 }), { width: 0, height: 0 });
     assert.deepEqual(playerCardSize(-20, null), { width: 0, height: 0 });
     assert.deepEqual(playerCardSize(326, { width: 0, height: 0 }), { width: 326, height: 169 });
-  });
-});
-
-describe('screen 19 mapping', () => {
-  it('draws the chips and tiles in the design order, with the design icons', () => {
-    assert.deepEqual([...PAGE_CHIPS], ['speed', 'subs', 'audio', 'rotate', 'lock']);
-    assert.deepEqual(
-      PAGE_TILES.map((tile) => [tile.id, tile.icon]),
-      [
-        ['skipBack', 'rewind'],
-        ['customSeek', 'fast-forward'],
-        ['frameByFrame', 'film'],
-        ['abRepeat', 'repeat'],
-        ['aspectRatio', 'sliders-vertical'],
-        ['mirrorFlip', 'flip-horizontal-2'],
-      ],
-    );
-  });
-
-  it('shows the Audio chip (Faran’s P17) with the others, 1.0× included, in the design order', () => {
-    assert.equal(PAGE_CHIP_FLAGS.audio, true);
-    assert.deepEqual(shownPageChips(), ['speed', 'subs', 'audio', 'rotate', 'lock']);
-    assert.deepEqual(shownPageChips({ ...PAGE_CHIP_FLAGS, audio: false }), ['speed', 'subs', 'rotate', 'lock']);
-  });
-
-  it('gives P1 its tiles: 10 s skips back, Custom seek sets the interval, Frame by frame opens the panel', () => {
-    const byId = Object.fromEntries(PAGE_TILES.map((tile) => [tile.id, tile.action]));
-    assert.equal(byId.skipBack, 'skipBack');
-    assert.equal(byId.customSeek, 'seekInterval');
-    assert.equal(byId.frameByFrame, 'frameByFrame');
-  });
-
-  it("gives P2 its tiles: Aspect ratio opens the fit sheet, Filters' place is Mirror / Flip", () => {
-    const byId = Object.fromEntries(PAGE_TILES.map((tile) => [tile.id, tile.action]));
-    assert.equal(byId.aspectRatio, 'aspectRatio');
-    assert.equal(byId.mirrorFlip, 'mirrorFlip');
-    assert.equal(PAGE_TILES.length, 6);
-  });
-
-  it('has nothing left marked not available yet (P17 built Audio)', () => {
-    assert.deepEqual([...NOT_YET_ACTIONS], []);
-    const built = ['speed', 'subs', 'audio', 'rotate', 'lock', 'skipBack', 'seekInterval', 'frameByFrame', 'aspectRatio', 'mirrorFlip'] as const;
-    for (const action of built) {
-      assert.equal(NOT_YET_ACTIONS.has(action), false, action);
-    }
   });
 });
 

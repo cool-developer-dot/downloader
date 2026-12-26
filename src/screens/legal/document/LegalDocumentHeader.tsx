@@ -2,6 +2,7 @@ import { memo } from 'react';
 
 import { Box } from '@/components/base/Box';
 import { Text } from '@/components/base/Text';
+import { ScreenHeader } from '@/components/headers/ScreenHeader';
 import { useTheme } from '@/hooks/use-theme';
 import { legalConfig } from '@/legal/config';
 import { useTranslation } from '@/localization';
@@ -31,12 +32,7 @@ export const LegalDocumentHeader = memo(function LegalDocumentHeader({
 
   return (
     <Box gap={LEGAL_LAYOUT.headerGap} testID={testID}>
-      <Text
-        variant="title"
-        accessibilityRole="header"
-        style={{ color: theme.colors.textPrimary, lineHeight: 32 }}>
-        {title}
-      </Text>
+      <ScreenHeader title={title} showBack inset />
       <Text
         variant="subtitle"
         style={{

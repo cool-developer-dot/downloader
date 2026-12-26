@@ -10,7 +10,6 @@ import type { IncomingMedia, SystemDownload } from '@modules/vidorax-media/src/V
 import type { MediaLibraryItem } from '@/library/types';
 import { createStore } from '@/store/shared/create-store';
 import { deviceMediaId, rememberDeviceVideos } from '@/player/device-media';
-import { rememberIncomingMedia } from '@/player/external-media';
 
 import { downloadIdOf, systemDownloadItems } from './system-downloads-model';
 
@@ -83,32 +82,21 @@ export async function shareSystemDownload(item: Pick<MediaLibraryItem, 'id' | 'm
   await native.shareSystemDownload(downloadId, item.mimeType, item.fileName);
 }
 
-/**
- * A downloaded archive opened in VidoraX's Extract screen (design 57): its incoming-file token for `/archive-import`, or
- * null when it is not an archive or this build cannot (the caller then offers Android's Open with).
- */
-export async function systemDownloadArchiveToken(
-  item: Pick<MediaLibraryItem, 'id' | 'mimeType' | 'fileName' | 'fileSize'>,
-): Promise<string | null> {
-  const native = port();
-  const downloadId = downloadIdOf(item.id);
-  if (!native?.systemDownloadArchive || !downloadId) return null;
-  const media = await native.systemDownloadArchive(downloadId, item.mimeType, item.fileName, Number(item.fileSize) || null);
-  if (!media || media.kind !== 'archive') return null;
-  return rememberIncomingMedia(media) ? media.token : null;
-}
-
-/** A copy in the PDF viewer's cache folder (`PdfFiles.DIR`); its path, for `/pdf-viewer`. */
-export async function systemDownloadPdfCopy(item: Pick<MediaLibraryItem, 'id'>): Promise<string> {
+/** A copy in the cache for reading its bytes (Android's link can't be read at any place); made once. */
+export async function copySystemDownload(item: { id: string; fileName: string }): Promise<File> {
   const native = port();
   const downloadId = downloadIdOf(item.id);
   if (!native || !downloadId) throw new Error('unavailable');
-  const dir = new Directory(Paths.cache, 'pdf');
+  const dir = new Directory(Paths.cache, 'browser-files');
   dir.create({ idempotent: true, intermediates: true });
-  const copy = new File(dir, `sysdl-${downloadId}.pdf`);
-  if (copy.exists) copy.delete();
-  await native.copySystemDownloadTo(downloadId, copy.uri);
-  return decodeURIComponent(copy.uri.replace(/^file:\/\//, ''));
+  const extension = /\.[A-Za-z0-9]{1,8}$/.exec(item.fileName)?.[0].toLowerCase() ?? '';
+  const copy = new File(dir, `${downloadId}${extension}`);
+  const size = rowOf(item.id)?.sizeBytes;
+  if (!copy.exists || (size && copy.size !== size)) {
+    if (copy.exists) copy.delete();
+    await native.copySystemDownloadTo(downloadId, copy.uri);
+  }
+  return copy;
 }
 
 /** Audio or video Android downloaded plays in VidoraX's player straight from Android's link (nothing copied). */

@@ -55,8 +55,8 @@ export interface TabManagementActions {
   closeOtherTabs: (keepTabId: string, options?: { includePinned?: boolean }) => CloseTabsOutcome;
   /** Closes every tab (pinned ones only with `includePinned`) and leaves one fresh start-page tab in front. */
   closeAllTabs: (options?: { includePinned?: boolean }) => CloseTabsOutcome;
-  /** Reopens the most recently closed tab at its old position, in front. */
-  reopenClosedTab: () => RestoreTabsOutcome;
+  /** Reopens a closed tab (the one closed last when no id is given) at its old position, in front. */
+  reopenClosedTab: (closedTabId?: string) => RestoreTabsOutcome;
   /** Undo of one close (one tab or a group). */
   undoCloseTabs: (batchId: string) => RestoreTabsOutcome;
   /**
@@ -151,6 +151,9 @@ export function createTabManagementActions(
     const previousActive = state.tabs.find((t) => t.id === state.activeTabId);
     if (previousActive && previousActive.id !== activeTabId && tabs.some((t) => t.id === previousActive.id)) {
       void tabSnapshots.capture(previousActive);
+      // It was in use until now (Last used order, Sleep unused tabs).
+      const now = Date.now();
+      tabs = tabs.map((t) => (t.id === previousActive.id ? { ...t, lastActiveAt: now } : t));
     }
     const reconciled = reconcileMountPool({
       tabs,
@@ -319,14 +322,14 @@ export function createTabManagementActions(
       return sleeping;
     },
 
-    reopenClosedTab: () => {
+    reopenClosedTab: (closedTabId) => {
       if (!closedTabsService.hasAny()) {
         return { status: 'NONE', restored: 0, dropped: 0 };
       }
       if (get().tabs.length >= MAX_OPEN_TABS) {
         return { status: 'LIMIT_REACHED', restored: 0, dropped: 1 };
       }
-      const entry = closedTabsService.takeLatest();
+      const entry = closedTabId ? closedTabsService.take(closedTabId) : closedTabsService.takeLatest();
       if (!entry) {
         return { status: 'NONE', restored: 0, dropped: 0 };
       }

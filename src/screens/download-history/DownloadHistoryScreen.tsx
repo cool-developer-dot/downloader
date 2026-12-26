@@ -5,7 +5,6 @@ import { Text } from '@/components/base/Text';
 import { Button } from '@/components/buttons/Button';
 import { SafeAreaScreen } from '@/components/common/SafeAreaScreen';
 import { ScreenHeader } from '@/components/headers/ScreenHeader';
-import { Switch } from '@/components/inputs/Switch';
 import { ConfirmModal } from '@/components/modals/ConfirmModal';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
@@ -18,20 +17,9 @@ import { QueueBackupSection } from './QueueBackupSection';
 import { useDownloadHistoryScreen } from './useDownloadHistoryScreen';
 
 const MAX_ERROR_ROWS = 50;
-const MAX_DEBUG_ROWS = 200;
 
 function formatWhen(iso: string | null): string {
   return formatDownloadDate(iso) ?? '—';
-}
-
-/** Local `HH:MM:SS` for a debug entry. */
-function clockTime(at: number): string {
-  const date = new Date(at);
-  if (Number.isNaN(date.getTime())) {
-    return '—';
-  }
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
 /**
@@ -58,7 +46,7 @@ export const DownloadHistoryScreen = memo(function DownloadHistoryScreen() {
         paddingBottom: 40,
         gap: settingsTokens.spacing.sectionGap,
       }}>
-      <ScreenHeader title={t('downloadHistory.title')} showBack onBackPress={goBack} testID="download-history-header" />
+      <ScreenHeader inset title={t('downloadHistory.title')} showBack onBackPress={goBack} testID="download-history-header" />
 
       <SettingsSection
         testID="download-history-section"
@@ -138,77 +126,6 @@ export const DownloadHistoryScreen = memo(function DownloadHistoryScreen() {
             />
           </Box>
         )}
-      </SettingsSection>
-
-      <SettingsSection
-        testID="download-history-advanced"
-        title={t('downloadHistory.advancedSection')}
-        description={t('downloadHistory.advancedDescription')}
-        icon="bug-outline">
-        <SettingsRow
-          title={t('downloadHistory.debugLogs')}
-          description={t('downloadHistory.debugLogsHint')}
-          icon="text-box-search-outline"
-          trailing={
-            <Switch
-              value={screen.debugEnabled}
-              onValueChange={screen.setDebugEnabled}
-              accessibilityLabel={t('downloadHistory.debugLogs')}
-              accessibilityHint={t('downloadHistory.debugLogsHint')}
-              testID="download-history-debug-switch"
-            />
-          }
-          showDivider={false}
-          testID="download-history-debug"
-        />
-        {screen.debugEnabled ? (
-          <Box gap={8} py={8}>
-            <Box row rtlRow gap={8} style={{ flexWrap: 'wrap' }}>
-              <Button
-                title={t('downloadHistory.viewDebugLog')}
-                variant="outline"
-                size="small"
-                onPress={screen.showDebugLog}
-                testID="download-history-debug-view"
-              />
-              <Button
-                title={t('downloadHistory.shareDebugLog')}
-                variant="outline"
-                size="small"
-                leftIcon="share-variant"
-                onPress={screen.shareDebugLog}
-                testID="download-history-debug-share"
-              />
-              <Button
-                title={t('downloadHistory.clearDebugLog')}
-                variant="outline"
-                size="small"
-                onPress={screen.clearDebugLog}
-                testID="download-history-debug-clear"
-              />
-            </Box>
-            {screen.debugEntries ? (
-              screen.debugEntries.length === 0 ? (
-                <Text variant="caption" color="textSecondary">
-                  {t('downloadHistory.debugLogEmpty')}
-                </Text>
-              ) : (
-                <Box gap={4}>
-                  {screen.debugEntries.slice(-MAX_DEBUG_ROWS).map((entry, index) => (
-                    <Text
-                      // Entries are append-only snapshots; position plus time is stable for one snapshot.
-                      key={`${entry.at}-${index}`}
-                      variant="caption"
-                      color="textSecondary"
-                      style={{ fontFamily: 'monospace' }}>
-                      {`${clockTime(entry.at)} [${entry.source}] ${entry.message}`}
-                    </Text>
-                  ))}
-                </Box>
-              )
-            ) : null}
-          </Box>
-        ) : null}
       </SettingsSection>
 
       <ConfirmModal

@@ -22,6 +22,8 @@ export type PlayerCardOverlayProps = {
   disabled: boolean;
   onBack: () => void;
   onOpenOptions: () => void;
+  onLock: () => void;
+  onFullscreen: () => void;
   onPrevious: (() => void) | null;
   onNext: (() => void) | null;
   onPlayPause: () => void;
@@ -48,8 +50,9 @@ const TRANSPORT_ICON = 24;
 const TRANSPORT_STROKE = 2.6;
 
 /**
- * The controls drawn on the video card of screen 19: "← Episode 1 · 1080p ⋮" along the top, ⏮ ⏸ ⏭ above the middle,
- * and a 6 dp white bar with the time played and the time left at the bottom. Over the picture, so always white.
+ * The controls drawn on the video card of screen 19: back, "Episode 1 · 1080p", Cast, lock and the player's settings
+ * along the top, ⏮ ⏸ ⏭ above the middle, and a 6 dp white bar with the times and full screen at the bottom. Over the
+ * picture, so always white.
  */
 export const PlayerCardOverlay = memo(function PlayerCardOverlay({
   title,
@@ -62,6 +65,8 @@ export const PlayerCardOverlay = memo(function PlayerCardOverlay({
   disabled,
   onBack,
   onOpenOptions,
+  onLock,
+  onFullscreen,
   onPrevious,
   onNext,
   onPlayPause,
@@ -122,6 +127,15 @@ export const PlayerCardOverlay = memo(function PlayerCardOverlay({
           </Pressable>
         ) : null}
         <Pressable
+          onPress={onLock}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={t('player.lockScreen')}
+          style={styles.cornerButton}
+          testID="player-card-lock">
+          <DsIcon name="lock" size={17} color={white} strokeWidth={2} />
+        </Pressable>
+        <Pressable
           onPress={onOpenOptions}
           hitSlop={8}
           accessibilityRole="button"
@@ -129,7 +143,7 @@ export const PlayerCardOverlay = memo(function PlayerCardOverlay({
           accessibilityHint={t('videoPlayer.moreOptionsSectionsHint')}
           style={styles.cornerButton}
           testID="player-card-options">
-          <DsIcon name="ellipsis-vertical" size={17} color={white} strokeWidth={2} />
+          <DsIcon name="settings" size={17} color={white} strokeWidth={2} />
         </Pressable>
       </View>
 
@@ -208,6 +222,15 @@ export const PlayerCardOverlay = memo(function PlayerCardOverlay({
           bookmarkMarkers={bookmarkMarkers}
         />
       </View>
+      <Pressable
+        onPress={onFullscreen}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel={t('player.enterFullscreen')}
+        style={[styles.cornerButton, styles.fullscreen]}
+        testID="player-card-fullscreen">
+        <DsIcon name="maximize" size={18} color={white} strokeWidth={2.2} />
+      </Pressable>
     </View>
   );
 });
@@ -258,11 +281,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  // The bar 10.7 dp in from each side, the times under it, 9 dp from the bottom edge (its touch area reaches up).
+  // The bar with the times under it, 9 dp from the bottom edge (its touch area reaches up); full screen beside it.
   timeline: {
     position: 'absolute',
     left: 10.7,
-    right: 10.7,
+    right: 48,
     bottom: 9,
+  },
+  fullscreen: {
+    position: 'absolute',
+    right: 6,
+    bottom: 10,
   },
 });

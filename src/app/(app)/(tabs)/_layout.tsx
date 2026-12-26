@@ -1,6 +1,7 @@
 import { Tabs } from 'expo-router';
 import { useMemo } from 'react';
 
+import { InsideTabs } from '@/design/inside-tabs';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
 import { createTabBarScreenOptions, createTabBarStyle } from '@/navigation/config';
@@ -37,19 +38,21 @@ export default function TabsLayout() {
       <PasteLinkRequestHandler />
       {/* P14 #672: "Download this stream" from the Player or the Network stream screen. */}
       <StreamDownloadHandoff />
-      <Tabs
-        initialRouteName={tabRouteNames.browser}
-        screenOptions={screenOptions}
-        // The mini player docks on top of the tab bar (above the tabs, never over a screen's content).
-        tabBar={renderMiniPlayerTabBar}>
-        <Tabs.Screen name={tabRouteNames.browser} options={{ title: t('nav.browser') }} />
-        <Tabs.Screen name={tabRouteNames.downloads} options={{ title: t('nav.downloads') }} />
-        <Tabs.Screen name={tabRouteNames.library} options={{ title: t('nav.library') }} />
-        <Tabs.Screen name={tabRouteNames.files} options={{ title: t('nav.files') }} />
-        <Tabs.Screen name={tabRouteNames.settings} options={{ title: t('nav.settings') }} />
-        {/* Legacy Home route — hidden; index.tsx redirects to Browser. */}
-        <Tabs.Screen name={tabRouteNames.home} options={{ href: null }} />
-      </Tabs>
+      <InsideTabs.Provider value>
+        <Tabs
+          initialRouteName={tabRouteNames.browser}
+          screenOptions={screenOptions}
+          // The mini player docks on top of the tab bar (above the tabs, never over a screen's content).
+          tabBar={renderMiniPlayerTabBar}>
+          <Tabs.Screen name={tabRouteNames.browser} options={{ title: t('nav.browser') }} />
+          <Tabs.Screen name={tabRouteNames.downloads} options={{ title: t('nav.downloads') }} />
+          <Tabs.Screen name={tabRouteNames.library} options={{ title: t('nav.library') }} />
+          <Tabs.Screen name={tabRouteNames.files} options={{ title: t('nav.files') }} />
+          <Tabs.Screen name={tabRouteNames.settings} options={{ title: t('nav.settings') }} />
+          {/* Legacy Home route — hidden; index.tsx redirects to Browser. */}
+          <Tabs.Screen name={tabRouteNames.home} options={{ href: null }} />
+        </Tabs>
+      </InsideTabs.Provider>
     </QualitySelectionProvider>
   );
 }

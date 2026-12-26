@@ -8,6 +8,7 @@ export const THEME_LABELS = {
   CREAM: 'Cream',
   MIDNIGHT: 'Midnight',
   BLUSH: 'Blush',
+  BLUE: 'Blue',
 } as const;
 
 export const THEME_SEGMENT_OPTIONS = [
@@ -17,4 +18,5 @@ export const THEME_SEGMENT_OPTIONS = [
   { value: 'cream' as const, label: 'Cream', accessibilityLabel: 'Cream theme' },
   { value: 'midnight' as const, label: 'Midnight', accessibilityLabel: 'Midnight theme' },
   { value: 'blush' as const, label: 'Blush', accessibilityLabel: 'Blush theme' },
+  { value: 'blue' as const, label: 'Blue', accessibilityLabel: 'Blue theme' },
 ];

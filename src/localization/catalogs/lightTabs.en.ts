@@ -9,18 +9,24 @@ export const lightTabsEn = {
   filterGroups: 'Groups',
   filterSleeping: 'Sleeping',
   // The grid.
-  newTile: 'New',
+  newTile: 'New tab',
   sleeping: 'Sleeping',
   tileA11y: '{title}, {site}',
   newTabHint: 'Opens a new tab and shows it',
-  // GROUP HISTORY.
-  groupHistory: 'Group history',
-  smartGrouping: 'Smart Tab Grouping',
-  smartGroupingHint: 'Auto-group by site',
-  timeline: 'Tab Timeline',
-  timelineHint: 'Recently closed',
-  // MANAGE (the old switcher's menu, kept reachable).
-  manage: 'Manage',
+  noGroups: 'No groups yet. Touch and hold a tab, then choose Add to group.',
+  noSleeping: 'No tab is asleep.',
+  // The header's menu.
+  more: 'More tab actions',
+  // RECENTLY CLOSED.
+  recentlyClosed: 'Recently closed',
+  reopenHint: 'Opens this tab again where it was',
+  showAllClosed: 'Show all {count}',
+  timeline: 'Tab timeline',
+  timelineHint: 'Open and closed tabs, day by day',
+  // TAB SETTINGS.
+  settings: 'Tab settings',
+  smartGrouping: 'Group tabs automatically',
+  smartGroupingHint: 'Tabs of one site, and links opened from a page, stay together',
   // Tab options (design 35).
   sleepTab: 'Sleep tab',
   sleepTabHint: 'Frees its page; it loads again when you open the tab',

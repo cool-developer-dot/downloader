@@ -107,7 +107,7 @@ const ListSheet = memo(function ListSheet({
  * #126 insecure page warning, #135 JavaScript (and the sites set otherwise), #130 Site data. Per browser profile.
  */
 export const PrivacySettingsSection = memo(function PrivacySettingsSection() {
-  const { t, rtl } = useTranslation();
+  const { t } = useTranslation();
   const update = useSettingsStore((s) => s.updateSetting);
   const cookiePolicy = normalizeCookiePolicy(useSettingsStore((s) => s.cookiePolicy));
   const doNotTrack = useSettingsStore((s) => s.doNotTrack === true);
@@ -231,39 +231,50 @@ export const PrivacySettingsSection = memo(function PrivacySettingsSection() {
         testID="browser-settings-cookies-sheet"
       />
 
-      <ListSheet
-        visible={sheet === 'exceptions'}
-        title={t('browserPrivacy.jsExceptions')}
-        onClose={() => setSheet(null)}
-        testID="browser-settings-js-exceptions-sheet">
-        {exceptions.map((site, index) => (
-          <View key={site}>
-            {index > 0 ? <Divider /> : null}
-            <Box row rtlRow center gap={12} style={{ minHeight: 56 }}>
-              <Box flex={1} style={{ minWidth: 0 }}>
-                <Text variant="body" numberOfLines={1} style={{ textAlign: rtl.textAlign }}>
-                  {site}
-                </Text>
-                <Text variant="caption" color="textSecondary" style={{ textAlign: rtl.textAlign }}>
-                  {javaScript ? t('browserPrivacy.jsExceptionOff') : t('browserPrivacy.jsExceptionOn')}
-                </Text>
-              </Box>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('browserPrivacy.removeExceptionA11y', { site })}
-                onPress={() =>
-                  update('javaScriptExceptions', serializeJavaScriptExceptions(exceptions.filter((host) => host !== site)))
-                }
-                style={styles.icon}>
-                <Icon name="close" size={20} color="secondary" />
-              </Pressable>
-            </Box>
-          </View>
-        ))}
-      </ListSheet>
+      <JavaScriptSitesSheet visible={sheet === 'exceptions'} onClose={() => setSheet(null)} />
 
       <SiteDataSheet visible={sheet === 'data'} onClose={() => setSheet(null)} />
     </SettingsSection>
+  );
+});
+
+/** #135: the sites whose JavaScript is the other way round from the switch, each with Remove. */
+export const JavaScriptSitesSheet = memo(function JavaScriptSitesSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const { t, rtl } = useTranslation();
+  const update = useSettingsStore((s) => s.updateSetting);
+  const javaScript = useSettingsStore((s) => s.javaScript !== false);
+  const exceptionsRaw = useSettingsStore((s) => s.javaScriptExceptions);
+  const exceptions = useMemo(() => parseJavaScriptExceptions(exceptionsRaw), [exceptionsRaw]);
+  return (
+    <ListSheet visible={visible} title={t('browserPrivacy.jsExceptions')} onClose={onClose} testID="browser-settings-js-exceptions-sheet">
+      {exceptions.length === 0 ? (
+        <Text variant="body" color="textSecondary" style={{ textAlign: rtl.textAlign }}>
+          {t('browserPrivacy.jsExceptionsNone')}
+        </Text>
+      ) : null}
+      {exceptions.map((site, index) => (
+        <View key={site}>
+          {index > 0 ? <Divider /> : null}
+          <Box row rtlRow center gap={12} style={{ minHeight: 56 }}>
+            <Box flex={1} style={{ minWidth: 0 }}>
+              <Text variant="body" numberOfLines={1} style={{ textAlign: rtl.textAlign }}>
+                {site}
+              </Text>
+              <Text variant="caption" color="textSecondary" style={{ textAlign: rtl.textAlign }}>
+                {javaScript ? t('browserPrivacy.jsExceptionOff') : t('browserPrivacy.jsExceptionOn')}
+              </Text>
+            </Box>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('browserPrivacy.removeExceptionA11y', { site })}
+              onPress={() => update('javaScriptExceptions', serializeJavaScriptExceptions(exceptions.filter((host) => host !== site)))}
+              style={styles.icon}>
+              <Icon name="close" size={20} color="secondary" />
+            </Pressable>
+          </Box>
+        </View>
+      ))}
+    </ListSheet>
   );
 });
 

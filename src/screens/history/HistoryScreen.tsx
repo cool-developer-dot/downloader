@@ -3,13 +3,12 @@ import { AccessibilityInfo, ActivityIndicator, FlatList, Platform, ToastAndroid,
 
 import { ClearBrowsingDataSheet } from '@/browser/history/components/ClearBrowsingDataSheet';
 import { HistoryOffBanner } from '@/browser/history/components/HistoryOffBanner';
-import { BROWSING_DATA_RANGES, type BrowsingDataRange } from '@/browser/history/browsing-data-range';
 import { exportHistoryToFile } from '@/browser/history/history-export.service';
 import { historySubtitle } from '@/browser/history/history-highlight';
-import { DsChip, DsChipRow, DsHeader, DsRow, DsRowGroup, DsScreen, DsSearchField, DsSectionLabel, ds } from '@/design';
+import { DsButton, DsRowGroup, DsScreen, DsSearchField, DsSectionLabel, ds } from '@/design';
+import { GuideGroups, GuideOther, GuideTopBar, type GuideBindings } from '@/guide';
 import { useTheme } from '@/hooks/use-theme';
-import { useTranslation, type TranslationKey } from '@/localization';
-import { navigation, routePaths } from '@/navigation';
+import { useTranslation } from '@/localization';
 import type { BrowserHistoryEntry } from '@/storage/types';
 import { useSettingsStore } from '@/store/settings';
 
@@ -18,20 +17,13 @@ import { HistoryDsRow } from './components/HistoryDsRow';
 import { useHistoryScreen } from './hooks/useHistoryScreen';
 import { formatHistoryClockTime, formatHistoryRelativeTime, groupHistoryByDate, type HistoryDaySection } from './utils/history-format';
 
-/** Design 36's CLEAR chips: Last hour · Today · 7 days · 4 weeks (kept from B10) · All time. */
-const RANGE_CHIP_LABELS: Record<BrowsingDataRange, TranslationKey> = {
-  hour: 'browserHistory.rangeHour',
-  day: 'dataUsage.today',
-  week: 'lightHistory.sevenDays',
-  fourWeeks: 'lightHistory.fourWeeks',
-  all: 'browserHistory.rangeAll',
-};
+/** Pages listed above the guide's options; "Show all" lists the rest. */
+const SHOWN_FIRST = 5;
 
 /**
- * Design 36 "History" over B10: header "History / N pages" with ⚙ → Browser settings; the search field (matches
- * highlighted in the rows); one card per day (TODAY, YESTERDAY, the date) of rows "title / host · time" — tap opens
- * the page, long-press removes it; CLEAR chips that open Clear browsing data with that range; then Auto clear on
- * exit, Disable history, Export history and Clear recent searches.
+ * Guide screen 36 "History" over B10: Search History in the top bar opens the search field; the latest pages by day
+ * (tap opens, hold removes), then Clear and Export as the guide has them. With "Show all" or a search the whole list
+ * is there, a page at a time.
  */
 export const HistoryScreen = memo(function HistoryScreen() {
   const theme = useTheme();
@@ -70,12 +62,14 @@ export const HistoryScreen = memo(function HistoryScreen() {
   const saveHistory = useSettingsStore((s) => s.saveHistory !== false);
   const updateSetting = useSettingsStore((s) => s.updateSetting);
 
-  // B10 #98 / #103: clear by time range (the chip that was tapped is the sheet's range), export as CSV.
-  const [selectedRange, setSelectedRange] = useState<BrowsingDataRange>('hour');
+  // B10 #98 / #103: clear by time range export as CSV.
   const [rangeSheetVisible, setRangeSheetVisible] = useState(false);
   const [exporting, setExporting] = useState(false);
 
-  const sections = useMemo(() => groupHistoryByDate(items), [items]);
+  const [searching, setSearching] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const whole = showAll || searching;
+  const sections = useMemo(() => groupHistoryByDate(whole ? items : items.slice(0, SHOWN_FIRST)), [items, whole]);
 
   const handleExport = useCallback(async () => {
     if (exporting) return;
@@ -95,11 +89,6 @@ export const HistoryScreen = memo(function HistoryScreen() {
       setExporting(false);
     }
   }, [exporting, t]);
-
-  const pickRange = useCallback((range: BrowsingDataRange) => {
-    setSelectedRange(range);
-    setRangeSheetVisible(true);
-  }, []);
 
   const sectionTitle = useCallback(
     (section: HistoryDaySection): string => {
@@ -147,28 +136,21 @@ export const HistoryScreen = memo(function HistoryScreen() {
 
   const pagesCount = new Intl.NumberFormat(language === 'ur' ? 'ur-PK' : 'en-US').format(total);
 
+  const closeSearch = () => {
+    onClearSearch();
+    setSearching(false);
+  };
+
+  const bindings: GuideBindings<36> = {
+    f95: { onPress: () => (searching ? closeSearch() : setSearching(true)), selected: searching, testID: 'history-search-button' },
+    f98: { onPress: () => setRangeSheetVisible(true), testID: 'history-clear-range-button' },
+    f99: { value: clearOnExit, onChange: (next) => updateSetting('clearHistoryOnExit', next), note: t('browserHistory.clearOnExitHint'), testID: 'history-auto-clear' },
+    f101: { value: !saveHistory, onChange: (next) => updateSetting('saveHistory', !next), testID: 'history-disable' },
+    f103: { onPress: () => void handleExport(), disabled: exporting, hint: t('browserHistory.exportA11y'), testID: 'history-export-button' },
+  };
+
   const header = (
     <View style={{ gap: ds.space.stack }}>
-      <DsHeader
-        title={t('history.title')}
-        subtitle={total === 1 ? t('lightHistory.pagesOne', { count: pagesCount }) : t('lightHistory.pagesOther', { count: pagesCount })}
-        action={{
-          icon: 'settings',
-          accessibilityLabel: t('lightHistory.settingsA11y'),
-          onPress: () => navigation.push(routePaths.browserSettings),
-          testID: 'history-settings-button',
-        }}
-        testID="history-header"
-      />
-      <DsSearchField
-        value={searchDraft}
-        onChangeText={onChangeSearch}
-        onSubmitEditing={(event) => onSubmitSearch(event.nativeEvent.text)}
-        returnKeyType="search"
-        placeholder={t('history.searchPlaceholder')}
-        actions={searchDraft || query ? [{ icon: 'x', accessibilityLabel: t('lightHistory.clearSearchA11y'), onPress: onClearSearch, testID: 'history-search-clear' }] : undefined}
-        testID="history-search-field"
-      />
       <HistoryOffBanner />
       {status === 'loading' ? <HistorySkeleton /> : null}
       {status === 'error' && error ? <HistoryErrorState message={error} onRetry={() => void refresh()} /> : null}
@@ -178,58 +160,48 @@ export const HistoryScreen = memo(function HistoryScreen() {
   );
 
   const footer = (
-    <View style={{ gap: ds.space.stack }}>
-      {loadingMore ? <ActivityIndicator color={theme.colors.primary} accessibilityLabel={t('history.loadingAnnouncement')} /> : null}
-      <DsSectionLabel>{t('lightHistory.clear')}</DsSectionLabel>
-      <DsChipRow testID="history-clear-chips">
-        {BROWSING_DATA_RANGES.map((range) => (
-          <DsChip
-            key={range}
-            label={t(RANGE_CHIP_LABELS[range])}
-            selected={range === selectedRange}
-            accessibilityLabel={t('lightHistory.rangeChipA11y', { range: t(RANGE_CHIP_LABELS[range]) })}
-            onPress={() => pickRange(range)}
-            testID={`history-clear-${range}`}
-          />
-        ))}
-      </DsChipRow>
-      <DsRowGroup testID="history-settings">
-        <DsRow
-          icon="trash-2"
-          title={t('lightHistory.autoClearOnExit')}
-          toggle={{ value: clearOnExit, onValueChange: (next) => updateSetting('clearHistoryOnExit', next), accessibilityLabel: t('browserHistory.clearOnExit') }}
-          testID="history-auto-clear"
-        />
-        <DsRow
-          icon="ban"
-          title={t('lightHistory.disableHistory')}
-          toggle={{ value: !saveHistory, onValueChange: (next) => updateSetting('saveHistory', !next), accessibilityLabel: t('lightHistory.disableHistory') }}
-          testID="history-disable"
-        />
-        <DsRow
-          icon="upload"
-          title={t('browserHistory.exportHistory')}
-          onPress={() => void handleExport()}
-          disabled={exporting}
-          accessibilityLabel={t('browserHistory.exportA11y')}
-          testID="history-export-button"
-        />
-        {recentSearchTotal > 0 ? (
-          <DsRow
-            icon="eraser"
-            title={t('history.clearSearches')}
-            subtitle={t('history.clearSearchesHint')}
-            onPress={openClearSearches}
-            disabled={clearingSearches}
-            testID="history-clear-searches"
-          />
-        ) : null}
-      </DsRowGroup>
+    <View style={{ gap: 18 }}>
+      {loadingMore && whole ? <ActivityIndicator color={theme.colors.primary} accessibilityLabel={t('history.loadingAnnouncement')} /> : null}
+      {!whole && total > SHOWN_FIRST ? <DsButton variant="secondary" fullWidth label={t('guideUi.showAll', { count: pagesCount })} onPress={() => setShowAll(true)} testID="history-show-all" /> : null}
+      {showAll && !searching ? <DsButton variant="secondary" fullWidth label={t('guideUi.showLess')} onPress={() => setShowAll(false)} testID="history-show-less" /> : null}
+      {searching ? null : (
+        <>
+          <GuideGroups screen={36} bindings={bindings} />
+          {recentSearchTotal > 0 ? (
+            <GuideOther
+              items={[
+                { id: 'history-clear-searches', label: t('history.clearSearches'), note: t('history.clearSearchesHint'), control: 'button', disabled: clearingSearches, onPress: openClearSearches },
+              ]}
+            />
+          ) : null}
+        </>
+      )}
     </View>
   );
 
   return (
-    <DsScreen testID="history-screen" scroll={false}>
+    <DsScreen
+      testID="history-screen"
+      scroll={false}
+      fixedHeader={
+        <GuideTopBar
+          screen={36}
+          bindings={bindings}
+          subtitle={total === 1 ? t('lightHistory.pagesOne', { count: pagesCount }) : t('lightHistory.pagesOther', { count: pagesCount })}>
+          {searching ? (
+            <DsSearchField
+              value={searchDraft}
+              onChangeText={onChangeSearch}
+              onSubmitEditing={(event) => onSubmitSearch(event.nativeEvent.text)}
+              autoFocus
+              returnKeyType="search"
+              placeholder={t('history.searchPlaceholder')}
+              actions={[{ icon: 'x', accessibilityLabel: t('lightHistory.clearSearchA11y'), onPress: closeSearch, testID: 'history-search-clear' }]}
+              testID="history-search-field"
+            />
+          ) : null}
+        </GuideTopBar>
+      }>
       <FlatList
         testID="history-list"
         data={status === 'ready' ? sections : []}
@@ -240,12 +212,12 @@ export const HistoryScreen = memo(function HistoryScreen() {
         refreshing={refreshing}
         onRefresh={() => void refresh()}
         onEndReached={() => {
-          if (!loadingMore && hasMore) void loadMore();
+          if (whole && !loadingMore && hasMore) void loadMore();
         }}
         onEndReachedThreshold={0.4}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: ds.space.screenX, paddingBottom: 24, gap: ds.space.stack }}
+        contentContainerStyle={{ paddingHorizontal: ds.space.screenX, paddingTop: 12, paddingBottom: 24, gap: ds.space.stack }}
         style={{ flex: 1, backgroundColor: theme.colors.background }}
       />
 
@@ -259,7 +231,6 @@ export const HistoryScreen = memo(function HistoryScreen() {
       />
       <ClearBrowsingDataSheet
         visible={rangeSheetVisible}
-        initialRange={selectedRange}
         onClose={() => setRangeSheetVisible(false)}
         testID="history-clear-range"
       />

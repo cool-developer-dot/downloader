@@ -4,15 +4,14 @@ import { View } from 'react-native';
 import { ActionSheetModal } from '@/components/bottom-sheets/ActionSheetModal';
 import type { ActionSheetItem } from '@/components/bottom-sheets/ActionSheet';
 import { ConfirmModal } from '@/components/modals/ConfirmModal';
-import { DsCard, DsHeader, DsRow, DsRowGroup, DsScreen, DsSectionLabel, DsStatCard, DsText, ds } from '@/design';
+import { DsCard, DsStatCard, DsText, ds } from '@/design';
 import { refreshDataUsageSummary, useDataUsageStore } from '@/downloads/v2/data-usage-store';
+import { GuideScreen, type GuideBindings } from '@/guide';
 import { useTranslation } from '@/localization';
-import { navigation, routePaths } from '@/navigation';
-import { isRemoteControlAvailable } from '@/remote/remote-control';
+import { downloadDetailsPath, navigation, routePaths } from '@/navigation';
+import { useDownloadHistoryScreen } from '@/screens/download-history/useDownloadHistoryScreen';
 import { useQueueBackup } from '@/screens/download-history/useQueueBackup';
-import { openRemoteControl } from '@/screens/settings/feature-enable/open-remote-control';
 import { formatDownloadFileSize } from '@/screens/downloads/utils/download-format';
-import { useNotAvailableYet } from '@/screens/settings/download-settings/light/useNotAvailableYet';
 import { useDownloadsStore } from '@/store/downloads';
 import { selectDataLimitDailyMb, useSettingsStore } from '@/store/settings';
 
@@ -23,12 +22,12 @@ function bytesLabel(bytes: number): string {
 }
 
 /**
- * Design 15 "Statistics": today / month / total from the data-usage counters (H6) and the downloads store, the
- * largest download, the data limit alert (#422), the history & logs screen (H13), and the AUTOMATION rows.
+ * Guide screen 15 "Statistics": today / this month / all downloads / the largest one (data-usage counters H6 and the
+ * downloads store), then the data limit alert (#422), the error log, and the list's history: clear it or export it.
  */
 export const StatisticsScreen = memo(function StatisticsScreen() {
-  const { t } = useTranslation();
-  const notYet = useNotAvailableYet();
+  const { t, rtl } = useTranslation();
+  const history = useDownloadHistoryScreen();
   const summary = useDataUsageStore((state) => state.summary);
   const dailyMb = useSettingsStore(selectDataLimitDailyMb);
   const engineRowsById = useDownloadsStore((state) => state.engineRowsById);
@@ -41,12 +40,12 @@ export const StatisticsScreen = memo(function StatisticsScreen() {
   }, []);
 
   const { totalCount, largest } = useMemo(() => {
-    const rows = new Map<string, { title: string; size: number }>();
+    const rows = new Map<string, { id: string; title: string; size: number }>();
     for (const [id, item] of [...Object.entries(itemsById), ...Object.entries(engineRowsById)]) {
       const size = Number(item.fileSize);
-      rows.set(id, { title: item.title?.trim() || item.fileName?.trim() || t('downloads.untitled'), size: Number.isFinite(size) ? size : 0 });
+      rows.set(id, { id, title: item.title?.trim() || item.fileName?.trim() || t('downloads.untitled'), size: Number.isFinite(size) ? size : 0 });
     }
-    let best: { title: string; size: number } | null = null;
+    let best: { id: string; title: string; size: number } | null = null;
     for (const row of rows.values()) {
       if (row.size > 0 && (!best || row.size > best.size)) {
         best = row;
@@ -55,24 +54,51 @@ export const StatisticsScreen = memo(function StatisticsScreen() {
     return { totalCount: rows.size, largest: best };
   }, [engineRowsById, itemsById, t]);
 
-  const goBack = useCallback(() => navigation.back(), []);
-  const openSettings = useCallback(() => navigation.push(routePaths.downloadSettings), []);
   const openDataUsage = useCallback(() => navigation.push(routePaths.dataUsage), []);
   const openHistory = useCallback(() => navigation.push(routePaths.downloadHistory), []);
-  const openGrabber = useCallback(() => navigation.push(routePaths.downloadsLinkGrabber), []);
+  const [exportSheet, setExportSheet] = useState(false);
+  const none = t('lightStatistics.none');
 
-  const toggleDataLimit = useCallback(
-    (value: boolean) => {
-      if (value) {
-        // A limit needs a number: the editor asks for it.
-        openDataUsage();
-        return;
-      }
-      const update = useSettingsStore.getState().updateSetting;
-      update('dataLimitDailyMb', 0);
-      update('dataLimitMonthlyMb', 0);
+  const bindings: GuideBindings<15> = {
+    f416: { onPress: openDataUsage, value: bytesLabel(summary.todayBytes), testID: 'downloads-statistics-daily' },
+    f417: { onPress: openDataUsage, value: bytesLabel(summary.monthBytes), testID: 'downloads-statistics-monthly' },
+    f418: { onPress: () => navigation.navigate(routePaths.downloads), value: String(totalCount), testID: 'downloads-statistics-count' },
+    f419: {
+      onPress: () => (largest ? navigation.push(downloadDetailsPath(largest.id)) : undefined),
+      value: largest ? largest.title : none,
+      disabled: !largest,
+      testID: 'downloads-statistics-largest',
     },
-    [openDataUsage],
+    f422: {
+      onPress: openDataUsage,
+      value: dailyMb > 0 ? t('lightStatistics.perDay', { limit: bytesLabel(dailyMb * MIB) }) : t('common.off'),
+      testID: 'downloads-statistics-data-limit',
+    },
+    f421: { onPress: openHistory, note: t('guideNotes.errorLog'), testID: 'downloads-statistics-errors' },
+    f415: {
+      onPress: history.requestClear,
+      disabled: history.clearableCount === 0 || history.busy != null,
+      note: history.clearableCount > 0 ? t('downloadHistory.clearHint', { count: history.clearableCount }) : t('downloadHistory.clearNothing'),
+      testID: 'downloads-statistics-clear',
+    },
+    f423: {
+      onPress: () => setExportSheet(true),
+      disabled: history.rowCount === 0 || history.busy != null,
+      testID: 'downloads-statistics-export',
+    },
+  };
+
+  const exportActions = useMemo<ActionSheetItem[]>(
+    () =>
+      (['json', 'csv'] as const).map((kind) => ({
+        id: `export-${kind}`,
+        label: t(kind === 'json' ? 'downloadHistory.exportJson' : 'downloadHistory.exportCsv'),
+        onPress: () => {
+          setExportSheet(false);
+          void history.exportHistory(kind);
+        },
+      })),
+    [history, t],
   );
 
   const queueActions = useMemo<ActionSheetItem[]>(
@@ -115,51 +141,26 @@ export const StatisticsScreen = memo(function StatisticsScreen() {
   const importSummary = backup.summary;
 
   return (
-    <DsScreen testID="downloads-statistics-screen">
-      <DsHeader
-        title={t('lightStatistics.title')}
-        onBack={goBack}
-        action={{ icon: 'settings', accessibilityLabel: t('lightDetails.settingsA11y'), onPress: openSettings }}
-      />
-      <View style={{ flexDirection: 'row', gap: ds.space.grid }}>
-        <DsStatCard value={bytesLabel(summary.todayBytes)} label={t('lightStatistics.today')} testID="downloads-statistics-today" />
-        <DsStatCard value={bytesLabel(summary.monthBytes)} label={t('lightStatistics.month')} testID="downloads-statistics-month" />
-        <DsStatCard value={String(totalCount)} label={t('lightStatistics.total')} testID="downloads-statistics-total" />
-      </View>
-      <DsCard testID="downloads-statistics-largest">
-        <DsText variant="cardTitle">{t('lightStatistics.largestDownload')}</DsText>
-        <DsText variant="body" color="textPrimary" numberOfLines={1} style={{ marginTop: 4 }}>
-          {largest
-            ? t('lightStatistics.largestLine', { title: largest.title, size: formatDownloadFileSize(String(largest.size)) ?? t('lightStatistics.none') })
-            : t('lightStatistics.none')}
-        </DsText>
-      </DsCard>
-      <DsRowGroup>
-        <DsRow
-          icon="bell"
-          title={t('lightStatistics.dataLimitAlert')}
-          subtitle={dailyMb > 0 ? t('lightStatistics.perDay', { limit: bytesLabel(dailyMb * MIB) }) : t('common.off')}
-          toggle={{ value: dailyMb > 0, onValueChange: toggleDataLimit, accessibilityLabel: t('lightStatistics.dataLimitAlert') }}
-          onPress={openDataUsage}
-          testID="downloads-statistics-data-limit"
-        />
-        <DsRow icon="file-text" title={t('lightStatistics.historyExportClear')} onPress={openHistory} testID="downloads-statistics-history" />
-        <DsRow icon="bug" title={t('lightStatistics.errorLogDebug')} onPress={openHistory} testID="downloads-statistics-errors" />
-      </DsRowGroup>
-
-      <DsSectionLabel>{t('lightStatistics.automation')}</DsSectionLabel>
-      <DsRowGroup>
-        <DsRow icon="link" title={t('lightStatistics.pageLinkGrabber')} onPress={openGrabber} testID="downloads-statistics-grabber" />
-        <DsRow icon="layers" title={t('lightStatistics.patternDownload')} onPress={openGrabber} testID="downloads-statistics-pattern" />
-        <DsRow
-          icon="cpu"
-          title={t('lightStatistics.apiCliBridge')}
-          onPress={() => (isRemoteControlAvailable() ? openRemoteControl() : notYet())}
-          testID="downloads-statistics-api"
-        />
-        <DsRow icon="upload" title={t('lightStatistics.exportImportQueue')} onPress={() => setQueueSheet(true)} testID="downloads-statistics-queue-backup" />
-      </DsRowGroup>
-
+    <GuideScreen
+      screen={15}
+      bindings={bindings}
+      testID="downloads-statistics-screen"
+      before={
+        <View style={{ gap: ds.space.grid }}>
+          <View style={{ flexDirection: rtl.rowDirection, gap: ds.space.grid }}>
+            <DsStatCard value={bytesLabel(summary.todayBytes)} label={t('lightStatistics.today')} testID="downloads-statistics-today" />
+            <DsStatCard value={bytesLabel(summary.monthBytes)} label={t('lightStatistics.month')} testID="downloads-statistics-month" />
+            <DsStatCard value={String(totalCount)} label={t('lightStatistics.total')} testID="downloads-statistics-total" />
+          </View>
+          <DsCard>
+            <DsText variant="cardTitle">{t('lightStatistics.largestDownload')}</DsText>
+            <DsText variant="body" color="textPrimary" numberOfLines={1} style={{ marginTop: 4 }}>
+              {largest ? t('lightStatistics.largestLine', { title: largest.title, size: bytesLabel(largest.size) }) : none}
+            </DsText>
+          </DsCard>
+        </View>
+      }
+      other={[{ id: 'downloads-statistics-queue-backup', label: t('lightStatistics.exportImportQueue'), onPress: () => setQueueSheet(true) }]}>
       <ActionSheetModal
         visible={queueSheet}
         onClose={() => setQueueSheet(false)}
@@ -189,6 +190,18 @@ export const StatisticsScreen = memo(function StatisticsScreen() {
         onCancel={backup.dismissSummary}
         testID="downloads-statistics-queue-summary"
       />
-    </DsScreen>
+      <ActionSheetModal visible={exportSheet} onClose={() => setExportSheet(false)} title={t('guide.f423')} actions={exportActions} testID="downloads-statistics-export-sheet" />
+      <ConfirmModal
+        visible={history.clearConfirmVisible}
+        variant="delete"
+        title={t('downloadHistory.clearConfirmTitle')}
+        message={t('downloadHistory.clearConfirmMessage', { count: history.clearableCount })}
+        confirmLabel={t('downloadHistory.clear')}
+        cancelLabel={t('common.cancel')}
+        onConfirm={history.confirmClear}
+        onCancel={history.cancelClear}
+        testID="downloads-statistics-clear-confirm"
+      />
+    </GuideScreen>
   );
 });

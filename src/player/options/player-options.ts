@@ -189,8 +189,8 @@ export type PlayerOptionContext = {
    */
   engine?: PlayerEngineOption;
   /**
-   * The pages of the 65-screen design inside the Player (screens 24 Video tools, 51 Timers): their ⋮ rows open them.
-   * Optional, so the packages' tests build their context without it; the rows hide when it is missing.
+   * The guide's screens 24 "Video tools" and 51 "Sleep & alarm" (the video goes on in the mini player): their ⋮ rows
+   * open them. Optional, so the packages' tests build their context without it; the rows hide when it is missing.
    */
   designPages?: {
     openVideoTools: () => void;
@@ -206,4 +206,13 @@ export const playerOptions = createPlayerOptionsRegistry<PlayerOptionContext, Tr
 /** The video can take commands (loaded, no error). */
 export function playerReady(ctx: PlayerOptionContext): boolean {
   return ctx.session.isReady && !ctx.session.hasError;
+}
+
+/** A row by its id with its state now; null when it doesn't apply to this video. */
+export function playerOptionEntry(ctx: PlayerOptionContext, id: string) {
+  for (const section of playerOptions.sections(ctx)) {
+    const entry = section.rows.find((candidate) => candidate.row.id === id);
+    if (entry) return entry;
+  }
+  return null;
 }

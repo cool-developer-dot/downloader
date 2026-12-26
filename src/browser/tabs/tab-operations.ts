@@ -40,7 +40,8 @@ export function createTabOperation(
       ...(options?.incognito ? { id: createIncognitoTabId() } : {}),
     });
 
-    const tabs = [...snapshot.tabs, tab];
+    // The tab left behind was in use until now (Last used order, Sleep unused tabs).
+    const tabs = [...snapshot.tabs.map((t) => (t.id === snapshot.activeTabId ? { ...t, lastActiveAt: now } : t)), tab];
     const activeTabId = tab.id;
     const reconciled = reconcileMountPool({
       tabs,

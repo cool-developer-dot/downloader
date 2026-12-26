@@ -16,7 +16,7 @@ import {
   SCROLL_JUMP_VISIBLE_MS,
   type FastScrollState,
 } from './fast-scroll.ts';
-import { normalizeScrollSpeed, scrollStepFraction } from './scroll-speed.ts';
+import { normalizeScrollSpeed, scrollStepFraction, touchScrollFactor } from './scroll-speed.ts';
 import { shouldCaptureVolumeKeys, volumeKeyDirection, type VolumeKeyContext } from './volume-keys.ts';
 
 describe('scroll speed (#53)', () => {
@@ -131,4 +131,10 @@ describe('volume keys (#240)', () => {
     assert.equal(volumeKeyDirection('volumeUp'), -1);
     assert.equal(volumeKeyDirection('ctrl+t'), 0);
   });
+});
+
+test('scroll speed (#53): slower and faster than the finger; Normal leaves Android’s own scrolling alone', () => {
+  assert.equal(touchScrollFactor('normal'), 1);
+  assert.ok(touchScrollFactor('slow') < 1);
+  assert.ok(touchScrollFactor('fast') > 1);
 });

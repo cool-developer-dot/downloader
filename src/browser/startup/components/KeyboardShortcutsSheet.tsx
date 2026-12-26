@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { Box } from '@/components/base/Box';
@@ -27,53 +27,81 @@ export const SHORTCUT_LABELS: Record<ShortcutAction, TranslationKey> = {
   closePanel: 'browserStartup.shortcutClosePanel',
 };
 
-/** B21 #246 — the list of keyboard shortcuts (read-only). Keys are shown left-to-right in both languages. */
-export const KeyboardShortcutsSheet = memo(function KeyboardShortcutsSheet({
-  visible,
-  onClose,
-}: {
-  visible: boolean;
-  onClose: () => void;
-}) {
+/** Android's names for the keys stay left-to-right in both languages. */
+const ShortcutRow = memo(function ShortcutRow({ action, keys, first }: { action: string; keys: string; first: boolean }) {
   const theme = useTheme();
   const { t, rtl } = useTranslation();
   return (
-    <SheetFrame
+    <Box>
+      {first ? null : <Divider />}
+      <View
+        accessible
+        accessibilityLabel={t('browserStartup.shortcutA11y', { action, keys })}
+        style={{ minHeight: 48, flexDirection: rtl.rowDirection, alignItems: 'center', gap: 12, paddingVertical: 6 }}>
+        <Text variant="body" style={{ flex: 1 }}>
+          {action}
+        </Text>
+        <View
+          style={{
+            paddingHorizontal: 8,
+            paddingVertical: 2,
+            borderRadius: theme.radius.sm,
+            borderWidth: 1,
+            borderColor: theme.colors.border,
+          }}>
+          <Text variant="label" style={{ writingDirection: 'ltr' }}>
+            {keys}
+          </Text>
+        </View>
+      </View>
+    </Box>
+  );
+});
+
+export type ShortcutLine = { id: string; action: string; keys: string };
+
+/** #246 / #702 / #963 — a list of keyboard shortcuts, with a line (or a switch) above it. */
+export const ShortcutListSheet = memo(function ShortcutListSheet({
+  visible,
+  title,
+  hint,
+  lines,
+  above,
+  onClose,
+  testID,
+}: {
+  visible: boolean;
+  title: string;
+  hint: string;
+  lines: readonly ShortcutLine[];
+  above?: ReactNode;
+  onClose: () => void;
+  testID?: string;
+}) {
+  return (
+    <SheetFrame visible={visible} title={title} onClose={onClose} testID={testID}>
+      <Text variant="caption" color="textSecondary" style={{ marginBottom: 4 }}>
+        {hint}
+      </Text>
+      {above}
+      {lines.map((line, index) => (
+        <ShortcutRow key={line.id} action={line.action} keys={line.keys} first={index === 0} />
+      ))}
+    </SheetFrame>
+  );
+});
+
+/** B21 #246 — the browser's keyboard shortcuts (read-only). */
+export const KeyboardShortcutsSheet = memo(function KeyboardShortcutsSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <ShortcutListSheet
       visible={visible}
       title={t('browserStartup.shortcuts')}
+      hint={t('browserStartup.shortcutsHint')}
+      lines={KEYBOARD_SHORTCUTS.map((shortcut) => ({ id: shortcut.action, action: t(SHORTCUT_LABELS[shortcut.action]), keys: shortcut.keys }))}
       onClose={onClose}
-      testID="browser-settings-shortcuts-sheet">
-      <Text variant="caption" color="textSecondary" style={{ marginBottom: 4 }}>
-        {t('browserStartup.shortcutsHint')}
-      </Text>
-      {KEYBOARD_SHORTCUTS.map((shortcut, index) => {
-        const action = t(SHORTCUT_LABELS[shortcut.action]);
-        return (
-          <Box key={shortcut.action}>
-            {index > 0 ? <Divider /> : null}
-            <View
-              accessible
-              accessibilityLabel={t('browserStartup.shortcutA11y', { action, keys: shortcut.keys })}
-              style={{ minHeight: 48, flexDirection: rtl.rowDirection, alignItems: 'center', gap: 12, paddingVertical: 6 }}>
-              <Text variant="body" style={{ flex: 1 }}>
-                {action}
-              </Text>
-              <View
-                style={{
-                  paddingHorizontal: 8,
-                  paddingVertical: 2,
-                  borderRadius: theme.radius.sm,
-                  borderWidth: 1,
-                  borderColor: theme.colors.border,
-                }}>
-                <Text variant="label" style={{ writingDirection: 'ltr' }}>
-                  {shortcut.keys}
-                </Text>
-              </View>
-            </View>
-          </Box>
-        );
-      })}
-    </SheetFrame>
+      testID="browser-settings-shortcuts-sheet"
+    />
   );
 });

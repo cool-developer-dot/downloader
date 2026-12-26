@@ -5,6 +5,7 @@ import { useSettingsStore } from '@/store/settings';
 import {
   INITIAL_AUTO_HIDE,
   onAutoHideHold,
+  onAutoHideLoaded,
   onAutoHideScroll,
   type AutoHideHold,
   type AutoHideState,
@@ -82,6 +83,7 @@ function wireHolds(): void {
       set(INITIAL_AUTO_HIDE);
     } else if (next.isLoading !== previous.isLoading) {
       recheckHolds();
+      if (!next.isLoading) set(onAutoHideLoaded(state, Date.now()));
     }
   });
   useSettingsStore.subscribe((next, previous) => {
@@ -102,11 +104,11 @@ export const addressBarVisibility = {
     notify();
   },
 
-  /** The active tab's page is at `scrollY`. */
-  onPageScroll(scrollY: number): void {
+  /** The active tab's page is at `scrollY`; `touching` while a finger is on it. */
+  onPageScroll(scrollY: number, touching: boolean): void {
     wireHolds();
     if (!currentHold().enabled && !state.hidden) return;
-    set(onAutoHideScroll(state, scrollY, currentHold()));
+    set(onAutoHideScroll(state, { y: scrollY, touching, nowMs: Date.now() }, currentHold()));
   },
 
   /** The address bar is being edited (its overlay is open). */

@@ -6,6 +6,7 @@ import { Pressable } from '@/components/base/Pressable';
 import { Text } from '@/components/base/Text';
 import { EmptyState } from '@/components/common/EmptyState';
 import { SafeAreaScreen } from '@/components/common/SafeAreaScreen';
+import { ScreenHeader } from '@/components/headers/ScreenHeader';
 import { SearchField } from '@/components/inputs/SearchField';
 import { useTheme } from '@/hooks/use-theme';
 import {
@@ -157,16 +158,7 @@ export const SupportScreen = memo(function SupportScreen({
         accessible={false}
         accessibilityLabel={t('support.a11y')}>
         <Box gap={8}>
-          <Text
-            variant="title"
-            accessibilityRole="header"
-            style={{
-              color: theme.colors.textPrimary,
-              textAlign: rtl.textAlign,
-              writingDirection: rtl.writingDirection,
-            }}>
-            {t('support.title')}
-          </Text>
+          <ScreenHeader title={t('support.title')} showBack inset />
           <Text
             variant="body"
             style={{

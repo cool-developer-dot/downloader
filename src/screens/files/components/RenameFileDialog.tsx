@@ -7,12 +7,12 @@ import { DsButton, DsText } from '@/design';
 import { ILLEGAL_NAME_CHARACTERS, nameProblem, splitExtension, type RenameProblem } from '@/files/rename/batch-rename';
 import { findClash, keepBothName } from '@/files/rename/name-clash';
 import { deleteForReplace, renameFileTo } from '@/files/rename/rename-runtime';
+import { askClash } from '@/files/ops/file-ops';
 import { fileLabel } from '@/files/ui/file-fields';
 import { folderPath, listFolder, type FileEntry } from '@/files/ui/files-source';
 import { useTranslation, type TranslationKey } from '@/localization';
 
 import { announce } from '../announce';
-import { NameClashDialog, useNameClash } from './NameClashDialog';
 
 export const PROBLEM_KEYS: Record<RenameProblem, TranslationKey> = {
   empty: 'fileManager.problemEmpty',
@@ -33,13 +33,11 @@ export type RenameFileDialogProps = {
  */
 export const RenameFileDialog = memo(function RenameFileDialog({ file, onClose, onRenamed }: RenameFileDialogProps) {
   const { t } = useTranslation();
-  const clash = useNameClash();
   return (
     <>
       <AppModal visible={file !== null} onClose={onClose} title={t('files.renameFile')} showCloseButton testID="files-rename">
-        {file ? <RenameBody key={file.id} file={file} onClose={onClose} onRenamed={onRenamed} ask={clash.ask} /> : null}
+        {file ? <RenameBody key={file.id} file={file} onClose={onClose} onRenamed={onRenamed} /> : null}
       </AppModal>
-      <NameClashDialog {...clash.dialogProps} />
     </>
   );
 });
@@ -48,12 +46,10 @@ function RenameBody({
   file,
   onClose,
   onRenamed,
-  ask,
 }: {
   file: FileEntry;
   onClose: () => void;
   onRenamed?: () => void;
-  ask: ReturnType<typeof useNameClash>['ask'];
 }) {
   const { t } = useTranslation();
   const [base, extension] = splitExtension(fileLabel(file));
@@ -81,7 +77,7 @@ function RenameBody({
       const clashing = findClash(next, others.map((other) => fileLabel(other)));
       if (clashing) {
         const path = file.folderId ? await folderPath(file.folderId) : [];
-        const answer = await ask(next, path[path.length - 1]?.name ?? t('filesTab.title'), false);
+        const answer = await askClash(next, path[path.length - 1]?.name ?? t('filesTab.title'), false);
         if (answer.choice === 'skip') {
           onClose();
           return;
@@ -103,7 +99,7 @@ function RenameBody({
     } finally {
       setBusy(false);
     }
-  }, [ask, draft, extension, file, onClose, onRenamed, t]);
+  }, [draft, extension, file, onClose, onRenamed, t]);
 
   return (
     <View style={{ gap: 12 }}>

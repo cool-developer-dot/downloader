@@ -7,15 +7,16 @@ import { Pressable } from '@/components/base/Pressable';
 import { Text } from '@/components/base/Text';
 import { Switch } from '@/components/inputs/Switch';
 import { useTheme } from '@/hooks/use-theme';
+import { useRtl } from '@/localization';
 import { BROWSER_TOUCH_TARGET } from '@/browser/constants';
 import { primaryAlphas } from '@/theme';
 
-import type { BrowserMenuItemModel } from './types';
+import type { BrowserPopupItem } from './types';
 
 export type BrowserMenuItemProps = {
-  item: BrowserMenuItemModel;
-  onPress: (id: BrowserMenuItemModel['id']) => void;
-  onToggle?: (id: BrowserMenuItemModel['id'], enabled: boolean) => void;
+  item: BrowserPopupItem;
+  onPress: (id: BrowserPopupItem['id']) => void;
+  onToggle?: (id: BrowserPopupItem['id'], enabled: boolean) => void;
   testID?: string;
 };
 
@@ -26,6 +27,7 @@ export const BrowserMenuItem = memo(function BrowserMenuItem({
   testID,
 }: BrowserMenuItemProps) {
   const theme = useTheme();
+  const rtl = useRtl();
   const primary = primaryAlphas(theme.colors.primary);
   const isToggle = item.kind === 'toggle';
 
@@ -47,7 +49,7 @@ export const BrowserMenuItem = memo(function BrowserMenuItem({
 
   const labelSlot = (
     <Box flex={1}>
-      <Text variant="body" numberOfLines={1} style={{ color: theme.colors.textPrimary }}>
+      <Text variant="body" numberOfLines={1} style={{ color: theme.colors.textPrimary, textAlign: rtl.textAlign }}>
         {item.label}
       </Text>
     </Box>
@@ -60,8 +62,8 @@ export const BrowserMenuItem = memo(function BrowserMenuItem({
         style={{
           minHeight: BROWSER_TOUCH_TARGET,
           paddingHorizontal: 14,
-          paddingVertical: 10,
-          flexDirection: 'row',
+          paddingVertical: 6,
+          flexDirection: rtl.rowDirection,
           alignItems: 'center',
           gap: 12,
           opacity: item.enabled ? 1 : 0.45,
@@ -93,8 +95,8 @@ export const BrowserMenuItem = memo(function BrowserMenuItem({
       style={({ pressed }) => ({
         minHeight: BROWSER_TOUCH_TARGET,
         paddingHorizontal: 14,
-        paddingVertical: 10,
-        flexDirection: 'row',
+        paddingVertical: 6,
+        flexDirection: rtl.rowDirection,
         alignItems: 'center',
         gap: 12,
         opacity: item.enabled ? 1 : 0.45,

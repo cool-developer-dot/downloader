@@ -35,6 +35,9 @@ export type DownloadPreviewProps = {
   /** The analysis' thumbnail, drawn in the hero; the design's dark green block with ▶ without one. */
   thumbnailUrl?: string | null;
   testID?: string;
+  /** Playing now; the sheet's Preview row opens it too. */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 };
 
 /**
@@ -43,18 +46,17 @@ export type DownloadPreviewProps = {
  * it. Nothing is kept — no file, no watch history, no resume position. The app's own player (the mini player) pauses
  * so two videos never play at once; another quality, Close or closing the sheet ends the preview.
  */
-export const DownloadPreview = memo(function DownloadPreview({ option, thumbnailUrl, testID = 'quality-download-preview' }: DownloadPreviewProps) {
+export const DownloadPreview = memo(function DownloadPreview({ option, thumbnailUrl, testID = 'quality-download-preview', open, onOpenChange }: DownloadPreviewProps) {
   const theme = useTheme();
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const uri = option?.downloadable ? option.sourceUrl : null;
   const thumbnail = thumbnailUrl?.trim() || null;
 
   // Another quality closes the preview: Preview then plays the one now chosen.
   useEffect(() => {
-    setOpen(false);
-  }, [uri]);
+    onOpenChange(false);
+  }, [onOpenChange, uri]);
 
   useEffect(() => {
     if (open) {
@@ -72,7 +74,7 @@ export const DownloadPreview = memo(function DownloadPreview({ option, thumbnail
           variant="secondary"
           icon="x"
           fullWidth
-          onPress={() => setOpen(false)}
+          onPress={() => onOpenChange(false)}
           accessibilityLabel={t('lightVideoSheet.heroStopA11y')}
           testID="quality-download-preview-toggle"
         />
@@ -138,7 +140,7 @@ export const DownloadPreview = memo(function DownloadPreview({ option, thumbnail
   return (
     <Pressable
       testID="quality-download-preview-toggle"
-      onPress={() => setOpen(true)}
+      onPress={() => onOpenChange(true)}
       accessibilityRole="button"
       accessibilityLabel={t('lightVideoSheet.heroPlayA11y')}
       accessibilityHint={t('downloadOptions.previewHint')}>

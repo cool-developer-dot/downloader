@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import test, { afterEach, beforeEach } from 'node:test';
 
 import { canonicalizeObservedMediaUrl } from '../general-media/playback-media-evidence';
+import { useMediaDetectionStore } from '../stores';
 import { forgetParsedUrls, parseUrl, resolveHref } from '../utils/parsed-url';
 import { normalizeMediaUrl } from '../utils/url';
 import { createPipeline, mp4Everywhere, resetPipeline, restoreFetch, stubFetch } from './dynamic-detection-pipeline';
@@ -49,6 +50,38 @@ test('a gallery of 20 videos in 6 qualities does not parse the same addresses ov
   rig.tick(3000);
   assert.ok(parses > 0, 'the page reported its videos');
   assert.ok(parses < 1500, `expected far fewer than the 10,000 of before, got ${parses}`);
+});
+
+test('scrolling a gallery does not parse the addresses of its candidates again', () => {
+  const rig = createPipeline('https://gallery.example.org/wiki/Category:Videos');
+  const videos = Array.from({ length: 16 }, (_, i) =>
+    rig.harness.appendToBody({
+      tag: 'video',
+      attrs: { id: `v${i}` },
+      props: { networkState: 0, paused: true },
+      rect: { left: 20, top: 100 + i * 200, width: 160, height: 90 },
+      children: [240, 360, 480, 720, 1080].map((height) => ({
+        tag: 'source',
+        attrs: { src: `https://upload.example.org/transcoded/${i}/video-${i}.${height}p.webm`, type: 'video/webm' },
+      })),
+    }),
+  );
+  rig.harness.inject();
+  rig.tick(3000);
+  rig.selected();
+  assert.equal(useMediaDetectionStore.getState().detectedMedia.length, 80);
+
+  parses = 0;
+  for (let stop = 1; stop <= 10; stop += 1) {
+    videos.forEach((video, i) => {
+      video.rect = { ...video.rect, top: 100 + i * 200 - stop * 200 };
+    });
+    rig.harness.fireWindowEvent('scroll');
+    rig.tick(1000);
+    rig.selected();
+  }
+  // Every selection accounts for all 80 candidates; it was over 300 parses for each of the stops.
+  assert.ok(parses < 100, `expected next to none, got ${parses}`);
 });
 
 test('a shared address stays as it was: the changing helpers work on their own copy', () => {

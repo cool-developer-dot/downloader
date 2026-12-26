@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Pressable } from '@/components/base/Pressable';
 import { Button } from '@/components/buttons/Button';
-import { loadUrlActiveTab } from '@/browser/services';
+import { openInTab } from '@/browser/services/pasted-link.service';
 import { NASTALIQ_FONT_FAMILY, useNastaliqFont } from '@/browser/fonts/urdu-font';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
@@ -157,7 +157,7 @@ const ArticleBody = memo(function ArticleBody({ article, palette }: { article: R
   const openLink = useCallback((url: string) => {
     readAloud.stop();
     readerMode.close();
-    loadUrlActiveTab(url);
+    openInTab(url);
   }, []);
 
   const type = {
@@ -220,6 +220,12 @@ const ReadAloudBar = memo(function ReadAloudBar({ article, palette }: { article:
   const rate = Number(rateSetting);
   const mine = speech.url === article.url;
   const active = mine && speech.status !== 'idle';
+
+  useEffect(() => {
+    if (readerMode.takeReadAloud()) void readAloud.play(article, rate);
+    // Once, when the article opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const cycleRate = () => {
     const at = READER_SPEECH_RATES.indexOf(rateSetting);

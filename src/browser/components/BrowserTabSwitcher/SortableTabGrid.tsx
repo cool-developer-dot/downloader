@@ -3,11 +3,16 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElem
 import { useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
+  measure,
   runOnJS,
+  scrollTo,
+  useAnimatedRef,
   useAnimatedReaction,
   useAnimatedStyle,
+  useFrameCallback,
   useSharedValue,
   withTiming,
+  type AnimatedRef,
   type SharedValue,
 } from 'react-native-reanimated';
 
@@ -15,18 +20,26 @@ import { moveInOrder, slotAt, slotOrigin, type GridShape } from '@/browser/tabs/
 import { ds } from '@/design';
 import { useRtl } from '@/localization';
 
-const COLUMNS = 3;
+export const TAB_GRID_COLUMNS = 2;
+const COLUMNS = TAB_GRID_COLUMNS;
 const LIFT_AFTER_MS = 380;
 /** Less than this and the hold was for the options, not a move. */
 const MOVE_SLOP = 10;
 const SHIFT_MS = 180;
+/** A lifted tile held this near the top or bottom of the screen scrolls the page, this much each frame. */
+const PULL_EDGE = 72;
+const PULL_STEP = 7;
 
 export type SortableTabGridProps = {
   tabIds: readonly string[];
   /** One tile per tab, in the same order. */
   tiles: readonly ReactElement[];
-  /** Drawn after the last tab ("New"); never moves out of the end. */
+  /** Drawn after the last tab ("New tab"); never moves out of the end. */
   trailing: ReactNode;
+  /** A tile's height for its width. */
+  tileHeight: (tileWidth: number) => number;
+  /** The page's scroll view and how far it is scrolled: a drag near its edge scrolls it. */
+  scroll: { ref: AnimatedRef<Animated.ScrollView>; y: SharedValue<number> };
   /** Pinned tabs come first and stay together: a drag never crosses this boundary. */
   pinnedCount: number;
   /** Hold and drag moves a tile. While false the tiles own their long-press. */
@@ -40,14 +53,16 @@ export type SortableTabGridProps = {
 };
 
 /**
- * The design's tile grid (DsTileGrid's look: 3 columns, 10 dp gaps) whose tab tiles can be dragged to another place.
- * Tiles are placed by slot, so a drop and the list update that follows it draw the same picture (no jump).
- * A browser holds at most MAX_OPEN_TABS tabs — a few rows — so the page doesn't scroll during a drag.
+ * The Tabs screen's grid: two columns of page cards, 10 dp apart, that can be dragged to another place. Tiles are
+ * placed by slot, so a drop and the list update that follows it draw the same picture (no jump). A tile held near the
+ * top or bottom edge scrolls the page, as far as the grid goes.
  */
 export const SortableTabGrid = memo(function SortableTabGrid({
   tabIds,
   tiles,
   trailing,
+  tileHeight: tileHeightFor,
+  scroll,
   pinnedCount,
   dragEnabled,
   onDragChange,
@@ -58,11 +73,11 @@ export const SortableTabGrid = memo(function SortableTabGrid({
   const rtl = useRtl();
   const window = useWindowDimensions();
   const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
-  const [tileHeight, setTileHeight] = useState<number>(ds.size.tile);
   const [drops, setDrops] = useState(0);
 
   const width = measuredWidth ?? window.width - 2 * ds.space.screenX;
   const cellWidth = (width + ds.space.grid) / COLUMNS;
+  const tileHeight = tileHeightFor(cellWidth - ds.space.grid);
   const cellHeight = tileHeight + ds.space.grid;
   const shapeNow = useMemo<GridShape>(
     () => ({ columns: COLUMNS, cellWidth, cellHeight, rtl: rtl.isRtl }),
@@ -81,13 +96,35 @@ export const SortableTabGrid = memo(function SortableTabGrid({
     order.value = idsKey ? idsKey.split('|') : [];
   }, [drops, idsKey, order]);
 
+  // -1 up, 1 down, 0 not: while the lifted tile is near an edge, until the grid's own end is on screen.
+  const gridRef = useAnimatedRef<Animated.View>();
+  const pull = useSharedValue(0);
+  const scrollRef = scroll.ref;
+  const scrollY = scroll.y;
+  const puller = useFrameCallback(() => {
+    if (pull.value === 0) return;
+    const page = measure(scrollRef);
+    const grid = measure(gridRef);
+    if (!page || !grid) return;
+    const hidden = pull.value < 0 ? page.pageY - grid.pageY : grid.pageY + grid.height - (page.pageY + page.height);
+    if (hidden <= 0) return;
+    scrollTo(scrollRef, 0, Math.max(0, scrollY.value + pull.value * Math.min(PULL_STEP, hidden)), false);
+  }, false);
+  const handleDragChange = useCallback(
+    (dragging: boolean) => {
+      puller.setActive(dragging);
+      onDragChange(dragging);
+    },
+    [onDragChange, puller],
+  );
+
   const handleDrop = useCallback(
     (tabId: string, slot: number | null) => {
-      onDragChange(false);
+      handleDragChange(false);
       if (slot != null) onDrop(tabId, slot);
       setDrops((count) => count + 1);
     },
-    [onDragChange, onDrop],
+    [handleDragChange, onDrop],
   );
 
   const rows = Math.ceil((tabIds.length + 1) / COLUMNS);
@@ -95,7 +132,9 @@ export const SortableTabGrid = memo(function SortableTabGrid({
   const tileWidth = cellWidth - ds.space.grid;
 
   return (
-    <View
+    <Animated.View
+      ref={gridRef}
+      collapsable={false}
       testID={testID}
       onLayout={(event: LayoutChangeEvent) => setMeasuredWidth(event.nativeEvent.layout.width)}
       style={{ height: rows * cellHeight - ds.space.grid }}>
@@ -114,21 +153,20 @@ export const SortableTabGrid = memo(function SortableTabGrid({
             shapeNow={shapeNow}
             shape={shape}
             order={order}
+            scroll={scroll}
+            pull={pull}
             enabled={dragEnabled}
-            onDragChange={onDragChange}
+            onDragChange={handleDragChange}
             onDrop={handleDrop}
             onHold={onHold}>
             {tile}
           </SortableTile>
         );
       })}
-      {/* A row, as in DsTileGrid: the tile fills the width and its height is its content's (large font sizes). */}
-      <View
-        onLayout={(event: LayoutChangeEvent) => setTileHeight(Math.max(ds.size.tile, event.nativeEvent.layout.height))}
-        style={{ position: 'absolute', left: last.x, top: last.y, width: tileWidth, flexDirection: 'row' }}>
+      <View style={{ position: 'absolute', left: last.x, top: last.y, width: tileWidth, height: tileHeight, flexDirection: 'row' }}>
         {trailing}
       </View>
-    </View>
+    </Animated.View>
   );
 });
 
@@ -142,6 +180,8 @@ type SortableTileProps = {
   shapeNow: GridShape;
   shape: SharedValue<GridShape>;
   order: SharedValue<string[]>;
+  scroll: SortableTabGridProps['scroll'];
+  pull: SharedValue<number>;
   enabled: boolean;
   onDragChange: (dragging: boolean) => void;
   onDrop: (tabId: string, slot: number | null) => void;
@@ -159,6 +199,8 @@ const SortableTile = memo(function SortableTile({
   shapeNow,
   shape,
   order,
+  scroll,
+  pull,
   enabled,
   onDragChange,
   onDrop,
@@ -170,6 +212,11 @@ const SortableTile = memo(function SortableTile({
   const y = useSharedValue(start.y);
   const startX = useSharedValue(0);
   const startY = useSharedValue(0);
+  const startScroll = useSharedValue(0);
+  const fingerX = useSharedValue(0);
+  const fingerY = useSharedValue(0);
+  const scrollRef = scroll.ref;
+  const scrollY = scroll.y;
   const lifted = useSharedValue(false);
   const moved = useSharedValue(false);
 
@@ -185,6 +232,18 @@ const SortableTile = memo(function SortableTile({
       const resized = !before || before.cellWidth !== now.cellWidth || before.cellHeight !== now.cellHeight;
       x.value = resized ? now.toX : withTiming(now.toX, { duration: SHIFT_MS });
       y.value = resized ? now.toY : withTiming(now.toY, { duration: SHIFT_MS });
+    },
+  );
+
+  // Dragged: under the finger, which stays put on the screen while the page scrolls below it.
+  useAnimatedReaction(
+    () => (lifted.value ? { left: startX.value + fingerX.value, top: startY.value + fingerY.value + scrollY.value - startScroll.value } : null),
+    (at) => {
+      if (!at) return;
+      x.value = at.left;
+      y.value = at.top;
+      const slot = slotAt(at.left, at.top, shape.value, min, max);
+      if (order.value.indexOf(tabId) !== slot) order.value = moveInOrder(order.value, tabId, slot);
     },
   );
 
@@ -220,26 +279,36 @@ const SortableTile = memo(function SortableTile({
           moved.value = false;
           startX.value = x.value;
           startY.value = y.value;
+          startScroll.value = scrollY.value;
+          fingerX.value = 0;
+          fingerY.value = 0;
           runOnJS(begin)();
         })
         .onUpdate((event) => {
           if (Math.abs(event.translationX) > MOVE_SLOP || Math.abs(event.translationY) > MOVE_SLOP) moved.value = true;
-          x.value = startX.value + event.translationX;
-          y.value = startY.value + event.translationY;
-          const slot = slotAt(x.value, y.value, shape.value, min, max);
-          if (order.value.indexOf(tabId) !== slot) order.value = moveInOrder(order.value, tabId, slot);
+          fingerX.value = event.translationX;
+          fingerY.value = event.translationY;
+          const page = moved.value ? measure(scrollRef) : null;
+          pull.value = !page
+            ? 0
+            : event.absoluteY < page.pageY + PULL_EDGE
+              ? -1
+              : event.absoluteY > page.pageY + page.height - PULL_EDGE
+                ? 1
+                : 0;
         })
         // Ended or cancelled (a call, the app switcher): a cancelled drag moves nothing.
         .onFinalize((_event, success) => {
           if (!lifted.value) return;
           lifted.value = false;
+          pull.value = 0;
           const slot = order.value.indexOf(tabId);
           const to = slotOrigin(Math.max(0, slot), shape.value);
           x.value = withTiming(to.x, { duration: SHIFT_MS });
           y.value = withTiming(to.y, { duration: SHIFT_MS });
           runOnJS(finish)(success && moved.value && slot >= 0 ? slot : null, success && !moved.value);
         }),
-    [begin, enabled, finish, lifted, max, min, moved, order, shape, startX, startY, tabId, x, y],
+    [begin, enabled, fingerX, fingerY, finish, lifted, moved, order, pull, scrollRef, scrollY, shape, startScroll, startX, startY, tabId, x, y],
   );
 
   const style = useAnimatedStyle(() => ({

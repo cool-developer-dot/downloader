@@ -14,17 +14,18 @@ import { useRtl, useTranslation } from '@/localization';
 import type { TranslationKey } from '@/localization/types';
 import { navigation, routePaths } from '@/navigation';
 import { useDownloadsStore } from '@/store/downloads';
+import { useSettingsStore } from '@/store/settings';
 
 import {
   buildMetaLine,
   buildProgressMeta,
-  formatTransferSpeed,
   getStatusLabel,
   getSupportedActions,
   recordingLabelFor,
   waitingLabelFor,
   type DownloadCardAction,
 } from '../utils/download-format';
+import { DownloadCardStats } from './DownloadCardStats';
 import { useDownloadLinkMenuItems } from './DownloadLinkMenu';
 
 export type DownloadCardProps = {
@@ -128,6 +129,7 @@ export const DownloadCard = memo(function DownloadCard({
   const transfer = useDownloadsStore((state) => state.transferById[id] ?? null);
   const mutating = useDownloadsStore((state) => Boolean(state.mutatingIds[id]));
   const copyRecord = useExternalCopiesStore((state) => state.records[id]);
+  const folderButton = useSettingsStore((state) => state.showInFolderButton);
   const linkItems = useDownloadLinkMenuItems(id);
   const [menuVisible, setMenuVisible] = useState(false);
 
@@ -215,12 +217,12 @@ export const DownloadCard = memo(function DownloadCard({
   const progressLine =
     recording || !hasKnownTotal ? stateLabel : t('lightDownloads.progressStatus', { percent, status: stateLabel });
   const eta = recording ? null : formatEtaClock(transfer?.etaSeconds);
-  const trailingLine = eta ? t('lightDownloads.eta', { time: eta }) : recording ? null : formatTransferSpeed(transfer?.bytesPerSecond ?? null);
+  const trailingLine = eta ? t('lightDownloads.eta', { time: eta }) : null;
   const errorLine = item.status === 'FAILED' ? item.errorMessage?.trim() || null : null;
 
   const canOpenFile = actions.includes('open');
   const canShareFile = actions.includes('share');
-  const folderTarget = completed ? showInFolderTarget(copyRecord) : null;
+  const folderTarget = completed && folderButton ? showInFolderTarget(copyRecord) : null;
   const completedNote = completed && !canOpenFile ? buildProgressMeta(item, transfer) : null;
 
   const accessibilityParts = [
@@ -305,6 +307,7 @@ export const DownloadCard = memo(function DownloadCard({
                 </DsText>
               ) : null}
             </View>
+            <DownloadCardStats id={id} testID={testID ? `${testID}-stats` : undefined} />
             {errorLine ? (
               <DsText variant="rowSub" color="error" numberOfLines={2} style={{ marginTop: 4 }}>
                 {errorLine}

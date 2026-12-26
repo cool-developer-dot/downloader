@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
 
+import { useScreenEdges } from './inside-tabs';
 import { ds } from './tokens';
 
 export type DsScreenProps = PropsWithChildren<{
@@ -20,7 +21,7 @@ export type DsScreenProps = PropsWithChildren<{
   onRefresh?: () => void;
   contentContainerStyle?: ScrollViewProps['contentContainerStyle'];
   style?: StyleProp<ViewStyle>;
-  /** Default `['top']`: the tab bar owns the bottom inset. Pass `['top', 'bottom']` on screens outside the tabs. */
+  /** Default `['top']`. A screen that is also shown over the tabs passes `['top', 'bottom']`: inside the tabs the bottom is left to the tab bar. */
   edges?: ('top' | 'bottom' | 'left' | 'right')[];
   keyboardShouldPersistTaps?: ScrollViewProps['keyboardShouldPersistTaps'];
   testID?: string;
@@ -47,6 +48,7 @@ export const DsScreen = memo(function DsScreen({
 }: DsScreenProps) {
   const theme = useTheme();
   const { t } = useTranslation();
+  const safeEdges = useScreenEdges(edges);
   const background = theme.colors.background;
   /** The Red theme's header band continues up behind the status bar. */
   const topBackground = theme.colors.headerStyle === 'band' ? theme.colors.headerBackground : background;
@@ -79,7 +81,7 @@ export const DsScreen = memo(function DsScreen({
   );
 
   return (
-    <SafeAreaView edges={edges} style={[{ flex: 1, backgroundColor: topBackground }, style]} testID={testID}>
+    <SafeAreaView edges={safeEdges} style={[{ flex: 1, backgroundColor: topBackground }, style]} testID={testID}>
       {fixedHeader}
       {content}
       {footer ? (

@@ -2,8 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 
 import { useBinStore } from '@/files/trash/bin-store';
+import { isLocalFileId, loadLocalFileItems, localFileMediaId, useLocalFilesStore } from '@/files/local/local-files';
+import { isLibraryFileId } from '@/files/ui/library-files';
 import {
-  isSystemDownloadId,
   loadSystemDownloadItems,
   systemDownloadMediaId,
   useSystemDownloadsRevision,
@@ -216,17 +217,19 @@ export function useLibraryScreen() {
   // here too, as in Files (`sysdl:` items). Read on every focus and after a delete; while in the Recycle bin they are
   // left out, as Files does.
   const systemRevision = useSystemDownloadsRevision((state) => state.revision);
+  // Media made in Files (a copy, what came out of a ZIP: `local:` items) is listed and plays here too.
+  const localFiles = useLocalFilesStore((state) => state.files);
   const [systemMedia, setSystemMedia] = useState<MediaLibraryItem[]>([]);
   useFocusEffect(
     useCallback(() => {
       let live = true;
       void loadSystemDownloadItems().then((items) => {
-        if (live) setSystemMedia(items.filter((item) => kindOf(item) !== null));
+        if (live) setSystemMedia([...items, ...loadLocalFileItems()].filter((item) => kindOf(item) !== null));
       });
       return () => {
         live = false;
       };
-    }, [systemRevision]),
+    }, [localFiles, systemRevision]),
   );
   const withSystemMedia = useMemo(
     () =>
@@ -695,13 +698,13 @@ export function useLibraryScreen() {
   const openLibraryItem = useCallback(
     (id: string) => {
       // A browser download plays on its own from Android's link (as in Files); it is never in the queue.
-      if (isSystemDownloadId(id)) {
+      if (!isLibraryFileId(id)) {
         const item = visibleItems.find((candidate) => candidate.id === id);
-        const mediaId = item ? systemDownloadMediaId(item) : null;
+        const mediaId = isLocalFileId(id) ? localFileMediaId(id) : item ? systemDownloadMediaId(item) : null;
         if (mediaId) openPlayer(mediaId, [mediaId]);
         return;
       }
-      openPlayer(id, playerQueueFor(id, visibleItems).filter((queued) => !isSystemDownloadId(queued)));
+      openPlayer(id, playerQueueFor(id, visibleItems).filter(isLibraryFileId));
     },
     [visibleItems],
   );

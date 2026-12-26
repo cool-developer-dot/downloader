@@ -29,6 +29,7 @@ function createPage() {
   const html = el('html', null, { scrollHeight: 664, clientHeight: 664 });
   const body = el('body', html);
   const posted: string[] = [];
+  const scrolls: { scrollY: number; touching?: boolean; lifted?: boolean }[] = [];
   const listeners = { document: new Map<string, Listener[]>(), window: new Map<string, Listener[]>() };
   const add = (target: 'document' | 'window') => (type: string, fn: (e: unknown) => void, options?: unknown) => {
     const capture = options === true || Boolean((options as { capture?: boolean } | undefined)?.capture);
@@ -49,7 +50,13 @@ function createPage() {
   const window: Record<string, unknown> = {
     scrollY: 0,
     pageYOffset: 0,
-    ReactNativeWebView: { postMessage: (data: string) => posted.push(JSON.parse(data).type) },
+    ReactNativeWebView: {
+      postMessage: (data: string) => {
+        const message = JSON.parse(data);
+        posted.push(message.type);
+        if (message.type === 'scroll') scrolls.push(message.payload);
+      },
+    },
     addEventListener: add('window'),
     removeEventListener() {},
   };
@@ -91,7 +98,7 @@ function createPage() {
     dispatch('touchend', target, 100 + distance);
   };
   const refreshes = () => posted.filter((type) => type === 'pull_to_refresh').length;
-  return { html, body, window, pullDown, refreshes };
+  return { html, body, window, dispatch, scrolls, pullDown, refreshes };
 }
 
 test('a downward drag at the top of a normal page refreshes it', () => {
@@ -145,4 +152,25 @@ test('a drag the page handles itself (preventDefault) is not a pull', () => {
     event.defaultPrevented = true;
   });
   assert.equal(page.refreshes(), 0);
+});
+
+test('scroll reports say whether a finger is on the page, and the lift is reported at once', () => {
+  const page = createPage();
+  const scrollTo = (y: number) => {
+    page.window.scrollY = y;
+    page.dispatch('scroll', page.body, 0);
+  };
+  const seen = () => page.scrolls.map((report) => [report.scrollY, report.touching === true, report.lifted === true]);
+  page.dispatch('touchstart', page.body, 500);
+  scrollTo(120);
+  scrollTo(260); // Within the throttle: not sent on its own.
+  page.dispatch('touchend', page.body, 0);
+  assert.deepEqual(seen(), [
+    [120, true, false],
+    [260, false, true],
+  ]);
+  // A tap that scrolled nothing adds no message.
+  page.dispatch('touchstart', page.body, 500);
+  page.dispatch('touchend', page.body, 0);
+  assert.equal(page.scrolls.length, 2);
 });

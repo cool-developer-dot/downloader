@@ -72,7 +72,8 @@ export const DsChipRow = memo(function DsChipRow({ children, scroll = true, styl
       testID={testID}
       horizontal
       showsHorizontalScrollIndicator={false}
-      style={[{ marginHorizontal: -ds.space.screenX }, style]}
+      // A ScrollView grows by default: in a column it would push what follows it down.
+      style={[{ marginHorizontal: -ds.space.screenX, flexGrow: 0 }, style]}
       contentContainerStyle={{ paddingHorizontal: ds.space.screenX, gap: ds.space.chip, flexDirection: rtl.rowDirection }}>
       {children}
     </ScrollView>

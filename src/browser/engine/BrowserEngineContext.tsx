@@ -20,6 +20,8 @@ export interface BrowserEngineContextValue extends BrowserEngineCommands {
   webViewRef: RefObject<WebView | null>;
   /** Live URI bound to the WebView `source` prop (chrome navigations + home blank). */
   sourceUri: string;
+  /** Changes when the tab needs a new WebView (its page process was killed). */
+  webViewKey: number;
   /** Chrome navigation epoch — event handlers ignore stale completions. */
   navigationEpochRef: MutableRefObject<number>;
   /**

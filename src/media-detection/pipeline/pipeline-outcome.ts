@@ -30,6 +30,7 @@
 
 import { hashHandoffIdentity } from '../services/automatic-handoff-diagnostics';
 import { stableResourcePath } from '../social-source/resource-identity';
+import { parseUrl } from '../utils/parsed-url';
 
 export type PipelineRejection =
   | 'STALE'
@@ -280,7 +281,7 @@ function hostOf(url: string | null | undefined): string | null {
     return null;
   }
   try {
-    return new URL(url).hostname.toLowerCase() || null;
+    return parseUrl(url).hostname.toLowerCase() || null;
   } catch {
     return null;
   }
@@ -386,21 +387,47 @@ export function traceCtaPresentation(fields: {
 }
 let lastCtaTrace: string | null = null;
 
+/**
+ * Hashes of the addresses at hand. Every selection accounts for every candidate of the page again (while scrolling,
+ * several times a second), and each account names the same few addresses.
+ */
+const addressHashes = new Map<string, string | null>();
+const MAX_ADDRESS_HASHES = 512;
+
+/** The page was left: none of its addresses are kept. */
+export function forgetPipelineAddresses(): void {
+  addressHashes.clear();
+}
+
 function hashOf(url: string | null | undefined): string | null {
   if (!url) {
     return null;
   }
+  const known = addressHashes.get(url);
+  if (known !== undefined) {
+    return known;
+  }
+  const hash = computeHash(url);
+  if (addressHashes.size >= MAX_ADDRESS_HASHES) {
+    addressHashes.delete(addressHashes.keys().next().value as string);
+  }
+  addressHashes.set(url, hash);
+  return hash;
+}
+
+function computeHash(url: string): string | null {
   // Resource identity: a rotated signature or another byte range is the same source, a different content query is
   // not.
   let identity: string | null = null;
   try {
-    const parsed = new URL(url);
-    for (const key of [...parsed.searchParams.keys()]) {
-      if (BYTE_RANGE_PARAMS.has(key.toLowerCase())) {
-        parsed.searchParams.delete(key);
-      }
+    const ranges = [...parseUrl(url).searchParams.keys()].filter((key) => BYTE_RANGE_PARAMS.has(key.toLowerCase()));
+    if (ranges.length === 0) {
+      identity = stableResourcePath(url);
+    } else {
+      const whole = new URL(url);
+      ranges.forEach((key) => whole.searchParams.delete(key));
+      identity = stableResourcePath(whole.toString());
     }
-    identity = stableResourcePath(parsed.toString());
   } catch {
     identity = null;
   }

@@ -9,12 +9,14 @@ import {
   AccessibilityInfo,
   BackHandler,
   Platform,
+  ScrollView,
   StyleSheet,
   ToastAndroid,
   useWindowDimensions,
   View,
 } from 'react-native';
 import { router as appRouter, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import type { VideoView } from 'expo-video';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Box } from '@/components/base/Box';
@@ -115,9 +117,14 @@ import {
 import { Button } from '@/components/buttons/Button';
 import { getPlayerSupportContext } from '@/support';
 import { openSupportWithContext } from '@/support/support-navigation';
-import { DsHeader, ds } from '@/design';
+import { ds } from '@/design';
+import { GuideGroups, GuideTopBar } from '@/guide';
 import { DS_TAB_ROUTES, DsTabBarView } from '@/navigation/components/DsTabBar';
 import { routePaths, tabRouteNames } from '@/navigation/constants';
+import type { NavigationTarget } from '@/navigation';
+import { AUDIOBOOK_JUMP_SECONDS, useIsAudiobook } from '@/player/extras/audiobook';
+import { usePlaybackExtras } from '@/player/extras/playback-extras';
+import { markQueueMove, nextAfterBroken } from '@/player/extras/skip-broken';
 
 import { PlayerControls } from './components/PlayerControls';
 import { PlayerLockedOverlay } from './components/PlayerLockControl';
@@ -139,10 +146,11 @@ import { JumpToTimeSheet } from './page/JumpToTimeSheet';
 import { LongPressSpeedPill } from './page/LongPressSpeedPill';
 import { PlayerCardOverlay } from './page/PlayerCardOverlay';
 import { PlayerOptionsSheet } from './page/PlayerOptionsSheet';
-import { PlayerPageBody } from './page/PlayerPageBody';
 import { PlayerSettingsPanel } from './page/PlayerSettingsPanel';
-import { NOT_YET_ACTIONS, type PlayerPageAction } from './page/player-page-actions';
 import { SeekIntervalSheet } from './page/SeekIntervalSheet';
+import { SkipIntroButton } from './page/SkipIntroButton';
+import { usePendingPlayerOption } from './page/use-pending-player-option';
+import { usePlayerGuide } from './page/use-player-guide';
 import { announcePlayer, usePlayerNotYet } from './page/use-player-not-yet';
 import { qualityLabel, useVideoTrackInfo } from './page/use-video-track-info';
 import { AspectRatioSheet, MirrorFlipSheet } from './page/VideoDisplaySheets';
@@ -177,18 +185,11 @@ import { PlayerExportExtrasSheets } from './page/PlayerExportExtrasSheets';
 import { usePlayerExportExtras } from './page/use-player-export-extras';
 import { usePlayerEngine } from '@/player/engine/use-player-engine';
 import { getSpeedSettings, speedButtonTarget } from '@/player/engine/speed-settings';
-import { openEngineSheet, useOpenEngineSheet } from '@/player/engine/engine-sheets';
+import { useOpenEngineSheet } from '@/player/engine/engine-sheets';
 import { useKidLock } from '@/player/engine/sleep-limits';
 import { KidLockOverlay } from './engine/KidLockOverlay';
 import { AudioOnlyCover } from './engine/AudioOnlyCover';
 import { PlayerEngineSheets } from './engine/PlayerEngineSheets';
-// The 65-screen design's pages inside the Player (screens 20, 21, 22, 24, 51).
-import { AudioPage } from './design-pages/AudioPage';
-import { ConvertPage, type ConvertTab } from './design-pages/ConvertPage';
-import { GesturesPage } from './design-pages/GesturesPage';
-import { SubtitlesPage } from './design-pages/SubtitlesPage';
-import { TimersPage } from './design-pages/TimersPage';
-import { VideoToolsPage } from './design-pages/VideoToolsPage';
 // P13 Chromecast: the Cast button, the device sheet, "Casting to <device>" and the phone's controls driving the TV.
 import { useCastDiscovery } from '@/player/cast/use-cast-discovery';
 import { usePlayerCast } from './page/use-player-cast';
@@ -365,11 +366,6 @@ const PlayerSessionView = memo(function PlayerSessionView({
   const [queueSheetOpen, setQueueSheetOpen] = useState(false);
   // P8: the Gestures, Gesture sensitivity or Customize controls sheet.
   const [p8Sheet, setP8Sheet] = useState<'gestures' | 'sensitivity' | 'customize' | null>(null);
-  // The design's pages over the video (screens 20 Gestures, 21 Subtitles, 22 Audio, 24 Video tools, 51 Timers).
-  const [designPage, setDesignPage] = useState<
-    'gestures' | 'subtitles' | 'audio' | 'tools' | 'timers' | 'convert' | null
-  >(null);
-  const [convertTab, setConvertTab] = useState<ConvertTab>('convert');
   const window = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const notYet = usePlayerNotYet();
@@ -580,8 +576,7 @@ const PlayerSessionView = memo(function PlayerSessionView({
       frameMode ||
       displaySheet != null ||
       subtitleSheet != null ||
-      p8Sheet != null ||
-      designPage != null,
+      p8Sheet != null,
     isOrientationSheetOpen: orientationSheetOpen,
     isLoading: session.isLoading || startupCoverVisible,
     hasError: Boolean(session.error),
@@ -907,7 +902,6 @@ const PlayerSessionView = memo(function PlayerSessionView({
   const engineSheetOpen = useOpenEngineSheet() != null;
   const kidLock = useKidLock();
   const anyModalOpen =
-    designPage != null ||
     engineSheetOpen ||
     speedSheetOpen ||
     orientationSheetOpen ||
@@ -990,16 +984,34 @@ const PlayerSessionView = memo(function PlayerSessionView({
   // Previous / Next: the route param changes in place, so the Player stays mounted (and fullscreen) and the shared
   // session switches to that media.
   const { previousId, nextId } = usePlayQueueNeighbours(activeMediaId);
-  const hasQueue = previousId != null || nextId != null;
   const goToMedia = useCallback(
     (id: string) => {
       bumpControls();
+      markQueueMove(id);
       appRouter.setParams({ id });
     },
     [bumpControls],
   );
-  const onPrevious = useMemo(() => (previousId ? () => goToMedia(previousId) : null), [goToMedia, previousId]);
-  const onNext = useMemo(() => (nextId ? () => goToMedia(nextId) : null), [goToMedia, nextId]);
+  // #654: an audiobook or podcast jumps 30 s with the same two buttons.
+  const audiobook = useIsAudiobook(activeMediaId);
+  const hasQueue = audiobook || previousId != null || nextId != null;
+  const jump = useCallback(
+    (seconds: number) => {
+      bumpControls();
+      if (session.isReady && !session.error) {
+        controller.seekBy(seconds);
+      }
+    },
+    [bumpControls, controller, session.error, session.isReady],
+  );
+  const onPrevious = useMemo(() => {
+    if (audiobook) return () => jump(-AUDIOBOOK_JUMP_SECONDS);
+    return previousId ? () => goToMedia(previousId) : null;
+  }, [audiobook, goToMedia, jump, previousId]);
+  const onNext = useMemo(() => {
+    if (audiobook) return () => jump(AUDIOBOOK_JUMP_SECONDS);
+    return nextId ? () => goToMedia(nextId) : null;
+  }, [audiobook, goToMedia, jump, nextId]);
 
   const onLock = useCallback(() => {
     endLongPress();
@@ -1383,81 +1395,15 @@ const PlayerSessionView = memo(function PlayerSessionView({
     setPanelOpen(true);
   }, [endLongPress, showControls]);
 
-  /** Every chip, tile, row and menu entry of the page (see page/player-page-actions.ts for which is which). */
-  const onPageAction = useCallback(
-    (action: PlayerPageAction) => {
-      if (NOT_YET_ACTIONS.has(action)) {
-        notYet();
-        return;
-      }
-      switch (action) {
-        case 'speed':
-          onSpeedButton();
-          return;
-        case 'audio':
-          // Design 22's Audio page (presets, bands, effects); its rows open Faran's Audio sheet for every band.
-          endLongPress();
-          setDesignPage('audio');
-          return;
-        case 'rotate':
-          endLongPress();
-          bumpControls();
-          void toggleFullscreen();
-          return;
-        case 'lock':
-          onLock();
-          return;
-        case 'skipBack':
-          onRewind();
-          return;
-        case 'seekInterval':
-          endLongPress();
-          setSeekIntervalOpen(true);
-          return;
-        case 'frameByFrame':
-          openFrameMode();
-          return;
-        case 'aspectRatio':
-          openDisplaySheet('aspectRatio');
-          return;
-        case 'mirrorFlip':
-          openDisplaySheet('mirrorFlip');
-          return;
-        case 'subs':
-          // Design 21's Subtitles page (P3's and P4's rows with the Style card).
-          endLongPress();
-          setDesignPage('subtitles');
-          return;
-        case 'upNext':
-          // P6 #619: the queue sheet.
-          endLongPress();
-          setQueueSheetOpen(true);
-          return;
-        case 'abRepeat':
-          // P5 #541: set A, then B; once the loop is on, the A-B sheet.
-          endLongPress();
-          if (repeatOnTile()) {
-            setRepeatSheet('abRepeat');
-          }
-          return;
-        default:
-          notYet();
-      }
-    },
-    [
-      bumpControls,
-      endLongPress,
-      notYet,
-      onLock,
-      onSpeedButton,
-      onRewind,
-      openDisplaySheet,
-      openFrameMode,
-      openSubtitleSheet,
-      repeatOnTile,
-      toggleFullscreen,
-    ],
-  );
+  /** Subs: the options sheet's Subtitles section alone. */
+  const openSubtitles = useCallback(() => openSubtitleSheet('subtitles'), [openSubtitleSheet]);
+  /** P5 #541: set A, then B; once the loop is on, the A-B sheet. */
+  const onAbRepeat = useCallback(() => {
+    endLongPress();
+    if (repeatOnTile()) {
+      setRepeatSheet('abRepeat');
+    }
+  }, [endLongPress, repeatOnTile]);
 
   // The ⋮ options sheet (src/player/options): the rows registered by each package act through this context.
   const optionsUi = useMemo<PlayerOptionUi>(
@@ -1508,7 +1454,7 @@ const PlayerSessionView = memo(function PlayerSessionView({
       setShuffle: onShuffle,
       setAutoPlayNext: onAutoPlayNext,
       setNextEpisodePrompt,
-      openGestures: () => (designPage === 'gestures' ? openP8Sheet('gestures') : setDesignPage('gestures')),
+      openGestures: () => openP8Sheet('gestures'),
       setGesturesEnabled,
       openGestureSensitivity: () => openP8Sheet('sensitivity'),
       openCustomizeControls: () => openP8Sheet('customize'),
@@ -1530,7 +1476,6 @@ const PlayerSessionView = memo(function PlayerSessionView({
       openSubtitleSheet,
       seekExact,
       subtitles.setAutoDetect,
-      designPage,
     ],
   );
 
@@ -1559,24 +1504,30 @@ const PlayerSessionView = memo(function PlayerSessionView({
     [session.playbackRate, trackInfo],
   );
 
-  /** The page's tab bar: leave the Player (it carries on in the mini player) for that tab, like Back does. */
-  const onPressTab = useCallback(
-    (route: string) => {
-      const path = TAB_PATHS[route];
-      if (!path) {
-        return;
-      }
+  /** Leaves the Player (it carries on in the mini player) for a screen of the tabs under it, like Back does. */
+  const openTabScreen = useCallback(
+    (target: NavigationTarget) => {
       endLongPress();
       if (sessionFailed) {
         closePlayerSession(sessionKey);
       }
       void restorePresentation().then(() => {
-        appRouter.dismissTo(path as Parameters<typeof appRouter.dismissTo>[0]);
+        appRouter.dismissTo(target as Parameters<typeof appRouter.dismissTo>[0]);
       });
     },
     [endLongPress, restorePresentation, sessionFailed, sessionKey],
   );
+  const onPressTab = useCallback(
+    (route: string) => {
+      const path = TAB_PATHS[route];
+      if (path) {
+        openTabScreen(path as NavigationTarget);
+      }
+    },
+    [openTabScreen],
+  );
 
+  const extras = usePlaybackExtras();
   const title = session.displayName ?? t('player.untitled');
   // Edit after download: the artist VidoraX keeps for this item (app-level tag), shown next to the title.
   const artist = useMediaArtist(activeMediaId);
@@ -1588,13 +1539,11 @@ const PlayerSessionView = memo(function PlayerSessionView({
   const playerSurfaceBg = theme.colors.black;
   const screenBg = showError ? theme.colors.background : playerSurfaceBg;
 
-  // Screen 19: in portrait, out of full screen, the Player is a page — header, the video in a card, chips, tiles,
-  // Up next and the tab bar. Full screen and landscape keep the black stage (the design draws no frame for them).
-  // The video surface sits at the same place in the tree in both, so switching never remounts the player's view.
-  // In picture-in-picture the window is the small PiP window: the picture alone, never the page around it.
-  // 2026-11-27 (owner): the Player is the black stage in portrait too — controls and settings on the video, no page
-  // of chips and tiles under it. The page parts below (header, card, PlayerPageBody, tab bar) are dormant behind this.
-  const pageLayout = false;
+  // Guide screen 19: in portrait, out of full screen, the Player is a page: the guide's top bar, the video in a card,
+  // the Playback / Picture / More groups and the tab bar. Full screen and landscape keep the black stage with the
+  // controls on the video. The video surface sits at the same place in the tree in both, so switching never remounts
+  // the player's view. In picture-in-picture the window is the small PiP window: the picture alone.
+  const pageLayout = !isFullscreen && !pipActive && !showError && window.height >= window.width;
   // #721's box: full screen, controls hidden. A top subtitle (P4) keeps below it.
   const infoBoxVisible = showInfo && !pageLayout && !overlayVisible && !session.isSeeking && !startupCoverVisible;
   // Locked on the page: the controls under the lock overlay are hidden from TalkBack too, not only from touch.
@@ -1613,14 +1562,14 @@ const PlayerSessionView = memo(function PlayerSessionView({
     () => ({
       togglePlay: onPlayPause,
       seekBy: (deltaSeconds: number) => (deltaSeconds < 0 ? onRewind() : onForward()),
-      restart: () => seekExact(0),
+      restart: () => (audiobook ? jump(-AUDIOBOOK_JUMP_SECONDS) : seekExact(0)),
       next: onNext,
       previous: onPrevious,
       toggleFullscreen: () => void toggleFullscreen(),
       exitFullscreen: () => void exitFullscreen(),
       toggleMute: onToggleMute,
     }),
-    [exitFullscreen, onForward, onNext, onPlayPause, onPrevious, onRewind, onToggleMute, seekExact, toggleFullscreen],
+    [audiobook, exitFullscreen, jump, onForward, onNext, onPlayPause, onPrevious, onRewind, onToggleMute, seekExact, toggleFullscreen],
   );
   const engine = usePlayerEngine({
     player,
@@ -1647,6 +1596,10 @@ const PlayerSessionView = memo(function PlayerSessionView({
   const onPressTabUnlocked = useCallback(
     (route: string) => whenUnlocked(() => onPressTab(route)),
     [onPressTab, whenUnlocked],
+  );
+  const openTabScreenUnlocked = useCallback(
+    (target: NavigationTarget) => whenUnlocked(() => openTabScreen(target)),
+    [openTabScreen, whenUnlocked],
   );
   const optionsContext: PlayerOptionContext = {
     t,
@@ -1696,8 +1649,8 @@ const PlayerSessionView = memo(function PlayerSessionView({
     exportExtras: p12Export.option,
     engine: engine.option,
     designPages: {
-      openVideoTools: () => setDesignPage('tools'),
-      openTimers: () => setDesignPage('timers'),
+      openVideoTools: () => openTabScreen(routePaths.playerVideoTools),
+      openTimers: () => openTabScreen(routePaths.playerSleepAlarm),
     },
     ui: optionsUi,
   };
@@ -1749,15 +1702,79 @@ const PlayerSessionView = memo(function PlayerSessionView({
       accessibilityLabel: t('videoPlayer.chipSubsA11y'),
       active: subtitlesShowing,
       disabled: Boolean(session.error),
-      onPress: () => onPageAction('subs'),
+      onPress: openSubtitles,
     },
   ];
 
-  const closeDesignPage = () => setDesignPage(null);
-  const openPlayerSettings = () => {
-    setDesignPage(null);
-    requestAnimationFrame(() => appRouter.push(routePaths.playerSettings as Parameters<typeof appRouter.push>[0]));
-  };
+  usePendingPlayerOption(optionsContext, cast.button);
+
+  // #697 Floating Window: the picture-in-picture window now, not only when VidoraX is left.
+  const videoViewRef = useRef<VideoView>(null);
+  const openFloatingWindow = useCallback(() => {
+    endLongPress();
+    const opening = videoViewRef.current?.startPictureInPicture() ?? Promise.reject(new Error('no video view'));
+    opening.catch(() => announcePlayer(t('playerGuide.floatingFailed')));
+  }, [endLongPress, t]);
+
+  const guide = usePlayerGuide({
+    mediaId: activeMediaId,
+    title: session.displayName ?? null,
+    ready: canCommand,
+    playbackRate: session.playbackRate,
+    seekStepSeconds,
+    display,
+    audioOnly: engine.audioOnly,
+    floatingSupported: pipSupported,
+    autoPlayNext: queueCtx.autoPlayNext,
+    nextEpisodePrompt: queueCtx.nextEpisodePrompt,
+    abLabel: repeat.abLabel,
+    abPoints: repeat.points,
+    bookmarks: p9.option.bookmarks,
+    actions: {
+      openAspectRatio: () => openDisplaySheet('aspectRatio'),
+      setAudioOnly: engine.sheets.audio.engine.setAudioOnly,
+      openFloatingWindow,
+      stop: onStop,
+      openSeekInterval: optionsUi.openSeekInterval,
+      openFrameByFrame: openFrameMode,
+      openJumpToTime: optionsUi.openJumpToTime,
+      setAutoPlayNext: onAutoPlayNext,
+      openSpeed: onOpenSpeed,
+      setRate: onAdjustSpeed,
+      abRepeat: onAbRepeat,
+      openAbRepeat: () => setRepeatSheet('abRepeat'),
+      nameLoop: () => setLoopNaming({ mode: 'save' }),
+      setFit: onSelectFit,
+      openMirrorFlip: () => openDisplaySheet('mirrorFlip'),
+      setInfoOverlay,
+      openBookmarks: p9.option.bookmarks.openList,
+      seekTo: seekExact,
+      setNextEpisodePrompt,
+      openCustomizeControls: () => openP8Sheet('customize'),
+    },
+  });
+
+  // #662: the queue came to a file that can't be played.
+  const brokenNextId = nextAfterBroken({
+    error: session.error,
+    mediaId: activeMediaId,
+    ids: queueCtx.queue,
+    skipCorrupt: extras.skipCorrupt,
+  });
+  useEffect(() => {
+    if (brokenNextId) {
+      announcePlayer(t('playerGuide.skippedCorrupt', { title }));
+      goToMedia(brokenNextId);
+    }
+    // `title` is this file's; it must not run again when the next one's name arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [brokenNextId, goToMedia]);
+
+  // #734: only while the intro still plays, and only on something long enough to have one.
+  const introLeft = extras.introSeconds - session.positionSeconds;
+  const skipIntroVisible =
+    extras.skipIntro && canCommand && !castOn && introLeft > 3 && (session.durationSeconds ?? 0) > extras.introSeconds * 3;
+  const oneHand = extras.oneHand && isFullscreen;
 
   // #721 with the controls showing: between the volume button and the speed chip (P8: after the first dock button),
   // never over them.
@@ -1774,21 +1791,9 @@ const PlayerSessionView = memo(function PlayerSessionView({
       ]}>
       {pageLayout ? (
         <View
-          style={styles.pageHeader}
           importantForAccessibility={pageA11yHidden ? 'no-hide-descendants' : 'auto'}
           accessibilityElementsHidden={pageA11yHidden}>
-          <DsHeader
-            title={t('videoPlayer.title')}
-            onBack={onChromeBackUnlocked}
-            action={{
-              icon: 'ellipsis-vertical',
-              accessibilityLabel: t('videoPlayer.moreOptions'),
-              accessibilityHint: t('videoPlayer.moreOptionsSectionsHint'),
-              onPress: openOptionsUnlocked,
-              testID: 'player-page-options',
-            }}
-            testID="player-page-header"
-          />
+          <GuideTopBar screen={19} bindings={guide.bindings} onOpenScreen={openTabScreenUnlocked} />
         </View>
       ) : null}
       <View
@@ -1838,6 +1843,7 @@ const PlayerSessionView = memo(function PlayerSessionView({
           onSwipeSeekUpdate={swipeSeek.onUpdate}
           onSwipeSeekFinalize={swipeSeek.onFinalize}
           onTwoFingerTap={onPlayPause}
+          viewRef={videoViewRef}
         />
         {/* Faran's P17 #574: Audio only — no picture is decoded; its place shows the title. */}
         <AudioOnlyCover visible={engine.audioOnly && !pipActive} title={title} />
@@ -1884,6 +1890,11 @@ const PlayerSessionView = memo(function PlayerSessionView({
                 disabled={Boolean(session.error)}
                 onBack={onChromeBackUnlocked}
                 onOpenOptions={openOptionsUnlocked}
+                onLock={onLock}
+                onFullscreen={() => {
+                  bumpControls();
+                  void toggleFullscreen();
+                }}
                 onPrevious={onPrevious}
                 onNext={onNext}
                 onPlayPause={onPlayPause}
@@ -1951,10 +1962,11 @@ const PlayerSessionView = memo(function PlayerSessionView({
                   seekStepSeconds={seekStepSeconds}
                   showSkipButtons={videoButtons.skipButtons}
                   showPreviousNext={videoButtons.previousNext}
+                  oneHand={oneHand}
                 />
               ) : null}
               {overlayVisible && !startupCoverVisible && !showError ? (
-                <PlayerQuickActions actions={quickActions} />
+                <PlayerQuickActions actions={quickActions} oneHand={oneHand} />
               ) : null}
             </>
           )}
@@ -2010,6 +2022,14 @@ const PlayerSessionView = memo(function PlayerSessionView({
             }}
             onCancel={onCancelNextEpisode}
           />
+          <SkipIntroButton
+            visible={skipIntroVisible && !locked && !pipActive && !showError && !startupCoverVisible}
+            bottom={pageLayout ? (overlayVisible ? 56 : 12) : overlayVisible ? 120 : 16}
+            onPress={() => {
+              seekExact(extras.introSeconds);
+              bumpControls();
+            }}
+          />
           {locked && !showError && !pageLayout ? <PlayerLockedOverlay onUnlock={onUnlock} /> : null}
         </View>
       </View>
@@ -2019,14 +2039,15 @@ const PlayerSessionView = memo(function PlayerSessionView({
         <VideoInfoLine info={videoInfo} tone="onPage" style={styles.pageInfoLine} testID="player-info-line" />
       ) : null}
       {pageLayout ? (
-        <PlayerPageBody
-          playbackRate={session.playbackRate}
-          seekStepSeconds={seekStepSeconds}
-          enabled={!session.error}
-          accessibilityHidden={pageA11yHidden}
-          onAction={onPageAction}
-          layout={controlsLayout}
-        />
+        <ScrollView
+          style={styles.page}
+          contentContainerStyle={styles.pageContent}
+          showsVerticalScrollIndicator={false}
+          importantForAccessibility={pageA11yHidden ? 'no-hide-descendants' : 'auto'}
+          accessibilityElementsHidden={pageA11yHidden}
+          testID="player-page-groups">
+          <GuideGroups screen={19} bindings={guide.bindings} />
+        </ScrollView>
       ) : (overlayVisible || session.isSeeking) && !startupCoverVisible ? (
         <Box
           px={16}
@@ -2196,7 +2217,7 @@ const PlayerSessionView = memo(function PlayerSessionView({
         landscape={window.width > window.height}
         endAction={repeat.endAction}
         onSelectEndAction={repeat.setEndAction}
-        onOpenSubtitles={() => onPageAction('subs')}
+        onOpenSubtitles={openSubtitles}
         onOpenAllSettings={() => setOptionsOpen(true)}
         onClose={() => setPanelOpen(false)}
       />
@@ -2230,58 +2251,7 @@ const PlayerSessionView = memo(function PlayerSessionView({
         onSelect={onSelectMirror}
         onClose={() => setDisplaySheet(null)}
       />
-      {/* The design's pages (a sheet a row opens comes up above the page). */}
-      <SubtitlesPage
-        visible={designPage === 'subtitles'}
-        context={optionsContext}
-        videoTitle={session.displayName ?? null}
-        color={subtitleStyle.color}
-        onColor={(color) => setSubtitleStyle({ color })}
-        onOpenStyle={() => openSubtitleSheet('style')}
-        onBack={closeDesignPage}
-        onSettings={openPlayerSettings}
-      />
-      <AudioPage
-        visible={designPage === 'audio'}
-        context={optionsContext}
-        onOpenAudioSheet={() => openEngineSheet('audio')}
-        onBack={closeDesignPage}
-        onSettings={openPlayerSettings}
-      />
-      <GesturesPage
-        visible={designPage === 'gestures'}
-        context={optionsContext}
-        onBack={closeDesignPage}
-        onSettings={openPlayerSettings}
-      />
-      <VideoToolsPage
-        visible={designPage === 'tools'}
-        context={optionsContext}
-        cast={cast.button ? { deviceName: cast.deviceName, casting: cast.casting, onPress: cast.button.onPress } : null}
-        onOpenConvert={(tab) => {
-          setConvertTab(tab);
-          setDesignPage('convert');
-        }}
-        onBack={closeDesignPage}
-        onSettings={openPlayerSettings}
-      />
-      <ConvertPage
-        visible={designPage === 'convert'}
-        tab={convertTab}
-        videoTitle={session.displayName ?? null}
-        edit={p10EditTools.sheets}
-        extractAudio={p10EditTools.option.canEdit ? p10EditTools.option.extractAudio : null}
-        openMerge={p12Export.option.canMerge ? p12Export.option.openMerge : null}
-        openSpeed={p12Export.option.canSpeed ? p12Export.option.openSpeed : null}
-        onBack={closeDesignPage}
-        onSettings={openPlayerSettings}
-      />
-      <TimersPage
-        visible={designPage === 'timers'}
-        context={optionsContext}
-        onBack={closeDesignPage}
-        onSettings={openPlayerSettings}
-      />
+      {guide.sheets}
       {/* P3: the Subs chip opens the options sheet's Subtitles section alone. */}
       <PlayerOptionsSheet
         visible={subtitleSheet === 'subtitles'}
@@ -2490,8 +2460,14 @@ const styles = StyleSheet.create({
     flex: 1,
     position: 'relative',
   },
-  pageHeader: {
+  page: {
+    flex: 1,
+  },
+  pageContent: {
     paddingHorizontal: ds.space.screenX,
+    paddingTop: 16,
+    paddingBottom: 24,
+    gap: 18,
   },
   // Screen 19's video card: 12 dp under the header, rounded like every card, the picture clipped to it.
   card: {

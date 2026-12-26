@@ -6,6 +6,7 @@
 import type { DsIconName } from '@/design/DsIcon';
 import { fileExtension, type FileType } from '@/files/ui/file-types';
 import { fileBytes, fileLabel } from '@/files/ui/file-fields';
+import type { DateFormat, DetailColumn } from '@/files/ui/files-extras';
 import type { FileEntry, FolderEntry, FolderStats } from '@/files/ui/files-index';
 import type { FilesSortDirection, FilesSortKey } from '@/files/ui/files-view-settings';
 import { sortFileRows, type SortFields } from '@/files/ui/sort-files';
@@ -43,8 +44,14 @@ export function formatFileBytes(bytes: number | null | undefined): string | null
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
-/** "Nov 25, 2026" in the app's language; null for a missing or broken date. */
-export function formatFileDate(iso: string | null | undefined, locale: string): string | null {
+const DATE_STYLES: Record<Exclude<DateFormat, 'iso'>, Intl.DateTimeFormatOptions> = {
+  auto: { month: 'short', day: 'numeric', year: 'numeric' },
+  short: { day: '2-digit', month: '2-digit', year: '2-digit' },
+  long: { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' },
+};
+
+/** "Nov 25, 2026" in the app's language, or another #773 format; null for a missing or broken date. */
+export function formatFileDate(iso: string | null | undefined, locale: string, format: DateFormat = 'auto'): string | null {
   if (!iso) {
     return null;
   }
@@ -52,26 +59,32 @@ export function formatFileDate(iso: string | null | undefined, locale: string): 
   if (Number.isNaN(date.getTime())) {
     return null;
   }
+  if (format === 'iso') {
+    const two = (value: number) => String(value).padStart(2, '0');
+    return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+  }
   try {
-    return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', year: 'numeric' }).format(date);
+    return new Intl.DateTimeFormat(locale, DATE_STYLES[format]).format(date);
   } catch {
     return date.toISOString().slice(0, 10);
   }
 }
 
 /**
- * A file row's second line, "size · date", with whatever of the two is known. A file no tile takes (a font, a 3D
+ * A file row's second line, "size · date" (or the #769 columns), with whatever of them is known. A file no tile takes (a font, a 3D
  * model, a program: formats guide, "Other files") also names its format, "TTF · 140 B · Dec 10, 2026", since neither
  * its tile nor its icon says what it is.
  */
 export function fileMetaLine(
   file: Pick<FileEntry, 'fileSize' | 'downloadedAt'> & Partial<Pick<FileEntry, 'fileType' | 'fileName'>>,
   locale: string,
+  look: { columns?: readonly DetailColumn[]; dateFormat?: DateFormat } = {},
 ): string {
+  const { columns = ['size', 'date'], dateFormat } = look;
   const bytes = fileBytes(file);
-  const size = bytes > 0 ? formatFileBytes(bytes) : null;
-  const format = file.fileType === 'other' ? fileExtension(file.fileName).toUpperCase() || null : null;
-  return [format, size, formatFileDate(file.downloadedAt, locale)].filter((part): part is string => Boolean(part)).join(' · ');
+  const size = columns.includes('size') && bytes > 0 ? formatFileBytes(bytes) : null;
+  const format = file.fileType === 'other' || columns.includes('type') ? fileExtension(file.fileName).toUpperCase() || null : null;
+  return [format, size, columns.includes('date') ? formatFileDate(file.downloadedAt, locale, dateFormat) : null].filter((part): part is string => Boolean(part)).join(' · ');
 }
 
 type Translate = (key: TranslationKey, params?: InterpolationParams) => string;
@@ -87,12 +100,12 @@ export function fileCountText(count: number, t: Translate): string {
 }
 
 /** A folder row's second line, "{n} items · {size}" (no size while it is empty); '' until its stats are known. */
-export function folderMetaLine(stats: FolderStats | null | undefined, t: Translate): string {
+export function folderMetaLine(stats: FolderStats | null | undefined, t: Translate, show: { count?: boolean; size?: boolean } = {}): string {
   if (!stats) {
     return '';
   }
-  const size = stats.totalBytes > 0 ? formatFileBytes(stats.totalBytes) : null;
-  return [itemCountText(stats.itemCount, t), size].filter((part): part is string => Boolean(part)).join(' · ');
+  const size = show.size !== false && stats.totalBytes > 0 ? formatFileBytes(stats.totalBytes) : null;
+  return [show.count === false ? null : itemCountText(stats.itemCount, t), size].filter((part): part is string => Boolean(part)).join(' · ');
 }
 
 export type FolderListEntry =

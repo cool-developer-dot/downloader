@@ -23,7 +23,7 @@ import {
 
 import { EngineSlider } from './EngineSlider';
 
-const PRESET_LABELS: Record<BuiltInPreset, TranslationKey> = {
+export const PRESET_LABELS: Record<BuiltInPreset, TranslationKey> = {
   flat: 'playerEngine.eqPresetFlat',
   bass: 'playerEngine.eqPresetBass',
   vocal: 'playerEngine.eqPresetVocal',
@@ -49,7 +49,14 @@ function say(message: string): void {
  * bass boost, virtualizer and volume boost (#551, #552, #548), then balance, mono, night mode and normalization
  * (#556, #555, #557, #558). Every change applies at once and is kept app-wide.
  */
-export const EffectsSection = memo(function EffectsSection({ info }: { info: AudioEffectsInfo | null }) {
+export const EffectsSection = memo(function EffectsSection({
+  info,
+  only,
+}: {
+  info: AudioEffectsInfo | null;
+  /** The placement guide's screen 22 opens the bands and the presets on their own. */
+  only?: 'bands' | 'presets';
+}) {
   const { t } = useTranslation();
   const fx = useAudioEffects();
   const [naming, setNaming] = useState(false);
@@ -75,7 +82,7 @@ export const EffectsSection = memo(function EffectsSection({ info }: { info: Aud
 
   return (
     <View testID="player-effects">
-      <DsSectionLabel>{t('playerEngine.eqSection')}</DsSectionLabel>
+      {only ? null : <DsSectionLabel>{t('playerEngine.eqSection')}</DsSectionLabel>}
       <DsRowGroup>
         <DsRow
           icon="sliders-horizontal"
@@ -92,6 +99,7 @@ export const EffectsSection = memo(function EffectsSection({ info }: { info: Aud
       </DsRowGroup>
       {eqAvailable ? (
         <>
+          {only === 'bands' ? null : (
           <DsChipRow testID="player-eq-presets">
             {BUILT_IN_PRESETS.map((preset) => (
               <DsChip
@@ -113,7 +121,10 @@ export const EffectsSection = memo(function EffectsSection({ info }: { info: Aud
             ))}
             {fx.preset === 'custom' ? <DsChip label={t('playerEngine.eqPresetCustom')} selected={fx.eqEnabled} /> : null}
           </DsChipRow>
-          {EQ_BANDS_HZ.map((hz, index) => (
+          )}
+          {only === 'presets'
+            ? null
+            : EQ_BANDS_HZ.map((hz, index) => (
             <EngineSlider
               key={hz}
               label={t('playerEngine.eqBand', { freq: bandName(hz) })}
@@ -128,13 +139,15 @@ export const EffectsSection = memo(function EffectsSection({ info }: { info: Aud
             />
           ))}
           <DsRowGroup>
-            <DsRow
-              icon="save"
-              title={t('playerEngine.eqSave')}
-              subtitle={t('playerEngine.eqSaveSub')}
-              onPress={() => setNaming(true)}
-              testID="player-eq-save"
-            />
+            {only ? null : (
+              <DsRow
+                icon="save"
+                title={t('playerEngine.eqSave')}
+                subtitle={t('playerEngine.eqSaveSub')}
+                onPress={() => setNaming(true)}
+                testID="player-eq-save"
+              />
+            )}
             {fx.userPresets
               .filter((preset) => fx.preset === `user:${preset.id}`)
               .map((preset) => (
@@ -153,6 +166,8 @@ export const EffectsSection = memo(function EffectsSection({ info }: { info: Aud
         </>
       ) : null}
 
+      {only ? null : (
+        <>
       <DsSectionLabel>{t('playerEngine.effectsSection')}</DsSectionLabel>
       <EngineSlider
         label={t('playerEngine.bassBoost')}
@@ -231,13 +246,15 @@ export const EffectsSection = memo(function EffectsSection({ info }: { info: Aud
         />
         <DsRow icon="undo-2" title={t('playerEngine.effectsReset')} onPress={resetAudioEffects} testID="player-fx-reset" />
       </DsRowGroup>
+        </>
+      )}
       {/* #729: the name in a dialog of its own, so the keyboard never covers it. */}
       {naming ? <PresetNameModal onClose={() => setNaming(false)} /> : null}
     </View>
   );
 });
 
-function PresetNameModal({ onClose }: { onClose: () => void }) {
+export function PresetNameModal({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
   const [name, setName] = useState('');
   const save = () => {

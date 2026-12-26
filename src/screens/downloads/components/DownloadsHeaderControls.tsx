@@ -5,6 +5,7 @@ import type { ActionSheetItem } from '@/components/bottom-sheets/ActionSheet';
 import { ActionSheetModal } from '@/components/bottom-sheets/ActionSheetModal';
 import { DsChip, DsChipRow, DsIconButton, DsSearchField } from '@/design';
 import { useRtl, useTranslation, type TranslationKey } from '@/localization';
+import { navigation, routePaths } from '@/navigation';
 import type { DownloadSortOption, DownloadUiFilter } from '@/store/downloads';
 
 import { DOWNLOAD_SORT_OPTIONS } from '../constants/downloads.constants';
@@ -25,6 +26,8 @@ const SORT_LABEL_KEYS: Record<DownloadSortOption, TranslationKey> = {
   oldest: 'downloads.sortOldest',
 };
 
+const openFavorites = () => navigation.push(routePaths.favorites);
+
 export type DownloadsHeaderControlsProps = {
   searchDraft: string;
   statusFilter: DownloadUiFilter;
@@ -42,7 +45,7 @@ export type DownloadsHeaderControlsProps = {
 };
 
 /**
- * The status chips of design 10 bound to the store's filter, with the Size / Tag chips after them. The search field
+ * The status chips bound to the store's filter, with the Size / Tag chips and Favorites after them. The search field
  * is hidden behind the plain search button at the end of the row (it stays open while a search is typed); the sort
  * button opens the existing sort sheet, which also carries the "Reset" of a changed search / filter / sort.
  */
@@ -117,6 +120,7 @@ export const DownloadsHeaderControls = memo(function DownloadsHeaderControls({
             />
           ))}
           <DownloadsOrganizeFilterChips testID={testID} />
+          <DsChip label={t('nav.favorites')} onPress={openFavorites} testID={`${testID}-chip-favorites`} />
         </DsChipRow>
         <DsIconButton
           variant="plain"

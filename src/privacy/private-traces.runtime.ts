@@ -14,6 +14,7 @@ import { closePlayerSession, usePlayerSessionHostStore } from '@/player/session-
 import { notifyPlaylistsChanged } from '@/playlists/playlist-changes';
 import { getVideoSubtitleRecord, updateVideoSubtitleRecord } from '@/player/subtitles/subtitle-preference';
 import { EMPTY_SUBTITLE_RECORD, isEmptySubtitleRecord, pickedCopies } from '@/player/subtitles/subtitle-record';
+import { forgetMediaTexts } from '@/player/extras/media-text-store';
 import { forgetVideoBookmarks } from '@/player/video-bookmarks-store';
 import { DEFAULT_VIDEO_FIT } from '@/player/video-display';
 import { getVideoFit, setVideoFit } from '@/player/video-display-preference';
@@ -50,6 +51,7 @@ const runtimeDeps: PrivateTracesDeps = {
   },
   forgetPlayStatsAndBookmarks: async (mediaIds) => {
     forgetVideoBookmarks(mediaIds);
+    forgetMediaTexts(mediaIds);
     const { libraryStatsRepository } = await import('@/storage/repositories/library-stats.repository');
     await libraryStatsRepository.forget(mediaIds);
     await refreshPlayCounts();

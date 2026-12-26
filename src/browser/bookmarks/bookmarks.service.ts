@@ -1,3 +1,4 @@
+import { fileIdOfShortcut } from '@/files/ui/file-shortcut';
 import NetInfo from '@react-native-community/netinfo';
 import { AccessibilityInfo, Platform, ToastAndroid } from 'react-native';
 
@@ -216,6 +217,11 @@ export async function addToHomeScreen(url: string, title: string): Promise<void>
 /** #87: once App Lock is open (or off), the shortcut's site in a new tab, on the Browser tab. */
 function openWhenUnlocked(url: string): void {
   const open = () => {
+    const fileId = fileIdOfShortcut(url);
+    if (fileId) {
+      void import('@/screens/files/open-file').then(({ openFileById }) => openFileById(fileId));
+      return;
+    }
     const result = useBrowserStore.getState().createTab({ url });
     if (result.status === 'LIMIT_REACHED') announceTabsLimitReached();
     try {

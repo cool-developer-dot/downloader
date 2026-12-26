@@ -23,6 +23,8 @@ describe('a cold start from a download notification', () => {
     assert.equal(resolvePostSplashRoute({ onboardingComplete: true, launchUrl: 'vidorax://downloads' }), '/downloads');
     assert.equal(resolvePostSplashRoute({ onboardingComplete: true, launchUrl: 'vidorax:///downloads/?from=n' }), '/downloads');
     assert.equal(resolvePostSplashRoute({ onboardingComplete: true, launchUrl: '/library' }), '/library');
+    assert.equal(resolvePostSplashRoute({ onboardingComplete: true, launchUrl: 'vidorax://data-usage' }), '/data-usage');
+    assert.equal(resolvePostSplashRoute({ onboardingComplete: true, launchUrl: 'vidorax://watched-links' }), '/watched-links');
   });
 
   test('anything else starts on Browser; a first launch still sees the intro', () => {

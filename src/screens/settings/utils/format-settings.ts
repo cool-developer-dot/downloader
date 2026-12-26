@@ -15,6 +15,8 @@ export function formatThemeLabel(theme: ThemeMode): string {
       return translate('settings.themeMidnight');
     case 'BLUSH':
       return translate('settings.themeBlush');
+    case 'BLUE':
+      return translate('settings.themeBlue');
     case 'LIGHT':
     case 'SYSTEM':
     default:

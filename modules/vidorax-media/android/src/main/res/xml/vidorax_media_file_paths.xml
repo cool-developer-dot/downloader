@@ -2,4 +2,5 @@
 <paths>
   <files-path name="library" path="library/" />
   <files-path name="thumbs" path="thumbs/" />
+  <files-path name="my-files" path="my-files/" />
 </paths>

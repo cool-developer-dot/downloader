@@ -93,40 +93,73 @@ export const routePaths = {
   downloadHistory: '/downloads/history',
   favorites: '/downloads/favorites',
 
+  // ── Player module (guide screens 18, 20–25, 48–55; 19 is the Player itself, `playerPath`) ─────────────────────────
+  /** Guide 20: gestures. */
+  playerGestures: '/library/gestures',
+  /** Guide 21: subtitles. */
+  playerSubtitles: '/library/subtitles',
+  /** Guide 22: audio & equalizer. */
+  playerAudio: '/library/audio',
+  /** Guide 23: music. */
+  playerMusic: '/library/music',
+  /** Guide 24: video tools. */
+  playerVideoTools: '/library/video-tools',
+  /** Guide 25: Player settings (also Settings → Player). */
+  playerSettings: '/library/settings',
+  /** Guide 48, P7 #617 / #618: the user's playlists of local videos (Playlist Download is `downloadsPlaylist`). */
+  playlists: '/library/playlists',
+  /** Guide 49: music library. */
+  playerMusicLibrary: '/library/music-library',
+  /** Guide 50: lyrics & tags. */
+  playerLyricsTags: '/library/lyrics-tags',
+  /** Guide 51: sleep & alarm. */
+  playerSleepAlarm: '/library/sleep-alarm',
+  /** Guide 52, P14 #663: play a typed or pasted video link without downloading it. */
+  networkStream: '/library/network-stream',
+  /** Guide 53: trim editor (`?id=`; without one it asks which video). Other tabs open `/edit-trim`, which stays over them. */
+  playerTrim: '/library/trim',
+  /** Guide 54: converter. */
+  playerConverter: '/library/converter',
+  /** Guide 55: recorder & GIF. */
+  playerRecorder: '/library/recorder',
+
   // ── App-level stack (outside the tabs) ─────────────────────────────────────────────────────────────────────────
   appLockSetup: '/app-lock-setup',
   appLockDisable: '/app-lock-disable',
   appLockChangePin: '/app-lock-change-pin',
   appLockRotateRecovery: '/app-lock-rotate-recovery',
-  storage: '/storage',
+  storage: '/files/storage',
   private: '/private',
   dataUsage: '/data-usage',
-  support: '/support',
-  reportProblem: '/report-problem',
-  about: '/about',
-  privacy: '/privacy',
-  terms: '/terms',
+  /** Guide #688: Kids mode, over everything else until the parental PIN. */
+  kids: '/kids',
+
+  // ── Settings module (guide screens 61–65) ───────────────────────────────────────────────────────────────────────
+  /** Guide 61: profiles and guest mode. */
+  profiles: '/settings/profiles',
+  /** Guide 63: language. */
+  language: '/settings/language',
+  /** Guide 65: about & help, and the pages it opens. */
+  about: '/settings/about',
+  support: '/settings/support',
+  reportProblem: '/settings/report-problem',
+  privacy: '/settings/privacy',
+  terms: '/settings/terms',
   /** Playback / watch history (distinct from browser history). */
   watchHistory: '/watch-history',
   /** B17 #264: the in-app PDF viewer (?path=<cache file>&title=). */
   pdfViewer: '/pdf-viewer',
   /** Videos already on the device, played in VidoraX. */
   deviceVideos: '/device-videos',
-  /** Faran's P14 #663, design screen 52: play a typed or pasted video link without downloading it. */
-  networkStream: '/network-stream',
-  /** Design 25: Player settings (Settings → Player, and every Player page's ⚙). */
-  playerSettings: '/player-settings',
   /** F15: the folders picked in Android's folder picker (design 27 "Folders VidoraX can open"; `?only=sd` = SD card). */
   addedFolders: '/files/added-folders',
   /** F15: inside one picked folder (`?tree=&doc=&name=`). */
   addedFolder: '/files/added-folder',
-  /** P7 #617 / #618: the user's playlists of local videos (Playlist Download is `downloadsPlaylist`). */
-  playlists: '/playlists',
 
   // ── Files (Hamza's F1–F11): the Files tab's own screens are `filesTypePath` / `filesFolderPath` below ──
   // F2 · File manager settings (design 27)
   /** Files F2: File manager settings (Settings → File manager, and the ⚙ of every Files screen but the tab). */
-  filesSettings: '/files-settings',
+  filesSettings: '/files/settings',
   // F3 · File details and checksum: `fileDetailsPath` / `fileChecksumPath` below
   // F5 · Batch rename
   /** Files F5 #793: rename the selected files at once (`?ids=` the files, comma-separated). */
@@ -137,9 +170,15 @@ export const routePaths = {
   // F7 · Organize
   /** Files F7 #750: the favourite files (the Files tab's "Favorites · {n}" row). */
   filesFavorites: '/files/favorites',
+  // Placement guide, screens 28, 29, 57 and 60, and what they open
+  filesLock: '/files/lock',
+  filesArchives: '/files/archives',
+  filesViewers: '/files/viewers',
+  filesTwoFolders: '/files/two-folders',
+  filesLog: '/files/log',
   // F10 · Security (design 64)
   /** Files F10: the Security page (Settings → Privacy → Security, and the ⚙ of Private's PIN pad). */
-  security: '/security',
+  security: '/settings/security',
   // F8 · Recycle bin (design 58)
   /** Files F8: the Recycle bin (the Files tab's "Recycle bin · {n}" row, once F13's bin is live). */
   filesRecycleBin: '/files/recycle-bin',
@@ -150,7 +189,7 @@ export const routePaths = {
   filesCleanDownloads: '/files/clean-downloads',
   // F11 · Backup & reset (design 62)
   /** Files F11: the Backup page (Settings → Backup & reset). */
-  backup: '/backup',
+  backup: '/settings/backup',
 } as const;
 
 export type RoutePath = (typeof routePaths)[keyof typeof routePaths];
@@ -170,9 +209,9 @@ export function playerPath(id: string): PlayerRoute {
   return `/player/${encodeURIComponent(id)}`;
 }
 
-/** P7 #618: app-stack path of one playlist. */
-export function playlistPath(id: string): `/playlists/${string}` {
-  return `/playlists/${encodeURIComponent(id)}`;
+/** P7 #618: one playlist, inside the Player tab. */
+export function playlistPath(id: string): `/library/playlists/${string}` {
+  return `/library/playlists/${encodeURIComponent(id)}`;
 }
 
 /** Files F1 #753: the files of one type (`video`, `audio`, `image`, `doc`, `archive`, `apk`). */
@@ -190,6 +229,10 @@ export function filesFolderPath(id: string): `/files/folder/${string}` {
 /** Files F3 · design 56: one file's details. */
 export function fileDetailsPath(id: string): `/files/details/${string}` {
   return `/files/details/${encodeURIComponent(id)}`;
+}
+/** A file in VidoraX's own viewer (`as`: a viewer, or `picture` for the picture editor); by its type when left out. */
+export function fileViewPath(id: string, as?: 'image' | 'text' | 'code' | 'epub' | 'hex' | 'picture'): `/files/view/${string}` {
+  return `/files/view/${encodeURIComponent(id)}${as ? `?as=${as}` : ''}`;
 }
 /** Files F3 #827: one file's SHA-256, and a check against a pasted one. */
 export function fileChecksumPath(id: string): `/files/checksum/${string}` {

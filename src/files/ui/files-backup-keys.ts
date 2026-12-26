@@ -10,10 +10,12 @@ import { useItemHiddenStore, useTagColorsStore } from '@/library/item-organize-s
 import { reloadSecuritySettings, SECURITY_SETTINGS_BACKUP_KEY } from '@/screens/settings/security/security-settings';
 import { mmkvKeys } from '@/storage/constants';
 
+import { reloadFilesExtras } from './files-extras';
 import { reloadFilesViewSettings } from './files-view-settings';
 
 // F2 · File manager settings: view, sort, extensions, Confirm before delete.
 registerFilesBackupKey(mmkvKeys.filesViewSettings, reloadFilesViewSettings);
+registerFilesBackupKey(mmkvKeys.filesExtras, reloadFilesExtras);
 // F7 · Organize: hidden files, tag colours, folder colours and each folder's custom order (persist stores: rehydrate).
 registerFilesBackupKey(mmkvKeys.filesHidden, () => void useItemHiddenStore.persist.rehydrate());
 registerFilesBackupKey(mmkvKeys.filesTagColors, () => void useTagColorsStore.persist.rehydrate());

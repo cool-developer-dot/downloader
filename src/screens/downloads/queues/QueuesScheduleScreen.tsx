@@ -1,12 +1,14 @@
 import { memo, useCallback, useMemo, useState } from 'react';
 
-import { DsHeader, DsRow, DsRowGroup, DsScreen, DsSectionLabel } from '@/design';
-import { AFTER_DOWNLOAD_ACTIONS, type AfterDownloadAction } from '@/downloads/v2/after-download';
+import { ActionSheetModal } from '@/components/bottom-sheets/ActionSheetModal';
+import type { ActionSheetItem } from '@/components/bottom-sheets/ActionSheet';
+import { AFTER_DOWNLOAD_ACTIONS } from '@/downloads/v2/after-download';
 import { formatMinuteOfDay, normalizeDownloadHours } from '@/downloads/v2/conditions';
+import { GuideScreen, useGuideSwitches, type GuideBindings } from '@/guide';
 import { useTranslation } from '@/localization';
-import type { TranslationKey } from '@/localization/types';
 import { navigation, routePaths } from '@/navigation';
 import { ChoiceSheet } from '@/screens/settings/browser-settings/ChoiceSheet';
+import { CONCURRENT_SEGMENT_OPTIONS } from '@/screens/settings/download-settings/constants';
 import { DownloadHoursSheet } from '@/screens/settings/download-settings/light/DownloadHoursSheet';
 import { useDownloadSettingsScreen } from '@/screens/settings/download-settings/useDownloadSettingsScreen';
 import {
@@ -18,129 +20,129 @@ import {
   useSettingsStore,
 } from '@/store/settings';
 
-const AFTER_DOWNLOAD_KEYS: Record<AfterDownloadAction, TranslationKey> = {
-  none: 'afterDownload.none',
-  details: 'afterDownload.details',
-  play: 'afterDownload.play',
-  gallery: 'afterDownload.gallery',
-};
+import { AFTER_DOWNLOAD_HINTS, AFTER_DOWNLOAD_LABELS } from '../extras/shared/after-download-labels';
+
+import { BandwidthPrioritySheet } from './BandwidthPrioritySheet';
+
+type Sheet = 'queues' | 'hours' | 'after' | 'priority' | 'concurrent' | null;
 
 /**
- * Design 13 "Queues & schedule": the queue rows over the existing Queue screen and the download-hours editor, and
- * the SMART RULES card over the F3 conditions (settings store → engine).
+ * Guide screen 13 "Queues & schedule": the queues (the main one and the night one, #343), the download hours (F3) and
+ * the smart rules the engine checks before a download runs.
  */
 export const QueuesScheduleScreen = memo(function QueuesScheduleScreen() {
   const { t } = useTranslation();
-  const { settings, setWifiOnly } = useDownloadSettingsScreen();
+  const { settings, hydrated, setWifiOnly, setMaxConcurrent } = useDownloadSettingsScreen();
   const hours = normalizeDownloadHours(useSettingsStore(selectDownloadHours));
   const notOnRoaming = useSettingsStore(selectNotOnRoaming);
   const pauseOnLowBattery = useSettingsStore(selectPauseOnLowBattery);
   const onlyWhileCharging = useSettingsStore(selectOnlyWhileCharging);
   const afterDownload = useSettingsStore(selectAfterDownloadAction);
-  // #358: close VidoraX when the queue is empty and the app is in the background.
   const exitWhenDone = useSettingsStore((s) => s.exitWhenDone);
-  const [hoursOpen, setHoursOpen] = useState(false);
-  const [afterOpen, setAfterOpen] = useState(false);
+  const update = useSettingsStore.getState().updateSetting;
+  const [sheet, setSheet] = useState<Sheet>(null);
+  const close = useCallback(() => setSheet(null), []);
+  const openHours = useCallback(() => setSheet('hours'), []);
 
-  const goBack = useCallback(() => navigation.back(), []);
-  const openSettings = useCallback(() => navigation.push(routePaths.downloadSettings), []);
-  const openQueue = useCallback(() => navigation.push(routePaths.downloadQueue), []);
-  const openHours = useCallback(() => setHoursOpen(true), []);
-  const closeHours = useCallback(() => setHoursOpen(false), []);
+  const switches = useGuideSwitches({
+    f358: { value: exitWhenDone, onChange: (value) => update('exitWhenDone', value), text: t('downloadTuning.exitWhenDoneHint') },
+  });
 
+  const bindings: GuideBindings<13> = {
+    f343: { onPress: () => setSheet('queues'), testID: 'downloads-queues-main' },
+    f351: {
+      value: hours.enabled,
+      onChange: (enabled) => update('downloadHours', normalizeDownloadHours({ ...hours, enabled })),
+      note: t('settings.downloadHoursHint'),
+      testID: 'downloads-queues-scheduled',
+    },
+    f352: {
+      onPress: openHours,
+      value:
+        hours.startMinute === hours.endMinute
+          ? t('guideNotes.allDay')
+          : `${formatMinuteOfDay(hours.startMinute)} – ${formatMinuteOfDay(hours.endMinute)}`,
+      testID: 'downloads-queues-hours',
+    },
+    f360: {
+      onPress: openHours,
+      value: hours.days.length === 7 ? t('guideNotes.everyDay') : t('guideNotes.daysCount', { count: hours.days.length }),
+      testID: 'downloads-queues-weekly',
+    },
+    f354: { value: notOnRoaming, onChange: (value) => update('notOnRoaming', value), testID: 'downloads-queues-roaming' },
+    f355: { value: pauseOnLowBattery, onChange: (value) => update('pauseOnLowBattery', value), testID: 'downloads-queues-low-battery' },
+    f356: { value: onlyWhileCharging, onChange: (value) => update('onlyWhileCharging', value), testID: 'downloads-queues-charging' },
+    f358: { ...switches.row('f358'), testID: 'downloads-queues-exit' },
+    f361: { onPress: () => setSheet('after'), value: t(AFTER_DOWNLOAD_LABELS[afterDownload]), testID: 'downloads-queues-after' },
+    f346: { onPress: () => setSheet('priority'), testID: 'downloads-queues-priority' },
+  };
+
+  const queueActions = useMemo<ActionSheetItem[]>(
+    () => [
+      {
+        id: 'main',
+        label: `${t('lightQueues.mainQueue')} · ${t('lightQueues.maxAtOnce', { count: settings.maxConcurrentDownloads })}`,
+        onPress: () => {
+          close();
+          navigation.push(routePaths.downloadQueue);
+        },
+      },
+      {
+        id: 'night',
+        label: `${t('lightQueues.nightQueue')} · ${hours.enabled ? t('lightQueues.startsAt', { time: formatMinuteOfDay(hours.startMinute) }) : t('common.off')}`,
+        onPress: openHours,
+      },
+    ],
+    [close, hours.enabled, hours.startMinute, openHours, settings.maxConcurrentDownloads, t],
+  );
   const afterOptions = useMemo(
-    () => AFTER_DOWNLOAD_ACTIONS.map((value) => ({ value, label: t(AFTER_DOWNLOAD_KEYS[value]) })),
+    () => AFTER_DOWNLOAD_ACTIONS.map((value) => ({ value, label: t(AFTER_DOWNLOAD_LABELS[value]), description: t(AFTER_DOWNLOAD_HINTS[value]) })),
     [t],
   );
+  const concurrentOptions = useMemo(() => CONCURRENT_SEGMENT_OPTIONS.map(({ value, label }) => ({ value, label })), []);
 
   return (
-    <DsScreen testID="downloads-queues-screen">
-      <DsHeader
-        title={t('lightQueues.title')}
-        onBack={goBack}
-        action={{ icon: 'settings', accessibilityLabel: t('lightDetails.settingsA11y'), onPress: openSettings }}
-      />
-      <DsRowGroup>
-        <DsRow
-          icon="layers"
-          title={t('lightQueues.mainQueue')}
-          subtitle={t('lightQueues.maxAtOnce', { count: settings.maxConcurrentDownloads })}
-          onPress={openQueue}
-          testID="downloads-queues-main"
-        />
-        <DsRow
-          icon="layers"
-          title={t('lightQueues.nightQueue')}
-          subtitle={hours.enabled ? t('lightQueues.startsAt', { time: formatMinuteOfDay(hours.startMinute) }) : t('common.off')}
-          onPress={openHours}
-          testID="downloads-queues-night"
-        />
-        <DsRow icon="clock" title={t('lightQueues.scheduledDownload')} subtitle={t('lightQueues.startStopTime')} onPress={openHours} testID="downloads-queues-scheduled" />
-        <DsRow icon="calendar" title={t('lightQueues.weeklySchedule')} onPress={openHours} testID="downloads-queues-weekly" />
-      </DsRowGroup>
-
-      <DsSectionLabel>{t('lightQueues.smartRules')}</DsSectionLabel>
-      <DsRowGroup>
-        <DsRow
-          icon="wifi"
-          title={t('lightQueues.wifiOnly')}
-          toggle={{ value: settings.wifiOnly, onValueChange: (value) => void setWifiOnly(value) }}
-          testID="downloads-queues-wifi-only"
-        />
-        <DsRow
-          icon="ban"
-          title={t('lightQueues.disableOnRoaming')}
-          toggle={{ value: notOnRoaming, onValueChange: (value) => useSettingsStore.getState().updateSetting('notOnRoaming', value) }}
-          testID="downloads-queues-roaming"
-        />
-        <DsRow
-          icon="battery-medium"
-          title={t('lightQueues.pauseOnLowBattery')}
-          toggle={{
-            value: pauseOnLowBattery,
-            onValueChange: (value) => useSettingsStore.getState().updateSetting('pauseOnLowBattery', value),
-          }}
-          testID="downloads-queues-low-battery"
-        />
-        <DsRow
-          icon="battery-medium"
-          title={t('lightQueues.onlyWhileCharging')}
-          toggle={{
-            value: onlyWhileCharging,
-            onValueChange: (value) => useSettingsStore.getState().updateSetting('onlyWhileCharging', value),
-          }}
-          testID="downloads-queues-charging"
-        />
-        <DsRow
-          icon="power"
-          title={t('lightQueues.exitWhenDone')}
-          subtitle={t('downloadTuning.exitWhenDoneHint')}
-          toggle={{
-            value: exitWhenDone,
-            onValueChange: (value) => useSettingsStore.getState().updateSetting('exitWhenDone', value),
-            accessibilityHint: t('downloadTuning.exitWhenDoneHint'),
-          }}
-          testID="downloads-queues-exit"
-        />
-        <DsRow
-          icon="gauge"
-          title={t('lightQueues.postDownloadAction')}
-          subtitle={t(AFTER_DOWNLOAD_KEYS[afterDownload])}
-          onPress={() => setAfterOpen(true)}
-          testID="downloads-queues-after"
-        />
-      </DsRowGroup>
-
-      <DownloadHoursSheet visible={hoursOpen} onClose={closeHours} />
+    <GuideScreen
+      screen={13}
+      bindings={bindings}
+      testID="downloads-queues-screen"
+      other={[
+        {
+          id: 'downloads-queues-wifi-only',
+          label: t('lightQueues.wifiOnly'),
+          value: settings.wifiOnly,
+          onChange: (value) => void setWifiOnly(value),
+          disabled: !hydrated,
+        },
+        {
+          id: 'downloads-queues-concurrent',
+          label: t('lightDownloadSettings.maxConcurrent'),
+          value: String(settings.maxConcurrentDownloads),
+          onPress: () => setSheet('concurrent'),
+        },
+      ]}>
+      <ActionSheetModal visible={sheet === 'queues'} onClose={close} title={t('guide.f343')} actions={queueActions} testID="downloads-queues-sheet" />
+      <DownloadHoursSheet visible={sheet === 'hours'} onClose={close} />
+      <BandwidthPrioritySheet visible={sheet === 'priority'} onClose={close} />
       <ChoiceSheet
-        visible={afterOpen}
-        title={t('lightQueues.postDownloadAction')}
+        visible={sheet === 'after'}
+        title={t('guide.f361')}
         options={afterOptions}
         value={afterDownload}
-        onSelect={(value) => useSettingsStore.getState().updateSetting('afterDownloadAction', value)}
-        onClose={() => setAfterOpen(false)}
+        onSelect={(value) => update('afterDownloadAction', value)}
+        onClose={close}
         testID="downloads-queues-after-sheet"
       />
-    </DsScreen>
+      <ChoiceSheet
+        visible={sheet === 'concurrent'}
+        title={t('lightDownloadSettings.maxConcurrent')}
+        options={concurrentOptions}
+        value={String(settings.maxConcurrentDownloads)}
+        onSelect={(value) => void setMaxConcurrent(Number(value))}
+        onClose={close}
+        testID="downloads-queues-concurrent-sheet"
+      />
+      {switches.sheet}
+    </GuideScreen>
   );
 });

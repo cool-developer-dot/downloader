@@ -1,8 +1,8 @@
 /**
  * Files F1: the data behind the Files screens, read only through the F12 contract (`@/files/api`, via
  * `files-source.ts`). Each hook loads when its screen comes into focus and again whenever `subscribeFiles` says the
- * files changed while it is in front (no polling); pull to refresh runs `rescanLibrary()` first. A late answer never
- * overwrites a newer one.
+ * files changed while it is in front (no polling); pull to refresh runs `rescanLibrary()` first. One load runs at a
+ * time (`coalesced-load.ts`), so running downloads can't keep a list from showing.
  */
 
 import { useFocusEffect } from 'expo-router';
@@ -19,11 +19,13 @@ import {
   type FileEntry,
   type FolderEntry,
 } from '@/files/ui/files-source';
+import { createCoalescedLoad } from '@/files/ui/coalesced-load';
 import { typeCountsOf, type FolderContents, type FolderStats, type TypeCounts } from '@/files/ui/files-index';
 import { nearestExistingFolder } from '@/files/ui/folder-tree';
 import { hiddenFolderIds, useLockedNowIds, withoutLockedFiles } from '@/files/ui/locked-folders';
 import { withoutHiddenItems } from '@/files/organize/hidden-items';
 import { useFolderColorsStore } from '@/files/organize/organize-stores';
+import { ROOT_FOLDER } from '@/files/ui/files-extras';
 import { useFilesViewSettings } from '@/files/ui/files-view-settings';
 import { useItemHiddenStore } from '@/library/item-organize-store';
 import { useFoldersStore } from '@/store/organization/folders';
@@ -42,30 +44,20 @@ function useReloading<T>(load: () => Promise<T>, initial: T) {
   const [data, setData] = useState<T>(initial);
   const [status, setStatus] = useState<LoadStatus>('loading');
   const [refreshing, setRefreshing] = useState(false);
-  const tokenRef = useRef(0);
-  const liveRef = useRef(true);
-
-  const run = useCallback(async () => {
-    const token = ++tokenRef.current;
-    try {
-      const next = await load();
-      if (liveRef.current && token === tokenRef.current) {
-        setData(next);
-        setStatus('ready');
-      }
-    } catch {
-      if (liveRef.current && token === tokenRef.current) {
-        setStatus('error');
-      }
-    }
-  }, [load]);
-
-  useEffect(() => {
-    liveRef.current = true;
-    return () => {
-      liveRef.current = false;
-    };
-  }, []);
+  // One loader per `load` (another folder or type is another list): an answer for the old one is never shown.
+  const loader = useMemo(
+    () =>
+      createCoalescedLoad(load, {
+        data: (next) => {
+          setData(next);
+          setStatus('ready');
+        },
+        error: () => setStatus('error'),
+      }),
+    [load],
+  );
+  useEffect(() => () => loader.cancel(), [loader]);
+  const run = loader.run;
 
   // On focus, and again on every change `subscribeFiles` reports while the screen is in front.
   useFocusEffect(
@@ -85,9 +77,7 @@ function useReloading<T>(load: () => Promise<T>, initial: T) {
       // The reload below still shows what is known.
     }
     await run();
-    if (liveRef.current) {
-      setRefreshing(false);
-    }
+    setRefreshing(false);
   }, [run]);
 
   return { data, status, refreshing, refresh, reload: run };
@@ -226,13 +216,17 @@ export type FolderView = {
 const EMPTY_FOLDER: FolderView = { folder: null, listing: null, path: [], statsById: {}, gone: null };
 
 /**
- * One folder: its rows, its path (breadcrumbs, "Up to", Back) and its subfolders' stats. When the folder is deleted
+ * One folder (or `root`, the top level with the files in no folder): its rows, its path (breadcrumbs, "Up to", Back) and its subfolders' stats. When the folder is deleted
  * while open, `gone` names where the screen goes instead.
  */
 export function useFolderView(folderId: string) {
   const lastChainRef = useRef<string[]>([]);
   const { hiddenIds, showHidden } = useHiddenFilter();
   const load = useCallback(async (): Promise<FolderView> => {
+    if (folderId === ROOT_FOLDER) {
+      const top = await listFolder(null, { includeHidden: showHidden });
+      return { ...EMPTY_FOLDER, listing: { ...top, files: withoutHiddenItems(top.files, hiddenIds, showHidden) }, statsById: await statsFor(top.folders) };
+    }
     const path = await folderPath(folderId);
     const folder = path[path.length - 1];
     if (!folder || folder.id !== folderId) {

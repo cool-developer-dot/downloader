@@ -1,11 +1,12 @@
 /**
- * B4 #33 Search shortcuts: `keyword query` in the address bar searches a site directly (`w Lahore` → Wikipedia).
- * Defaults: g Google, b Bing, d DuckDuckGo, w Wikipedia. The user adds, edits and deletes their own in Browser
- * settings → Search. Pure: the list comes in through `bindSearchShortcutsReader` (the settings store), so parsing is
- * tested under Node.
+ * B4 #33 Search shortcuts: `keyword query` in the address bar searches a site directly (`w Lahore` → Wikipedia), and
+ * the keyword alone opens that site. A shortcut whose address has no `%s` is a favourite page: its keyword opens it.
+ * `@w Lahore` works too (the Search screen's chips were written that way). Defaults: g Google, b Bing, d DuckDuckGo,
+ * w Wikipedia. The user adds, edits and deletes their own in Browser settings → Search shortcuts. Pure: the list comes
+ * in through `bindSearchShortcutsReader` (the settings store), so parsing is tested under Node.
  *
  * A shortcut is either a built-in engine (`engine`, which then also uses the user's Safe Search, language and region)
- * or a URL template with `%s` for the query. Templates must be http(s); the query is always URL-encoded.
+ * or an address, with `%s` where the query goes. Addresses must be http(s); the query is always URL-encoded.
  */
 
 import {
@@ -21,7 +22,7 @@ export type SearchShortcut = {
   name: string;
   /** Built-in engine shortcut (follows the user's search settings). */
   engine?: SearchEngineId;
-  /** Otherwise a template like `https://en.wikipedia.org/w/index.php?search=%s`. */
+  /** Otherwise an address like `https://en.wikipedia.org/w/index.php?search=%s`, or a page with no `%s`. */
   template?: string;
 };
 
@@ -47,13 +48,27 @@ export function isValidShortcutKeyword(keyword: string): boolean {
 }
 
 export function isValidShortcutTemplate(template: string): boolean {
-  if (template.length > MAX_SHORTCUT_TEMPLATE || !template.includes('%s')) return false;
+  if (template.length > MAX_SHORTCUT_TEMPLATE) return false;
   try {
     const url = new URL(template.replace(/%s/g, 'x'));
-    return url.protocol === 'https:' || url.protocol === 'http:';
+    return (url.protocol === 'https:' || url.protocol === 'http:') && url.hostname.length > 0;
   } catch {
     return false;
   }
+}
+
+/**
+ * `example.com/page` as the user would type it → `https://example.com/page`, and a link pasted after a typed
+ * `https://` loses the first one; anything else unchanged.
+ */
+export function completeShortcutAddress(typed: string): string {
+  const address = typed.trim().replace(/^https?:\/\/(?=https?:\/\/)/i, '');
+  return /^[^\s/:?#]+\.[^\s/:?#.]{2,}(?::\d+)?(?:[/?#].*)?$/u.test(address) ? `https://${address}` : address;
+}
+
+/** A shortcut that opens one page rather than searching a site. */
+export function isPageShortcut(shortcut: SearchShortcut): boolean {
+  return !shortcut.engine && !shortcut.template!.includes('%s');
 }
 
 /** Validates a shortcut the user typed (keyword unique among `others`, case-insensitive). */
@@ -63,7 +78,7 @@ export function validateShortcut(
 ): ShortcutValidation {
   const keyword = input.keyword.trim();
   const name = input.name.trim();
-  const template = input.template.trim();
+  const template = completeShortcutAddress(input.template);
   if (!isValidShortcutKeyword(keyword)) return { ok: false, reason: 'keyword' };
   if (others.some((s) => s.keyword.toLowerCase() === keyword.toLowerCase())) return { ok: false, reason: 'keyword-taken' };
   if (!name || name.length > MAX_SHORTCUT_NAME) return { ok: false, reason: 'name' };
@@ -122,20 +137,30 @@ export function buildShortcutUrl(shortcut: SearchShortcut, query: string): strin
   return shortcut.template!.replace(/%s/g, encodeURIComponent(q));
 }
 
+/** What the keyword alone opens: the favourite page, or the front page of the site it searches. */
+export function shortcutHomeUrl(shortcut: SearchShortcut): string {
+  if (shortcut.engine) return SEARCH_ENGINES[shortcut.engine].origin;
+  if (isPageShortcut(shortcut)) return shortcut.template!;
+  return new URL(shortcut.template!.replace(/%s/g, 'x')).origin;
+}
+
+/** `query` is empty when the keyword was typed alone (the site or page itself opens). */
 export type ShortcutMatch = { shortcut: SearchShortcut; query: string; url: string };
 
 /**
- * `keyword query` → the shortcut search, when the first word is a shortcut keyword (case-insensitive) and something
- * follows it. `w` alone, or `www.example.com`, is never a shortcut.
+ * `keyword query` → the shortcut's search; `keyword` alone → its site or page. The keyword is the whole first word
+ * (any case, with or without `@`), so `www.example.com` is never a shortcut; words after a favourite page's keyword
+ * are an ordinary search.
  */
 export function matchSearchShortcut(input: string, shortcuts: readonly SearchShortcut[]): ShortcutMatch | null {
-  const match = /^(\S+)\s+(\S.*)$/u.exec(input.trim());
+  const match = /^@?(\S+)(?:\s+(\S.*))?$/u.exec(input.trim());
   if (!match) return null;
   const keyword = match[1]!.toLowerCase();
-  const query = match[2]!.trim();
+  const query = match[2]?.trim() ?? '';
   const shortcut = shortcuts.find((s) => s.keyword.toLowerCase() === keyword);
-  if (!shortcut || !query) return null;
-  return { shortcut, query, url: buildShortcutUrl(shortcut, query) };
+  if (!shortcut) return null;
+  if (!query) return { shortcut, query, url: shortcutHomeUrl(shortcut) };
+  return isPageShortcut(shortcut) ? null : { shortcut, query, url: buildShortcutUrl(shortcut, query) };
 }
 
 type ShortcutsReader = () => readonly SearchShortcut[];

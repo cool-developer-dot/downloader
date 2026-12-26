@@ -5,16 +5,18 @@ import { ds, type DsIconName } from '@/design';
 import { displayFileName } from '@/files/ui/display-name';
 import { fileLabel } from '@/files/ui/file-fields';
 import type { FileEntry, FolderEntry } from '@/files/ui/files-index';
-import { FONT_SCALE, GRID_COLUMNS, LIST_THUMBNAIL_DP, useFilesViewSettings } from '@/files/ui/files-view-settings';
+import { useFilesExtra } from '@/files/ui/files-extras';
+import { FONT_SCALE, GRID_COLUMNS, LIST_THUMBNAIL_DP, useFilesViewSettings, type FilesViewSettings } from '@/files/ui/files-view-settings';
 import { useLockedNowIds } from '@/files/ui/locked-folders';
 import { useTheme } from '@/hooks/use-theme';
 import { intlLocaleForLanguage, useTranslation } from '@/localization';
 
+import { useApkIcon } from '../hooks/use-apk-icon';
 import { fileMetaLine, fileTypeIcon, type FolderListEntry } from '../utils/file-rows';
 import { DragSelectList } from './DragSelectList';
 import { FileRow } from './FileRow';
 import { FolderRow } from './FolderRow';
-import { GridTile } from './GridTile';
+import { GridTile, type GridTileProps } from './GridTile';
 import { ReorderRow } from './ReorderRow';
 import { SelectRow } from './SelectRow';
 
@@ -32,6 +34,9 @@ export type EntriesSelection = {
 export type FileEntriesListProps = {
   entries: readonly FolderListEntry[];
   header: ReactElement;
+  footer?: ReactElement | null;
+  /** #764: how this folder looks, where it has a look of its own. */
+  look?: FilesViewSettings;
   empty: ReactElement | null;
   /** A folder row's "{n} items · {size}". */
   folderMeta: (folder: FolderEntry) => string;
@@ -49,7 +54,7 @@ export type FileEntriesListProps = {
   selection?: EntriesSelection;
   /** F6 search: the part of a file's name that matched (bold). */
   nameMatchOf?: (file: FileEntry) => { start: number; end: number } | null;
-  /** F7 Custom order: file rows get a drag handle; a drop moves the file by that many rows. */
+  /** File rows get a drag handle; a drop moves the file by that many rows (F7 Custom order, #792 onto a folder). */
   reorder?: { onMoveBy: (fileId: string, steps: number) => void };
   testID?: string;
 };
@@ -63,6 +68,8 @@ export type FileEntriesListProps = {
 export const FileEntriesList = memo(function FileEntriesList({
   entries,
   header,
+  footer,
+  look,
   empty,
   folderMeta,
   onPressFile,
@@ -81,13 +88,17 @@ export const FileEntriesList = memo(function FileEntriesList({
   const theme = useTheme();
   const { t, language, rtl } = useTranslation();
   const { width } = useWindowDimensions();
-  const settings = useFilesViewSettings();
+  const shared = useFilesViewSettings();
+  const settings = look ?? shared;
+  const columnsShown = useFilesExtra('columns');
+  const dateFormat = useFilesExtra('dateFormat');
   const locale = intlLocaleForLanguage(language);
   const grid = settings.viewMode === 'grid';
   const columns = grid ? GRID_COLUMNS[settings.thumbnailSize] : 1;
   const tileWidth = Math.floor((width - ds.space.screenX * 2 - ds.space.grid * (columns - 1)) / columns);
   const thumbnailSize = LIST_THUMBNAIL_DP[settings.thumbnailSize];
   const nameOf = useCallback((file: FileEntry) => displayFileName(fileLabel(file), settings.showExtensions), [settings.showExtensions]);
+  const lineOf = useCallback((file: FileEntry) => fileMetaLine(file, locale, { columns: columnsShown, dateFormat }), [columnsShown, dateFormat, locale]);
   const selecting = selection?.active === true;
   // F7: while a Custom order handle is held, the list doesn't scroll under the finger.
   const [reordering, setReordering] = useState(false);
@@ -126,7 +137,7 @@ export const FileEntriesList = memo(function FileEntriesList({
         return (
           <SelectRow
             title={isFolder ? item.folder.name : nameOf(item.file)}
-            meta={isFolder ? metaOf(item.folder) : fileMetaLine(item.file, locale)}
+            meta={isFolder ? metaOf(item.folder) : lineOf(item.file)}
             icon={isFolder ? iconOf(item.folder) : fileTypeIcon(item.file.fileType)}
             pictureUri={!isFolder && settings.showThumbnails ? item.file.thumbnailUri : null}
             thumbnailSize={thumbnailSize}
@@ -158,7 +169,7 @@ export const FileEntriesList = memo(function FileEntriesList({
           fontScale={FONT_SCALE[settings.fontSize]}
           file={item.file}
           name={nameOf(item.file)}
-          meta={fileMetaLine(item.file, locale)}
+          meta={lineOf(item.file)}
           showThumbnail={settings.showThumbnails}
           thumbnailSize={thumbnailSize}
           first={first}
@@ -181,7 +192,7 @@ export const FileEntriesList = memo(function FileEntriesList({
         row
       );
     },
-    [entries.length, folderIcon, folderMeta, highlightId, iconOf, locale, metaOf, nameMatchOf, nameOf, onMoreFile, onMoreFolder, onPressFile, onPressFolder, reorder, selecting, selection, settings.showThumbnails, thumbnailSize],
+    [entries.length, folderIcon, folderMeta, highlightId, iconOf, lineOf, metaOf, nameMatchOf, nameOf, onMoreFile, onMoreFolder, onPressFile, onPressFolder, reorder, selecting, selection, settings.fontSize, settings.showThumbnails, thumbnailSize],
   );
 
   const renderTile = useCallback<ListRenderItem<FolderListEntry>>(
@@ -201,9 +212,10 @@ export const FileEntriesList = memo(function FileEntriesList({
           testID={`files-folder-${item.folder.id}`}
         />
       ) : (
-        <GridTile
+        <FileTile
+          file={item.file}
           title={nameOf(item.file)}
-          meta={fileMetaLine(item.file, locale)}
+          meta={lineOf(item.file)}
           icon={fileTypeIcon(item.file.fileType)}
           pictureUri={settings.showThumbnails ? item.file.thumbnailUri : null}
           width={tileWidth}
@@ -215,7 +227,7 @@ export const FileEntriesList = memo(function FileEntriesList({
         />
       );
     },
-    [iconOf, locale, metaOf, nameOf, onMoreFile, onMoreFolder, onPressFile, onPressFolder, selecting, selection, settings.showThumbnails, t, tileWidth],
+    [iconOf, lineOf, metaOf, nameOf, onMoreFile, onMoreFolder, onPressFile, onPressFolder, selecting, selection, settings.showThumbnails, t, tileWidth],
   );
 
   const noop = useCallback(() => undefined, []);
@@ -242,6 +254,7 @@ export const FileEntriesList = memo(function FileEntriesList({
       ItemSeparatorComponent={grid ? GridGap : undefined}
       ListHeaderComponent={header}
       ListEmptyComponent={empty}
+      ListFooterComponent={footer}
       contentContainerStyle={{ paddingHorizontal: ds.space.screenX, paddingBottom: 24 }}
       showsVerticalScrollIndicator={false}
       refreshControl={
@@ -262,4 +275,10 @@ export const FileEntriesList = memo(function FileEntriesList({
 
 function GridGap() {
   return <View style={{ height: ds.space.grid }} />;
+}
+
+/** A file's tile; an APK without a picture shows its app's icon (#780). */
+function FileTile({ file, pictureUri, ...tile }: GridTileProps & { file: FileEntry }) {
+  const apkIcon = useApkIcon(file);
+  return <GridTile {...tile} pictureUri={pictureUri ?? apkIcon} />;
 }

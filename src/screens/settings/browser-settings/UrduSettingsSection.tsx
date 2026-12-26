@@ -25,7 +25,7 @@ export const UrduSettingsSection = memo(function UrduSettingsSection() {
   );
 });
 
-const LanguageInputSection = memo(function LanguageInputSection() {
+export const LanguageInputSection = memo(function LanguageInputSection() {
   const { t } = useTranslation();
   const [urdu, setUrdu] = useState<boolean | null>(() => hasUrduKeyboard());
   // Checked again when the user comes back from Android's keyboard settings.
@@ -64,7 +64,7 @@ const LanguageInputSection = memo(function LanguageInputSection() {
   );
 });
 
-const StartCardsSection = memo(function StartCardsSection() {
+export const StartCardsSection = memo(function StartCardsSection() {
   const { t, language } = useTranslation();
   const update = useSettingsStore((s) => s.updateSetting);
   const showCalendar = useSettingsStore((s) => s.showHijriCalendar === true);

@@ -5,6 +5,7 @@
  * Never starts downloads. Never schedules. Payload = { type, downloadId } only.
  */
 
+import { MUSIC_ALARM_TYPE } from '@/player/extras/music-alarm-type';
 import { mmkvKeys } from '@/storage/constants/mmkv-keys';
 
 import {
@@ -873,10 +874,11 @@ async function createExpoLocalAdapter(): Promise<LocalNotificationAdapter> {
 
   // Local notifications only — never register push tokens.
   Notifications.setNotificationHandler({
-    handleNotification: async () => ({
+    handleNotification: async (notification) => ({
       shouldShowBanner: true,
       shouldShowList: true,
-      shouldPlaySound: false,
+      // Downloads are silent here; the music alarm (guide screen 51) rings with the app open too.
+      shouldPlaySound: notification.request.content.data?.type === MUSIC_ALARM_TYPE,
       shouldSetBadge: false,
     }),
   });

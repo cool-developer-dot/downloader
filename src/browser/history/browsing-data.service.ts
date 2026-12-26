@@ -1,5 +1,6 @@
 import { BackHandler } from 'react-native';
 
+import { tabTrail } from '@/browser/navigation/tab-trail.service';
 import { scrollPositionService } from '@/browser/scroll';
 import { resetHistoryRecordingGuards } from '@/browser/services/history-recording.service';
 import { clearPersistedBrowserSession } from '@/browser/session';
@@ -48,6 +49,8 @@ export async function clearBrowsingData(
   const since = rangeStartMs(range, nowMs);
   const cleared = await browsingDataRepository.deleteSince(since == null ? null : new Date(since).toISOString());
 
+  // The pages behind Back carry no time, so any range drops them.
+  tabTrail.clear();
   if (since == null) closedTabsService.clear();
   else closedTabsService.clearSince(since);
   // Previews are a cache of what tabs showed: all go, whatever the range (a tab's next preview is taken when it is left).

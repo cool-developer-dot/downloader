@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, Share, ToastAndroid } from 'react-native';
 
-import { debugLog, debugLogToText, type DebugLogEntry } from '@/diagnostics/debug-log';
 import { withExpectedSystemScreen } from '@/security/app-lock/expected-system-screen';
 import {
   clearableHistoryIds,
@@ -14,7 +13,6 @@ import {
 } from '@/downloads/v2/download-history';
 import { useTranslation } from '@/localization';
 import { useDownloadsStore } from '@/store/downloads';
-import { selectDebugLogs, useSettingsStore } from '@/store/settings';
 import { exportFileName, exportTextFile, type TextExportResult } from '@/utils/text-file-export';
 
 function announce(message: string): void {
@@ -32,10 +30,8 @@ export function useDownloadHistoryScreen() {
   const { t } = useTranslation();
   const engineRowsById = useDownloadsStore((state) => state.engineRowsById);
   const libraryOnlyIds = useDownloadsStore((state) => state.libraryOnlyIds);
-  const debugEnabled = useSettingsStore(selectDebugLogs);
   const [clearConfirmVisible, setClearConfirmVisible] = useState(false);
   const [busy, setBusy] = useState<'clear' | 'json' | 'csv' | null>(null);
-  const [debugEntries, setDebugEntries] = useState<readonly DebugLogEntry[] | null>(null);
   const busyRef = useRef(false);
 
   const rows = useMemo(
@@ -124,23 +120,6 @@ export function useDownloadHistoryScreen() {
     });
   }, [errorLog, t]);
 
-  const setDebugEnabled = useCallback((enabled: boolean) => {
-    useSettingsStore.getState().updateSetting('debugLogs', enabled);
-    setDebugEntries(null);
-  }, []);
-
-  const showDebugLog = useCallback(() => setDebugEntries([...debugLog.entries()]), []);
-
-  const shareDebugLog = useCallback(() => {
-    const text = debugLogToText(debugLog.entries(), t('downloadHistory.debugLogTitle'));
-    void withExpectedSystemScreen(() => Share.share({ message: text })).catch(() => announce(t('downloadHistory.exportFailed')));
-  }, [t]);
-
-  const clearDebugLog = useCallback(() => {
-    debugLog.clear();
-    setDebugEntries([]);
-  }, []);
-
   return {
     rowCount: rows.length,
     clearableCount: clearableIds.length,
@@ -152,11 +131,5 @@ export function useDownloadHistoryScreen() {
     confirmClear,
     exportHistory,
     shareErrorLog,
-    debugEnabled,
-    debugEntries,
-    setDebugEnabled,
-    showDebugLog,
-    shareDebugLog,
-    clearDebugLog,
   };
 }

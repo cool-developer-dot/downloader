@@ -17,6 +17,18 @@ export function normalizeCookiePolicy(value: unknown): CookiePolicy {
     : DEFAULT_COOKIE_POLICY;
 }
 
+/**
+ * The placement guide's two cookie switches over the one policy: #112 Cookie Control (every cookie refused) and #113
+ * Block Third-Party Cookies. Refusing every cookie refuses the third-party ones too, so #113 is then on as well.
+ */
+export function cookieSwitches(policy: CookiePolicy): { control: boolean; thirdParty: boolean } {
+  return { control: policy === 'block-all', thirdParty: policy !== 'allow-all' };
+}
+export function cookiePolicyAfter(which: 'control' | 'thirdParty', on: boolean): CookiePolicy {
+  if (which === 'control') return on ? 'block-all' : 'block-third-party';
+  return on ? 'block-third-party' : 'allow-all';
+}
+
 export const MAX_JAVASCRIPT_EXCEPTIONS = 200;
 export const DEFAULT_JAVASCRIPT_EXCEPTIONS_JSON = '[]';
 

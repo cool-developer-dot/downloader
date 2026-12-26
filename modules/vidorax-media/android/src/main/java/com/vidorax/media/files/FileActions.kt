@@ -68,6 +68,24 @@ class FileActions(private val context: Context) {
     start(activity, Intent.createChooser(send, null))
   }
 
+  /** A file made in VidoraX (`my-files/`, placement guide), handed to another app: opened, or shared with others. */
+  fun handOver(activity: Activity?, paths: List<String>, mimeTypes: List<String>, share: Boolean) {
+    val folder = File(context.filesDir, "my-files").canonicalPath + File.separator
+    val files = paths.map { File(it.removePrefix("file://")).canonicalFile }
+    if (files.isEmpty() || files.any { !it.path.startsWith(folder) || !it.isFile }) throw NoAppException("Not a file of VidoraX")
+    val uris = files.map { contentUri(it) }
+    val type = shareMimeType(mimeTypes)
+    val intent = when {
+      !share -> Intent(Intent.ACTION_VIEW).setDataAndType(uris.first(), type)
+      uris.size == 1 -> Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uris.first())
+      else -> Intent(Intent.ACTION_SEND_MULTIPLE).setType(type).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+    }
+    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    intent.clipData = ClipData.newRawUri(null, uris.first()).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
+    if (!share && intent.resolveActivity(context.packageManager) == null) throw NoAppException("No installed app opens $type")
+    start(activity, Intent.createChooser(intent, null))
+  }
+
   private fun contentUri(file: File): Uri = FileProvider.getUriForFile(context, authority, file)
 
   private fun start(activity: Activity?, intent: Intent) {

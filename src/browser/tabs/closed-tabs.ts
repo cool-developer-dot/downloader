@@ -1,8 +1,8 @@
 /**
  * B1 #3 — the stack of recently closed tabs (newest first, at most 10). Pure: `closed-tabs.service.ts` keeps it in
  * MMKV. Each entry remembers where the tab was and whether it was pinned; a close of several tabs at once (Close all,
- * Close other tabs) shares one `batchId`, so Undo brings the whole group back. Back/forward history is not kept — a
- * reopened tab loads its last URL fresh.
+ * Close other tabs) shares one `batchId`, so Undo brings the whole group back. A reopened tab loads its last page
+ * again; the pages before it come from its trail (`navigation/tab-trail.ts`).
  */
 
 export const MAX_CLOSED_TABS = 10;
@@ -60,6 +60,23 @@ export function takeLatestClosed(stack: readonly ClosedTabEntry[]): {
   }
   const taken = stack[latest]!;
   return { taken, stack: stack.filter((_, i) => i !== latest) };
+}
+
+/** Removes and returns one closed tab (the "Recently closed" list on the Tabs screen). */
+export function takeClosedById(
+  stack: readonly ClosedTabEntry[],
+  id: string,
+): { taken: ClosedTabEntry | null; stack: ClosedTabEntry[] } {
+  const taken = stack.find((e) => e.id === id) ?? null;
+  return { taken, stack: taken ? stack.filter((e) => e !== taken) : [...stack] };
+}
+
+/** Newest first, for a list; tabs closed together keep the order they had. */
+export function closedTabsNewestFirst(stack: readonly ClosedTabEntry[]): ClosedTabEntry[] {
+  return stack
+    .map((entry, at) => ({ entry, at }))
+    .sort((a, b) => b.entry.closedAt - a.entry.closedAt || a.at - b.at)
+    .map(({ entry }) => entry);
 }
 
 function isHttpOrHome(url: string, homeUrl: string): boolean {

@@ -8,10 +8,11 @@ import { pendingNavigationService } from '@/browser/services';
 import { announceTabsLimitReached } from '@/browser/services/tabs-limit-notice';
 import { useBrowserStore } from '@/browser/stores';
 import { isValidBrowserPageUrl } from '@/browser/utils';
-import { DsChip, DsChipRow, DsHeader, DsRow, DsRowGroup, DsScreen, DsSearchField, DsSectionLabel, DsText, DsToggle, ds } from '@/design';
+import { DsButton, DsCard, DsChip, DsChipRow, DsScreen, DsSearchField, DsText, ds } from '@/design';
+import { GuideGroups, GuideOther, GuideTopBar, useGuideInfo, useGuideSwitches, type GuideBindings } from '@/guide';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
-import { navigation, routePaths } from '@/navigation';
+import { navigation } from '@/navigation';
 import { bookmarkOrganizerRepository, type BookmarkFolder, type OrganizedBookmark } from '@/storage/repositories';
 import { useBookmarksStore } from '@/store/bookmarks';
 import { useSettingsStore } from '@/store/settings';
@@ -28,21 +29,15 @@ import {
   importBookmarks,
   notify,
 } from './bookmarks.service';
-import { BookmarkRow, bookmarkRowHeight, FolderRow, IconTile, ListRow } from './components/BookmarkRows';
+import { BookmarkRow, bookmarkRowHeight, FolderRow } from './components/BookmarkRows';
 import { BookmarkEditHost, FolderNameSheet, FolderPickerSheet } from './components/BookmarkSheets';
 import { LinkCheckSheet } from './components/LinkCheckSheet';
 import { ReadingListView } from './components/ReadingListView';
 import { SortableRows } from './components/SortableRows';
 
 type Row = { id: string; kind: 'folder'; folder: BookmarkFolder } | { id: string; kind: 'bookmark'; bookmark: OrganizedBookmark };
-type StaticKey = 'bar' | 'tags' | 'links';
-type Item = Row | { id: string; kind: 'static'; key: StaticKey };
-
-const STATIC_ROWS: Item[] = [
-  { id: 'static:bar', kind: 'static', key: 'bar' },
-  { id: 'static:tags', kind: 'static', key: 'tags' },
-  { id: 'static:links', kind: 'static', key: 'links' },
-];
+/** Rows of a level shown above the guide's options; "Show all" lists the rest. */
+const SHOWN_FIRST = 6;
 
 function openInBrowser(url: string): void {
   pendingNavigationService.set(url, { targetTabId: useBrowserStore.getState().activeTabId });
@@ -59,12 +54,10 @@ function openInNewTab(url: string): void {
 }
 
 /**
- * Design 4 "Browser · Bookmarks" over B9's bookmark organizer: header "Bookmarks / N items" with a search button that
- * reveals the search field; chips Folders · Reading list · History · Notes; one card with the folders of the current
- * level (and its bookmarks), then — at the root — Bookmarks bar (toggle), Tags & notes and Broken link check; the
- * MANAGE card (Import / Export, Add to home screen, Bookmark all tabs). Inside a folder a breadcrumb line sits above
- * the card and rows can be dragged (SortableRows); long-press opens the row's actions (rename / move / delete, Move
- * up / Move down, Edit, Add to home screen…). Every B9 sheet and dialog is kept.
+ * Guide screen 4 "Bookmarks" over B9's bookmark organizer: New folder, Import and Export in the top bar; the folders
+ * and bookmarks of the current level (a few at the root until "Show all"), then the guide's Organise, Lists and Manage.
+ * Inside a folder a breadcrumb line sits above the card. Rows can be dragged (SortableRows); a long press opens the
+ * row's actions (rename / move / delete, Move up / Move down, Edit, Add to home screen…).
  */
 export const BookmarkManagerScreen = memo(function BookmarkManagerScreen() {
   const theme = useTheme();
@@ -76,8 +69,14 @@ export const BookmarkManagerScreen = memo(function BookmarkManagerScreen() {
   const loadBookmarks = useBookmarksStore((state) => state.load);
   const bookmarksBar = useSettingsStore((state) => state.bookmarksBar === true);
   const updateSetting = useSettingsStore((state) => state.updateSetting);
+  const { info, sheet } = useGuideInfo();
+  const switches = useGuideSwitches({
+    f81: { value: bookmarksBar, onChange: (next) => updateSetting('bookmarksBar', next), text: 'browserBookmarks.bookmarksBarHint' },
+  });
 
   const [tab, setTab] = useState<'bookmarks' | 'reading'>('bookmarks');
+  const [showAll, setShowAll] = useState(false);
+  const [picking, setPicking] = useState<'edit' | 'notes' | null>(null);
   const [folderId, setFolderId] = useState<string | null>(null);
   const [path, setPath] = useState<BookmarkFolder[]>([]);
   const [rows, setRows] = useState<Row[]>([]);
@@ -87,7 +86,6 @@ export const BookmarkManagerScreen = memo(function BookmarkManagerScreen() {
   const [tags, setTags] = useState<{ tag: string; count: number }[]>([]);
   const [searchOpen, setSearchOpen] = useState(false);
   const [tagsMode, setTagsMode] = useState(false);
-  const [manageOpen, setManageOpen] = useState(false);
   const [options, setOptions] = useState<Row | null>(null);
   const [nameSheet, setNameSheet] = useState<{ mode: 'new' | 'rename'; folder?: BookmarkFolder } | null>(null);
   const [moving, setMoving] = useState<Row | null>(null);
@@ -139,7 +137,7 @@ export const BookmarkManagerScreen = memo(function BookmarkManagerScreen() {
 
   const folderCount = rows.filter((r) => r.kind === 'folder').length;
   const atRoot = folderId == null && !searching;
-  const items: Item[] = useMemo(() => (atRoot ? [...rows, ...STATIC_ROWS] : rows), [atRoot, rows]);
+  const items = useMemo(() => (atRoot && !showAll ? rows.slice(0, SHOWN_FIRST) : rows), [atRoot, rows, showAll]);
 
   const saveOrder = useCallback(
     (next: Row[]) => {
@@ -188,9 +186,13 @@ export const BookmarkManagerScreen = memo(function BookmarkManagerScreen() {
   const openRow = useCallback(
     (row: Row) => {
       if (row.kind === 'folder') goToFolder(row.folder.id);
-      else openInBrowser(row.bookmark.url);
+      // "Edit Bookmark" / "Bookmark Notes" is waiting for the bookmark to change.
+      else if (picking) {
+        setPicking(null);
+        bookmarkEditRequests.open(row.bookmark.id);
+      } else openInBrowser(row.bookmark.url);
     },
-    [goToFolder],
+    [goToFolder, picking],
   );
 
   const requestDeleteFolder = useCallback(async (folder: BookmarkFolder) => {
@@ -266,24 +268,6 @@ export const BookmarkManagerScreen = memo(function BookmarkManagerScreen() {
     return list;
   }, [folderCount, moveBy, openRow, options, requestDeleteFolder, rows, searching, t]);
 
-  // The design's "Import / Export" row: the two pickers, plus New folder and Clear all (the frame has no row for them).
-  const manageActions = useMemo(
-    (): ActionSheetItem[] => [
-      {
-        id: 'import',
-        label: t('browserBookmarks.importBookmarks'),
-        icon: 'import',
-        onPress: () => {
-          void importBookmarks((done, all) => setImportProgress({ done, total: all })).finally(() => setImportProgress(null));
-        },
-      },
-      { id: 'export', label: t('browserBookmarks.exportBookmarks'), icon: 'export', onPress: () => void exportBookmarks() },
-      { id: 'new_folder', label: t('browserBookmarks.newFolder'), icon: 'folder-plus-outline', onPress: () => setNameSheet({ mode: 'new' }) },
-      { id: 'clear_all', label: t('bookmarks.clearAllA11y'), icon: 'delete-sweep-outline', destructive: true, onPress: () => setConfirmClear(true) },
-    ],
-    [t],
-  );
-
   const deleteFolderActions = useMemo((): ActionSheetItem[] => {
     if (!deletingFolder) return [];
     const id = deletingFolder.folder.id;
@@ -308,7 +292,7 @@ export const BookmarkManagerScreen = memo(function BookmarkManagerScreen() {
   }, [deletingFolder, path, t]);
 
   const renderRow = useCallback(
-    (item: Item, index: number) => {
+    (item: Row, index: number) => {
       const divided = index > 0;
       if (item.kind === 'folder') {
         return (
@@ -322,59 +306,14 @@ export const BookmarkManagerScreen = memo(function BookmarkManagerScreen() {
           />
         );
       }
-      if (item.kind === 'bookmark') {
-        return <BookmarkRow bookmark={item.bookmark} height={rowHeight} divided={divided} onOpen={() => openRow(item)} onOptions={() => setOptions(item)} />;
-      }
-      if (item.key === 'bar') {
-        const toggle = () => updateSetting('bookmarksBar', !bookmarksBar);
-        return (
-          <ListRow
-            leading={<IconTile icon="star" />}
-            title={t('browserBookmarks.bookmarksBar')}
-            subtitle={t('lightBookmarks.bookmarksBarShow')}
-            height={rowHeight}
-            divided={divided}
-            onPress={toggle}
-            accessibilityLabel={t('browserBookmarks.bookmarksBarSetting')}
-            accessibilityHint={t('browserBookmarks.bookmarksBarHint')}
-            trailing={<DsToggle value={bookmarksBar} onValueChange={toggle} accessibilityLabel={t('browserBookmarks.bookmarksBarSetting')} testID="bookmarks-bar-toggle" />}
-            testID="bookmark-manager-bar"
-          />
-        );
-      }
-      if (item.key === 'tags') {
-        return (
-          <ListRow
-            leading={<IconTile icon="tag" />}
-            title={t('lightBookmarks.tagsNotes')}
-            height={rowHeight}
-            divided={divided}
-            onPress={enterTagsMode}
-            testID="bookmark-manager-tags"
-          />
-        );
-      }
-      return (
-        <ListRow
-          leading={<IconTile icon="link" />}
-          title={t('lightBookmarks.brokenLinkCheck')}
-          subtitle={t('lightBookmarks.scanNow')}
-          height={rowHeight}
-          divided={divided}
-          onPress={() => setChecking(true)}
-          testID="bookmark-manager-links"
-        />
-      );
+      return <BookmarkRow bookmark={item.bookmark} height={rowHeight} divided={divided} onOpen={() => openRow(item)} onOptions={() => setOptions(item)} />;
     },
-    [bookmarksBar, counts, enterTagsMode, openRow, rowHeight, t, updateSetting],
+    [counts, openRow, rowHeight],
   );
 
   const range = useCallback(
-    (item: Item, index: number): [number, number] => {
-      if (item.kind === 'folder') return [0, Math.max(0, folderCount - 1)];
-      if (item.kind === 'bookmark') return [folderCount, Math.max(folderCount, rows.length - 1)];
-      return [index, index];
-    },
+    (item: Row): [number, number] =>
+      item.kind === 'folder' ? [0, Math.max(0, folderCount - 1)] : [folderCount, Math.max(folderCount, rows.length - 1)],
     [folderCount, rows.length],
   );
 
@@ -386,15 +325,9 @@ export const BookmarkManagerScreen = memo(function BookmarkManagerScreen() {
     : [{ id: null, name: t('browserBookmarks.allTags') }, ...path.map((f) => ({ id: f.id, name: f.name }))];
   const showCrumbs = tab === 'bookmarks' && (tagsMode || (path.length > 0 && !searching));
 
-  // In the folders view the header is SortableRows' own (it pads the gutters); on the reading list DsScreen pads.
+  // SortableRows' own header pads the gutters.
   const header = (
-    <View style={tab === 'reading' ? { gap: ds.space.stack } : { paddingHorizontal: ds.space.screenX, gap: ds.space.stack, paddingBottom: ds.space.stack }}>
-      <DsHeader
-        title={t('browserBookmarks.title')}
-        subtitle={tp('plurals.itemsOther', total, { count: total })}
-        action={{ icon: 'search', accessibilityLabel: t('lightBookmarks.searchOpenA11y'), onPress: openSearch, testID: 'bookmark-manager-search-button' }}
-        testID="bookmark-manager-header"
-      />
+    <View style={{ paddingHorizontal: ds.space.screenX, gap: ds.space.stack, paddingTop: 14, paddingBottom: ds.space.stack }}>
       {fieldVisible && tab === 'bookmarks' ? (
         <DsSearchField
           ref={searchRef}
@@ -407,12 +340,14 @@ export const BookmarkManagerScreen = memo(function BookmarkManagerScreen() {
           testID="bookmark-manager-search"
         />
       ) : null}
-      <DsChipRow testID="bookmark-manager-tabs">
-        <DsChip label={t('lightBookmarks.chipFolders')} selected={tab === 'bookmarks'} onPress={() => (tab === 'bookmarks' ? goToFolder(null) : setTab('bookmarks'))} testID="bookmark-chip-folders" />
-        <DsChip label={t('browserBookmarks.tabReading')} selected={tab === 'reading'} onPress={() => setTab('reading')} testID="bookmark-chip-reading" />
-        <DsChip label={t('history.title')} onPress={() => navigation.push(routePaths.history)} testID="bookmark-chip-history" />
-        <DsChip label={t('lightBookmarks.chipNotes')} onPress={() => navigation.push(routePaths.notes)} testID="bookmark-chip-notes" />
-      </DsChipRow>
+      {picking ? (
+        <DsCard testID="bookmark-manager-picking">
+          <DsText variant="body" accessibilityLiveRegion="polite">
+            {t(picking === 'edit' ? 'guideNotes.pickToEdit' : 'guideNotes.pickForNote')}
+          </DsText>
+          <DsButton variant="secondary" label={t('common.cancel')} onPress={() => setPicking(null)} style={{ marginTop: 10 }} testID="bookmark-manager-picking-cancel" />
+        </DsCard>
+      ) : null}
       {tagsMode && tags.length > 0 ? (
         <DsChipRow testID="bookmark-manager-tag-chips">
           {[{ tag: null as string | null, count: 0 }, ...tags].map((chip) => (
@@ -464,16 +399,48 @@ export const BookmarkManagerScreen = memo(function BookmarkManagerScreen() {
     </View>
   );
 
-  const footer = !searching ? (
-    <View style={{ paddingHorizontal: ds.space.screenX, paddingTop: ds.space.stack, gap: ds.space.stack }}>
-      <DsSectionLabel>{t('lightBookmarks.manage')}</DsSectionLabel>
-      <DsRowGroup testID="bookmark-manager-manage">
-        <DsRow icon="download" title={t('lightBookmarks.importExport')} onPress={() => setManageOpen(true)} testID="bookmark-manager-import-export" />
-        <DsRow icon="smartphone" title={t('browserBookmarks.addToHome')} onPress={addCurrentPageToHome} testID="bookmark-manager-add-home" />
-        <DsRow icon="tag" title={t('browserBookmarks.bookmarkAllTabs')} onPress={() => void bookmarkAllTabs()} testID="bookmark-manager-bookmark-all" />
-      </DsRowGroup>
-    </View>
-  ) : null;
+  const pick = (what: 'edit' | 'notes') => {
+    if (rows.every((row) => row.kind === 'folder') && total === 0) return notify(t('browserBookmarks.empty'));
+    goToFolder(null);
+    setShowAll(true);
+    setPicking(what);
+  };
+  const bindings: GuideBindings<4> = {
+    f77: { onPress: () => setNameSheet({ mode: 'new' }), hint: t('browserBookmarks.newFolder'), testID: 'bookmark-manager-folders' },
+    f84: {
+      onPress: () => void importBookmarks((done, all) => setImportProgress({ done, total: all })).finally(() => setImportProgress(null)),
+      testID: 'bookmark-manager-import',
+    },
+    f85: { onPress: () => void exportBookmarks(), testID: 'bookmark-manager-export' },
+    f78: { onPress: () => pick('edit'), testID: 'bookmark-manager-edit' },
+    f80: { onPress: info('f80', 'guideInfo.reorderBookmarks'), testID: 'bookmark-manager-reorder' },
+    f81: { ...switches.row('f81'), testID: 'bookmark-manager-bar' },
+    f92: { onPress: enterTagsMode, value: tags.length ? String(tags.length) : undefined, testID: 'bookmark-manager-tags' },
+    f93: { onPress: () => pick('notes'), testID: 'bookmark-manager-notes' },
+    f89: { onPress: () => setTab('reading'), testID: 'bookmark-manager-reading' },
+    f91: { onPress: () => setChecking(true), testID: 'bookmark-manager-links' },
+    f83: { onPress: () => void bookmarkAllTabs(), testID: 'bookmark-manager-bookmark-all' },
+    f87: { onPress: addCurrentPageToHome, hint: t('guideNotes.addPageToHome'), testID: 'bookmark-manager-add-home' },
+  };
+
+  const footer =
+    searching || picking || !atRoot ? null : (
+      <View style={{ paddingHorizontal: ds.space.screenX, paddingTop: ds.space.stack, gap: 18 }}>
+        {!showAll && rows.length > SHOWN_FIRST ? (
+          <DsButton variant="secondary" fullWidth label={t('guideUi.showAll', { count: rows.length })} onPress={() => setShowAll(true)} testID="bookmark-manager-show-all" />
+        ) : null}
+        {showAll && rows.length > SHOWN_FIRST ? (
+          <DsButton variant="secondary" fullWidth label={t('guideUi.showLess')} onPress={() => setShowAll(false)} testID="bookmark-manager-show-less" />
+        ) : null}
+        <GuideGroups screen={4} bindings={bindings} />
+        <GuideOther
+          items={[
+            { id: 'bookmark-manager-search-button', label: t('browserBookmarks.searchPlaceholder'), onPress: openSearch },
+            { id: 'bookmark-manager-clear', label: t('bookmarks.clearAllA11y'), control: 'button', disabled: total === 0, onPress: () => setConfirmClear(true) },
+          ]}
+        />
+      </View>
+    );
 
   const listCard = {
     height: items.length * rowHeight + 2,
@@ -486,17 +453,21 @@ export const BookmarkManagerScreen = memo(function BookmarkManagerScreen() {
   };
 
   return (
-    <DsScreen testID="bookmark-manager" scroll={tab === 'reading'}>
+    <DsScreen
+      testID="bookmark-manager"
+      scroll={tab === 'reading'}
+      contentContainerStyle={{ paddingTop: 14 }}
+      fixedHeader={<GuideTopBar screen={4} bindings={bindings} subtitle={tp('plurals.itemsOther', total, { count: total })} />}>
       {tab === 'reading' ? (
         <>
-          {header}
+          <DsButton variant="secondary" fullWidth label={t('guideNotes.backToBookmarks')} onPress={() => setTab('bookmarks')} testID="bookmark-manager-back" />
           <ReadingListView onOpen={(uri) => void openReadingListUri(uri, openInBrowser)} />
         </>
       ) : (
         <SortableRows
           items={items}
           rowHeight={rowHeight}
-          dragEnabled={!searching}
+          dragEnabled={!searching && !picking && (!atRoot || showAll || rows.length <= SHOWN_FIRST)}
           range={range}
           renderRow={renderRow}
           onMove={moveTo}
@@ -508,7 +479,6 @@ export const BookmarkManagerScreen = memo(function BookmarkManagerScreen() {
         />
       )}
 
-      <ActionSheetModal visible={manageOpen} actions={manageActions} title={t('lightBookmarks.importExport')} onClose={() => setManageOpen(false)} />
       <ActionSheetModal
         visible={options != null}
         actions={optionActions}
@@ -572,6 +542,8 @@ export const BookmarkManagerScreen = memo(function BookmarkManagerScreen() {
         onCancel={() => setConfirmClear(false)}
       />
       <BookmarkEditHost />
+      {switches.sheet}
+      {sheet}
     </DsScreen>
   );
 });

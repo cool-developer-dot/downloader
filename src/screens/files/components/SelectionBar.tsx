@@ -8,24 +8,23 @@ import { Pressable } from '@/components/base/Pressable';
 import { ds, DsIcon, DsText, type DsIconName } from '@/design';
 import { confirmLibraryFileAction } from '@/downloads/safety/file-safety-dialog';
 import { getV2Engine } from '@/downloads/v2/engine-port';
+import { handOverLocalFiles, moveFilesTo, saveFilesTo, shareAnyFile } from '@/files/ops/file-ops';
+import { isLocalFileId } from '@/files/local/local-files';
 import { batchActionsFor, type BatchAction, type BatchItem } from '@/files/ui/batch-actions';
 import { requestDelete } from '@/files/trash/useDeleteWithUndo';
 import { isSystemDownloadId } from '@/files/system-downloads/system-downloads';
 import { movedCountForms, moveFailedForms } from '@/files/ui/count-wordings';
 import { fileLabel } from '@/files/ui/file-fields';
+import { useFilesExtra } from '@/files/ui/files-extras';
+import { isLibraryFileId, libraryFilesOnly } from '@/files/ui/library-files';
 import { filesCapabilities, listFolder, moveFolder, type FileEntry, type FolderEntry } from '@/files/ui/files-source';
 import { useTheme } from '@/hooks/use-theme';
 import { translatePlural, useTranslation, type TranslationKey } from '@/localization';
 import { canMoveToPrivate } from '@/private-vault/move-to-private.runtime';
 import { AddToPlaylistSheet } from '@/screens/playlists/components/AddToPlaylistSheet';
 import type { PlaylistItemInput } from '@/storage/repositories/playlists.repository';
-import { useMediaFolderAssignmentsStore } from '@/store/organization/folder-assignments';
 
-import { createClashResolver, findClash, keepBothName } from '@/files/rename/name-clash';
-import { deleteForReplace, renameFileTo } from '@/files/rename/rename-runtime';
-
-import { announce } from '../announce';
-import { NameClashDialog, useNameClash } from './NameClashDialog';
+import { announce, announceShare, stoppedByReadOnly } from '../announce';
 import { NewFolderDialog } from './NewFolderDialog';
 import { PrivateBatchMoveDialog } from './PrivateBatchMoveDialog';
 import { SelectionMoreHost } from './SelectionMoreHost';
@@ -43,6 +42,9 @@ export type SelectionBarProps = {
   moreActions?: readonly MoreAction[];
   testID?: string;
 };
+
+/** What Read-only mode stops. */
+const CHANGES: readonly BatchAction[] = ['move', 'delete', 'move-to-private'];
 
 const BUTTONS: { action: BatchAction; icon: DsIconName; label: TranslationKey }[] = [
   { action: 'move', icon: 'folder-open', label: 'fileManager.batchMove' },
@@ -67,7 +69,7 @@ export const SelectionBar = memo(function SelectionBar({ entries, onDone, moreAc
   const folders = useMemo(() => entries.flatMap((entry) => (entry.kind === 'folder' ? [entry.folder] : [])), [entries]);
   // Files the browser handed to Android's DownloadManager only delete here; moving, sharing in one sheet, playlists and
   // Private are for VidoraX's own library files.
-  const libraryFiles = useMemo(() => files.filter((file) => !isSystemDownloadId(file.id)), [files]);
+  const libraryFiles = useMemo(() => libraryFilesOnly(files), [files]);
   const items = useMemo<BatchItem[]>(
     () =>
       entries.map((entry) =>
@@ -77,8 +79,9 @@ export const SelectionBar = memo(function SelectionBar({ entries, onDone, moreAc
               kind: 'file',
               id: entry.file.id,
               type: entry.file.fileType,
-              canMoveToPrivate: canMoveToPrivate(entry.file.id),
+              canMoveToPrivate: isLibraryFileId(entry.file.id) && canMoveToPrivate(entry.file.id),
               systemDownload: isSystemDownloadId(entry.file.id),
+              localFile: isLocalFileId(entry.file.id),
             },
       ),
     [entries],
@@ -90,48 +93,13 @@ export const SelectionBar = memo(function SelectionBar({ entries, onDone, moreAc
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   const [playlistInputs, setPlaylistInputs] = useState<PlaylistItemInput[] | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
+  const quickShareBar = useFilesExtra('quickShareBar');
   const [privateFiles, setPrivateFiles] = useState<readonly FileEntry[] | null>(null);
-  const clash = useNameClash();
 
   const moveTo = useCallback(
     async (folderId: string | null, folderName: string) => {
       setFolderPicker(null);
-      const store = useMediaFolderAssignmentsStore.getState();
-      // F5 #797: what is already in the target folder (not the files being moved).
-      const movingIds = new Set(libraryFiles.map((file) => file.id));
-      const there = (await listFolder(folderId).catch(() => null))?.files.filter((file) => !movingIds.has(file.id)) ?? [];
-      const names = there.map((file) => fileLabel(file));
-      // "Do this for all" (#797): each clash asks until an answer is for all.
-      let clashingName = '';
-      const choose = createClashResolver(() => clash.ask(clashingName, folderName, libraryFiles.length > 1));
-      let moved = 0;
-      for (const file of libraryFiles) {
-        try {
-          if (file.folderId === folderId) {
-            continue;
-          }
-          const clashing = findClash(fileLabel(file), names);
-          if (clashing) {
-            clashingName = fileLabel(file);
-            const choice = await choose();
-            if (choice === 'skip') continue;
-            if (choice === 'keep-both') {
-              const next = keepBothName(fileLabel(file), names);
-              await renameFileTo(file.id, next);
-              names.push(next);
-            } else {
-              const victim = there.find((other) => fileLabel(other).toLocaleLowerCase() === clashing.toLocaleLowerCase());
-              if (victim) await deleteForReplace(victim.id);
-            }
-          } else {
-            names.push(fileLabel(file));
-          }
-          await store.moveMediaToFolder({ mediaId: file.id, desiredFolderId: folderId, fallbackFolderId: file.folderId });
-          moved += 1;
-        } catch {
-          // counted below
-        }
-      }
+      let moved = await moveFilesTo(files, folderId, folderName);
       // F12: the selected folders too, once nested folders are live (a folder can't go into itself or too deep).
       const movingFolders = filesCapabilities.nestedFolders ? folders : [];
       for (const folder of movingFolders) {
@@ -147,7 +115,7 @@ export const SelectionBar = memo(function SelectionBar({ entries, onDone, moreAc
       if (moved < total) announce(translatePlural(total - moved, moveFailedForms, undefined, language));
       onDone();
     },
-    [clash, files, folders, language, libraryFiles, onDone],
+    [files, folders, language, onDone],
   );
 
   const deleteNow = useCallback(() => {
@@ -164,24 +132,36 @@ export const SelectionBar = memo(function SelectionBar({ entries, onDone, moreAc
   }, [entries.length, files, onDone, t]);
 
   const share = useCallback(async () => {
+    if (files.length === 1) {
+      const result = await shareAnyFile(files[0]!);
+      announceShare(result, t);
+      if (result === 'shared' || result === 'saved') onDone();
+      return;
+    }
     const engine = getV2Engine();
     const ids: string[] = [];
     for (const file of libraryFiles) {
       // P8 #461: the warning for a file that isn't what its name says, before it leaves the app.
       if (await confirmLibraryFileAction(file.id, 'share', fileLabel(file))) ids.push(file.id);
     }
-    if (ids.length === 0) return;
+    const made = files.filter((file) => isLocalFileId(file.id));
+    if (ids.length + made.length === 0) return;
     try {
-      if (!engine) throw new Error('unavailable');
-      await engine.share(ids);
+      if (ids.length > 0) {
+        if (!engine) throw new Error('unavailable');
+        await engine.share(ids);
+      }
+      // Files made in VidoraX go in a share sheet of their own (or to a folder, on a build that can't share them).
+      if (made.length > 0 && !(await handOverLocalFiles(made, true)) && (await saveFilesTo(made, null)) !== false) announceShare('saved', t);
       onDone();
     } catch {
       announce(t('files.shareFailed'));
     }
-  }, [libraryFiles, onDone, t]);
+  }, [files, libraryFiles, onDone, t]);
 
   const run = useCallback(
     (action: BatchAction) => {
+      if (CHANGES.includes(action) && stoppedByReadOnly()) return;
       switch (action) {
         case 'move':
           // A folder being moved is never offered as where it goes.
@@ -230,15 +210,18 @@ export const SelectionBar = memo(function SelectionBar({ entries, onDone, moreAc
 
   const moreSheet = useMemo<ActionSheetItem[]>(
     () =>
-      moreActions.map((more) => ({
-        id: more.id,
-        label: more.label,
+      [
+        // #975 off: Share stays one tap further, in here.
+        ...(quickShareBar || !states.share.visible ? [] : [{ id: 'share', label: t('common.share'), onPress: () => void share() }]),
+        ...moreActions.map((more) => ({ id: more.id, label: more.label, onPress: () => more.onPress(entries, onDone) })),
+      ].map((item) => ({
+        ...item,
         onPress: () => {
           setMoreOpen(false);
-          more.onPress(entries, onDone);
+          item.onPress();
         },
       })),
-    [entries, moreActions, onDone],
+    [entries, moreActions, onDone, quickShareBar, share, states.share.visible, t],
   );
 
   return (
@@ -256,7 +239,7 @@ export const SelectionBar = memo(function SelectionBar({ entries, onDone, moreAc
           borderTopWidth: 1,
           borderTopColor: theme.colors.cardBorder,
         }}>
-        {BUTTONS.filter((button) => states[button.action].visible).map((button) => {
+        {BUTTONS.filter((button) => states[button.action].visible && (button.action !== 'share' || quickShareBar)).map((button) => {
           const enabled = states[button.action].enabled;
           return (
             <Pressable
@@ -285,7 +268,6 @@ export const SelectionBar = memo(function SelectionBar({ entries, onDone, moreAc
       />
       <AddToPlaylistSheet inputs={playlistInputs} onClose={() => setPlaylistInputs(null)} onAdded={onDone} />
       <ActionSheetModal visible={moreOpen} onClose={() => setMoreOpen(false)} actions={moreSheet} testID={`${testID}-more`} />
-      <NameClashDialog {...clash.dialogProps} />
       <SelectionMoreHost />
       <PrivateBatchMoveDialog
         files={privateFiles}

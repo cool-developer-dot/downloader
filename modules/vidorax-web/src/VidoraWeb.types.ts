@@ -195,6 +195,8 @@ export type VidoraWebEvents = {
   onShortcutOpen: (event: { url: string }) => void;
   /** B24 #65: the search widget was tapped while the app was running. */
   onSearchWidget: () => void;
+  /** #30: the QR widget was tapped while the app was running. */
+  onQrWidget: () => void;
   /** B11 #107: an incognito tab's download went to Android's DownloadManager (`started` false: refused, session over). */
   onIncognitoDownload: (event: { viewTag: number; started: boolean }) => void;
   /** B8: see SelectionActionEvent. The menu shows the app's items only while something listens. */
@@ -234,6 +236,16 @@ export interface VidoraWebModuleApi {
    * times at once. Resolves false when there is no such WebView or no entry that far. Missing on older native builds.
    */
   goBackOrForward?(viewTag: number, steps: number): Promise<boolean>;
+  /**
+   * B6 #53: how far that WebView's page moves for a finger's drag up or down, and how fast it flings after it (1 =
+   * Android's own). Taps, sideways drags and pinches are not changed. Missing on older native builds.
+   */
+  setTouchScrollFactor?(viewTag: number, factor: number): Promise<boolean>;
+  /**
+   * B6 #45: with gesture navigation, takes the middle 200 dp of one page edge from Android's Back gesture for a swipe
+   * forward ('none' gives it back). False when Android can't (before 10). Missing on older native builds.
+   */
+  reserveForwardEdge?(viewTag: number, side: 'left' | 'right' | 'none'): Promise<boolean>;
   /**
    * B6 #240 / B21: which keys the app takes from the system — Volume Up / Down when `volumeKeys`, and the shortcut
    * combos listed in `combos` (B21; e.g. `ctrl+t`). A captured key is reported as `onCapturedKey` and does nothing
@@ -438,6 +450,11 @@ export interface VidoraWebModuleApi {
   openPdfExternally?(url: string): boolean;
   /** B24 #65: true once when the search widget started or brought back the app. */
   consumeSearchWidgetTap?(): boolean;
+  /** #30: true once when the QR widget started or brought back the app. */
+  consumeQrWidgetTap?(): boolean;
+  /** #30: whether the launcher lets the app offer its QR widget, and Android's "Add to home screen" dialog for it. */
+  canPinQrWidget?(): boolean;
+  pinQrWidget?(): Promise<boolean>;
   /** B24 #271: an enabled keyboard has an Urdu subtype. */
   hasUrduKeyboard?(): boolean;
   /** B24 #271: opens Android's keyboard settings; false when it couldn't. */

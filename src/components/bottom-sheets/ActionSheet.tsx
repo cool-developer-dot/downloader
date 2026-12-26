@@ -32,7 +32,7 @@ export const ActionSheet = memo(
   ) {
     const theme = useTheme();
     const { t, rtl } = useTranslation();
-    const resolvedCancel = cancelLabel ?? t('common.cancel');
+    const resolvedCancel = cancelLabel ?? t('common.close');
 
     const handleActionPress = useCallback(
       (action: ActionSheetItem) => {

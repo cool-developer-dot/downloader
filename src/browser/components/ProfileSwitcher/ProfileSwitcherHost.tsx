@@ -13,7 +13,7 @@ import { profileSwitcherRequests } from './profile-switcher-requests';
 
 /**
  * B20 #207 Switch profile: from the browser menu, one tap to another profile, into guest mode or out of it, or to
- * Browser settings to manage profiles. In guest mode it offers only "Leave guest mode".
+ * Settings → Profiles to manage them. In guest mode it offers only "Leave guest mode".
  */
 export const ProfileSwitcherHost = memo(function ProfileSwitcherHost() {
   const { t } = useTranslation();
@@ -65,7 +65,7 @@ export const ProfileSwitcherHost = memo(function ProfileSwitcherHost() {
         icon: 'cog-outline',
         onPress: () => {
           setVisible(false);
-          navigation.push(routePaths.browserSettings);
+          navigation.push(routePaths.profiles);
         },
       },
     ];

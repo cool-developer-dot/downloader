@@ -10,8 +10,8 @@ export type TabSleepAfter = 'off' | '15m' | '30m' | '1h' | '3h';
 
 export const TAB_SLEEP_CHOICES: readonly TabSleepAfter[] = ['off', '15m', '30m', '1h', '3h'];
 
-/** Default: off — today's behaviour (a sleeping tab reloads its page, losing what was typed in it). */
-export const DEFAULT_TAB_SLEEP_AFTER: TabSleepAfter = 'off';
+/** Default: an hour without use, as other browsers do. */
+export const DEFAULT_TAB_SLEEP_AFTER: TabSleepAfter = '1h';
 
 const MINUTE = 60_000;
 const AFTER_MS: Record<Exclude<TabSleepAfter, 'off'>, number> = {

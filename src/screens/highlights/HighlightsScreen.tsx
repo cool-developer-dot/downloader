@@ -9,7 +9,7 @@ import { SearchField } from '@/components/inputs/SearchField';
 import { HighlightRow } from '@/browser/highlights/components/HighlightsHost';
 import { matchesHighlightQuery } from '@/browser/highlights/highlights-core';
 import { listAllHighlights, useHighlightsVersion } from '@/browser/highlights/highlights.service';
-import { loadUrlActiveTab } from '@/browser/services';
+import { openInTab } from '@/browser/services/pasted-link.service';
 import { useTheme } from '@/hooks/use-theme';
 import { foldSearchText } from '@/utils/search-text';
 import { useTranslation } from '@/localization';
@@ -60,7 +60,7 @@ export const HighlightsScreen = memo(function HighlightsScreen() {
             highlight={item}
             onOpen={() => {
               navigation.returnToBrowser();
-              loadUrlActiveTab(item.pageUrl);
+              openInTab(item.pageUrl);
             }}
           />
         )}

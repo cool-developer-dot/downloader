@@ -7,6 +7,7 @@ import {
   pushClosedTabs,
   sanitizeClosedTabs,
   takeClosedBatch,
+  takeClosedById,
   takeLatestClosed,
   type ClosedTabEntry,
   type ClosedTabsEnvelope,
@@ -102,6 +103,12 @@ export const closedTabsService = {
 
   takeLatest(): ClosedTabEntry | null {
     const { taken, stack: rest } = takeLatestClosed(load());
+    if (taken) save(rest);
+    return taken;
+  },
+
+  take(id: string): ClosedTabEntry | null {
+    const { taken, stack: rest } = takeClosedById(load(), id);
     if (taken) save(rest);
     return taken;
   },

@@ -98,7 +98,7 @@ export const FormSnippetsSheet = memo(function FormSnippetsSheet({ visible, onCl
   );
 });
 
-const TextListSheet = memo(function TextListSheet({
+export const TextListSheet = memo(function TextListSheet({
   visible,
   title,
   empty,
