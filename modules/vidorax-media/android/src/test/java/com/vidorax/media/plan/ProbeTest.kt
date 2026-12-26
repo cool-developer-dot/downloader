@@ -14,6 +14,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -210,12 +211,27 @@ class ProbeTest {
   }
 
   @Test fun aTransportStreamOrFlvWithNoLengthIsALiveChannelNotAFile() = runBlocking {
-    // Chunked, no Content-Length or Content-Range: how an IPTV `.ts` or an HTTP-FLV channel is served.
-    server.enqueue(chunked(fixture("/media/process/av.ts"), "video/mp2t"))
+    // Chunked, no Content-Length or Content-Range: how an IPTV `.ts` or an HTTP-FLV channel is served. A channel's
+    // clock is wherever the broadcast is, here ten hours in.
+    server.enqueue(chunked(withTsClockShift(fixture("/media/process/av.ts"), 10 * 3600.0), "video/mp2t"))
     assertUnsupported(ProbeFailure.LIVE_UNSUPPORTED, probe.probe(request(server.url("/live/channel.ts").toString())))
     // An FLV whose metadata says 0 seconds (or nothing) is live as well.
     server.enqueue(chunked(withFlvDuration(fixture("/media/formats/av.flv"), 0.0), "video/x-flv"))
     assertUnsupported(ProbeFailure.LIVE_UNSUPPORTED, probe.probe(request(server.url("/live/channel.flv").toString())))
+  }
+
+  @Test fun aTransportStreamWithNoLengthIsAFileWhenItsClockStartsNearZero() = runBlocking {
+    // filesamples.com sends `.ts` files chunked through its CDN, with no length and no ranges.
+    val bytes = fixture("/media/process/av.ts")
+    // The earliest track counts: the audio starts at 11.377 s, just before the picture's 11.4 s.
+    assertEquals(11.377, MediaSniffer.transportStreamFirstPtsSeconds(bytes)!!, 0.001)
+    server.enqueue(chunked(bytes, "video/mp2t"))
+    val result = probe.probe(request(server.url("/samples/video/ts/sample_640x360.ts").toString()))
+    assertTrue("got $result", result is ProbeResult.Success)
+    assertEquals(Container.TS, (result as ProbeResult.Success).container)
+    assertNull(result.sizeBytes)
+    // The shifted copy the live test uses really starts ten hours in.
+    assertEquals(11.377 + 36_000, MediaSniffer.transportStreamFirstPtsSeconds(withTsClockShift(bytes, 36_000.0))!!, 0.001)
   }
 
   @Test fun anFlvWithNoLengthIsStillAFileWhenItsMetadataStatesOne() = runBlocking {
@@ -230,6 +246,33 @@ class ProbeTest {
   private fun chunked(bytes: ByteArray, type: String) =
     MockResponse().setResponseCode(200).setHeader("Content-Type", type).setChunkedBody(Buffer().write(bytes), 4096)
 
+  /** [ts] with every PES packet's PTS and DTS moved [seconds] later, as a live channel's clock would be. */
+  private fun withTsClockShift(ts: ByteArray, seconds: Double): ByteArray {
+    val out = ts.copyOf()
+    val shift = (seconds * 90_000).toLong()
+    fun rewrite(at: Int) {
+      val b = { k: Int -> out[at + k].toLong() and 0xFF }
+      val old = ((b(0) and 0x0E) shl 29) or (b(1) shl 22) or ((b(2) and 0xFE) shl 14) or (b(3) shl 7) or (b(4) shr 1)
+      val v = (old + shift) and 0x1FFFFFFFFL
+      out[at] = ((b(0) and 0xF1) or ((v shr 29) and 0x0E)).toByte()
+      out[at + 1] = (v shr 22).toByte()
+      out[at + 2] = (((v shr 14) and 0xFE) or 0x01).toByte()
+      out[at + 3] = (v shr 7).toByte()
+      out[at + 4] = (((v shl 1) and 0xFE) or 0x01).toByte()
+    }
+    for (at in 0..out.size - 188 step 188) {
+      val header = out[at + 1].toInt() and 0xFF
+      val adaptation = (out[at + 3].toInt() shr 4) and 0x3
+      if (header and 0x40 == 0 || adaptation and 0x1 == 0) continue
+      val pes = at + 4 + if (adaptation == 0x3) 1 + (out[at + 4].toInt() and 0xFF) else 0
+      if (pes + 19 > at + 188 || out[pes].toInt() != 0 || out[pes + 1].toInt() != 0 || out[pes + 2].toInt() != 1) continue
+      val flags = out[pes + 7].toInt() and 0xC0
+      if (flags and 0x80 != 0) rewrite(pes + 9)
+      if (flags == 0xC0) rewrite(pes + 14)
+    }
+    return out
+  }
+
   /** [flv] with its `onMetaData` duration replaced. */
   private fun withFlvDuration(flv: ByteArray, seconds: Double): ByteArray {
     val key = byteArrayOf(0x00, 0x08) + "duration".toByteArray() + byteArrayOf(0x00)
@@ -242,21 +285,30 @@ class ProbeTest {
     assertUnsupported(ProbeFailure.DRM_PROTECTED, probe.probe(request(server.url("/tv/channel.ts").toString())))
   }
 
-  @Test fun mp3AacAndM4aFilesAreAudioNotVideo() = runBlocking {
+  @Test fun audioFilesAreDownloadableWithTheirOwnContainer() = runBlocking {
     val cases = listOf(
-      Triple("/media/formats/with-id3.mp3", "audio/mpeg", "MP3"),
-      Triple("/media/formats/no-id3.mp3", "audio/mpeg", "MP3"),
-      Triple("/media/formats/audio.aac", "audio/aac", "AAC"),
-      Triple("/media/formats/audio.m4a", "audio/mp4", "M4A"),
-      // Its track list is past the 64 KiB the probe reads: the brand alone must refuse it before any download.
-      Triple("/media/formats/audio-moov-at-end.m4a", "audio/mp4", "M4A"),
+      Triple("/media/formats/with-id3.mp3", "audio/mpeg", Container.MP3),
+      Triple("/media/formats/no-id3.mp3", "audio/mpeg", Container.MP3),
+      Triple("/media/formats/audio.aac", "audio/aac", Container.AAC),
+      Triple("/media/formats/audio.m4a", "audio/mp4", Container.M4A),
+      // Its track list is past the 64 KiB the probe reads: the brand alone names it an audio file.
+      Triple("/media/formats/audio-moov-at-end.m4a", "audio/mp4", Container.M4A),
+      Triple("/media/formats/tone.ogg", "application/octet-stream", Container.OGG),
+      Triple("/media/formats/tone.opus", "audio/ogg", Container.OPUS),
+      Triple("/media/formats/tone.flac", "audio/flac", Container.FLAC),
+      Triple("/media/formats/tone.wav", "audio/wav", Container.WAV),
     )
-    for ((path, type, said) in cases) {
+    for ((path, type, container) in cases) {
       server.enqueue(fileResponse(fixture(path), type))
       val result = probe.probe(request(server.url("/a/${path.substringAfterLast('/')}").toString()))
-      assertUnsupported(ProbeFailure.UNSUPPORTED_FORMAT, result)
-      assertTrue("$path: ${(result as ProbeResult.Failure).message}", result.message!!.contains(said))
+      assertTrue("$path: $result", result is ProbeResult.Success)
+      assertEquals(path, container, (result as ProbeResult.Success).container)
     }
+  }
+
+  @Test fun theAudioHalfOfASplitVideoStreamIsStillRefused() = runBlocking {
+    server.enqueue(fileResponse(fixture("/media/formats/audio-only.webm"), "video/webm"))
+    assertUnsupported(ProbeFailure.UNSUPPORTED_FORMAT, probe.probe(request(server.url("/half.webm").toString())))
   }
 
   @Test fun rejectsIsolatedFragment() = runBlocking {

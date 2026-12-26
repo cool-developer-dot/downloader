@@ -28,6 +28,7 @@ import {
 import { pipelineRejectionFor } from '../pipeline/pipeline-outcome';
 import { resolveSplitPair, splitPairAnalysis, type SplitPair } from '../pipeline/split-tracks';
 import { buildRequestContextFromDetectedMedia } from '../services/request-context.service';
+import { refererAttempts } from '@/downloads/analyze/referer-fallback';
 import { isAuthLikeFailure } from '../session-media/auth-failure.classifier';
 import type { DetectedMedia } from '../types';
 
@@ -103,8 +104,9 @@ export function directCandidateMedia(
     ...(stream ? { streamType: stream, streamProtocol: stream === 'HLS' ? 'hls' : 'dash' } : {}),
     confidenceHint: candidate.evidence === 'declared' || candidate.evidence === 'direct' ? 0.9 : 0.8,
   });
-  // The pasted or shared link is the file itself: exactly what the user asked for, as a WebView download is.
-  return media && candidate.evidence === 'direct' ? { ...media, userRequested: true } : media;
+  // The pasted or shared link is the file itself: exactly what the user asked for, as a WebView download is. The
+  // same holds for a page whose own audio player is the only media it has.
+  return media && (candidate.evidence === 'direct' || candidate.origin === 'audio_element') ? { ...media, userRequested: true } : media;
 }
 
 function outcomeOfReasons(reasons: string[]): { outcome: Exclude<DirectAnalysisStatus, 'SUPPORTED' | 'STALE'>; reason: string } {
@@ -283,6 +285,12 @@ export async function verifyDirectCandidates(
     /** The content identity the offer is published under (verification cache and resource identities). */
     mediaIdentity: string;
     /**
+     * The page the user is on when a link is pasted or found (the tab's own address). A CDN that refuses a request with
+     * no Referer, or one from another site, is tried with it (and the link's own origin) before giving up — the same
+     * second chances Add Download gives a link — and the winning Referer/Origin travels with the offer to the download.
+     */
+    contextPageUrl?: string | null;
+    /**
      * Called once when the whole files are verified while a split pair is still being proven: that offer can be shown
      * at once; the final result may add the split pair's better quality to it.
      */
@@ -319,6 +327,27 @@ export async function verifyDirectCandidates(
     // A link the page signed for the browsing session answers only that session.
     if (!result.ok && !signal.aborted && isAuthLikeFailure({ rejectionReason: result.reason })) {
       result = await verifyWith(true);
+    }
+    // A hotlink-protected CDN: the link's own origin, then the page the user is on, as Referer and Origin.
+    if (!result.ok && !signal.aborted && isAuthLikeFailure({ rejectionReason: result.reason })) {
+      for (const attempt of refererAttempts(candidate.url, input.contextPageUrl ?? null)) {
+        if (signal.aborted || attempt.referer === pageUrl) continue;
+        const context = await deps.buildContext({ mediaUrl: candidate.url, pageUrl: attempt.referer, session: false });
+        const retried = await deps.verifyCandidate(
+          { ...media, requiresCookies: false },
+          {
+            pageUrl: attempt.referer,
+            requestContext: { ...context, referer: attempt.referer, headers: { ...context.headers, Origin: attempt.origin } },
+            mediaIdentity: input.mediaIdentity,
+            sourceGeneration: 0,
+            signal,
+          },
+        );
+        if (retried.ok) {
+          result = retried;
+          break;
+        }
+      }
     }
     if (!result.ok) {
       reasons.push(result.reason);

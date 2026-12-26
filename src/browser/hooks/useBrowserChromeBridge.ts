@@ -15,6 +15,7 @@ import { useBrowserStore } from '@/browser/stores';
 import { isBrowserHomeUrl } from '@/browser/utils';
 import { findInPage } from '@/browser/find/find-in-page.service';
 import { onPopupBlocked, onSitePermissionRequest } from '@/browser/site-permissions/site-permissions.service';
+import { usePageContentTypes } from '@/browser/media-actions/page-content-types';
 
 export type BrowserChromeBridgeBindings = {
   injectedJavaScript: string;
@@ -60,6 +61,9 @@ export function useBrowserChromeBridge(
 
       switch (message.type) {
         case 'ready':
+          if (message.payload.url && message.payload.contentType) {
+            usePageContentTypes.getState().record(message.payload.url, message.payload.contentType);
+          }
           return true;
         case 'scroll': {
           if (!isActive) {

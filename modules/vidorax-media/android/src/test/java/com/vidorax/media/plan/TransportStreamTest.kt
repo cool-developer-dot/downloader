@@ -48,6 +48,19 @@ class TransportStreamTest {
     assertTrue(TransportStream.isScrambled(scramble(fixture("av.ts"))))
   }
 
+  @Test fun aScrambledBitHereAndThereIsATransmissionErrorNotProtection() {
+    // samples.ffmpeg.org's `vvc test 2.ts` has 7 of its first 1,384 video packets marked scrambled, none in a row.
+    val ts = fixture("av.ts").copyOf()
+    val esPackets = (0 until ts.size / 188).filter { pidOf(ts, it * 188).let { pid -> pid >= 0x20 && pid != PMT_PID && pid != 0x1FFF } }
+    for (n in esPackets.filterIndexed { i, _ -> i % 20 == 5 }) ts[n * 188 + 3] = (ts[n * 188 + 3].toInt() or 0x40).toByte()
+    assertFalse(TransportStream.isScrambled(ts))
+    // Eight in a row of one track is scrambling.
+    val run = fixture("av.ts").copyOf()
+    val video = esPackets.groupBy { pidOf(run, it * 188) }.values.maxBy { it.size }
+    for (n in video.subList(10, 18)) run[n * 188 + 3] = (run[n * 188 + 3].toInt() or 0x80).toByte()
+    assertTrue(TransportStream.isScrambled(run))
+  }
+
   @Test fun aStreamThatTurnsScrambledAfterTheProbedBytesIsRefusedWhenFinished() {
     // Over 64 KiB of clear packets first: the probe's read sees a clear stream; the finished file is checked further.
     val clear = fixture("av.ts")

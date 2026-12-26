@@ -3,6 +3,10 @@ package com.vidorax.media.transfer
 import com.vidorax.media.net.Validators
 import java.io.File
 import java.io.IOException
+import java.nio.file.AccessDeniedException
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /**
  * A write to the download's own file failed: a full volume (ENOSPC), storage that went away, a folder that can no
@@ -11,6 +15,39 @@ import java.io.IOException
  * and the bytes already in the `.part` stay for a retry once there is room again.
  */
 internal class StorageWriteException(cause: IOException) : IOException(cause.message, cause)
+
+/** The move [atomicReplace] makes; a seam so a test can fail it the way Windows does. */
+internal var checkpointMove: (File, File) -> Unit = { from, to ->
+  try {
+    Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+  } catch (e: AtomicMoveNotSupportedException) {
+    Files.move(from.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING)
+  }
+}
+
+/**
+ * Puts [tmp] in place of [dest]. Windows refuses a move onto a file another handle has just closed or is scanning
+ * (`AccessDeniedException`); that passes in milliseconds, so the move is retried, and as a last resort the bytes are
+ * copied over (a checkpoint is small and is rewritten after every segment). Android's filesystems never refuse it.
+ */
+internal fun atomicReplace(tmp: File, dest: File, attempts: Int = 8, pause: (Long) -> Unit = Thread::sleep) {
+  var refused: IOException? = null
+  for (attempt in 1..attempts) {
+    try {
+      checkpointMove(tmp, dest)
+      return
+    } catch (e: AccessDeniedException) {
+      refused = e
+      pause(15L * attempt)
+    }
+  }
+  try {
+    Files.copy(tmp.toPath(), dest.toPath(), StandardCopyOption.REPLACE_EXISTING)
+    tmp.delete()
+  } catch (e: IOException) {
+    throw refused ?: e
+  }
+}
 
 /** Runs one disk operation on the download's files and reports its failure as [StorageWriteException]. */
 internal inline fun <T> diskWrite(block: () -> T): T =

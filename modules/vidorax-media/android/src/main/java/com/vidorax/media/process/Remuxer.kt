@@ -62,6 +62,9 @@ internal class ProcessingException(val code: DownloadErrorCode, message: String,
  * - One video track (the first) and at most one audio track (the first) are written; subtitles and data tracks are
  *   dropped. Encrypted samples are never written ([DownloadErrorCode.DRM_PROTECTED]).
  * - Cancellable between samples ([ensureActive] throws); the partial output is deleted on any failure.
+ * - `trimAudioToVideo` (a live recording's separately recorded video and sound, one stream's timeline cut at each
+ *   playlist's own segment edges): the output starts with the picture and the sound before or after it is dropped,
+ *   so the file has no seconds of sound over no picture. Audio samples are all key frames: any one can start or end.
  */
 @OptIn(UnstableApi::class)
 internal class Remuxer {
@@ -71,6 +74,7 @@ internal class Remuxer {
     container: OutputContainer,
     onProgress: (Double) -> Unit = {},
     ensureActive: () -> Unit = {},
+    trimAudioToVideo: Boolean = false,
   ): RemuxOutcome {
     require(sources.isNotEmpty()) { "nothing to remux" }
     output.delete()
@@ -99,7 +103,8 @@ internal class Remuxer {
 
       // Where each selected track starts on the shared timeline, from a timestamps-only pass.
       val starts = readers.flatMap { reader -> reader.firstTimes().map { (track, first) -> track to first + track.offsetUs } }
-      val origin = starts.minOfOrNull { it.second } ?: 0L
+      val videoStart = starts.firstOrNull { it.first.kind == TrackKind.VIDEO }?.second
+      val origin = (if (trimAudioToVideo) videoStart else null) ?: starts.minOfOrNull { it.second } ?: 0L
       val durationUs = readers.flatMap { r -> r.selected.map { it.track.durationUs ?: 0L } }.maxOrNull()?.takeIf { it > 0 }
       readers.forEach { it.rewind() }
 
@@ -118,9 +123,23 @@ internal class Remuxer {
           }
         }
       }
+      // Dolby sound in an MP4: written under a placeholder AAC entry, which is replaced once the file is finished.
+      var dolby: Pair<String, ByteArray>? = null
       for (entry in selected) {
+        val mime = entry.track.mimeType
+        val registered = if (container == OutputContainer.MP4 && entry.kind == TrackKind.AUDIO && mime in DolbyAudioMp4.MIME_TYPES) {
+          val reader = readers.first { entry in it.selected }
+          val first = reader.firstSample(entry)
+            ?: throw ProcessingException(DownloadErrorCode.MUX_FAILED, "$mime: the first audio frame cannot be read")
+          val specific = DolbyAudioMp4.specificBox(mime, first)
+            ?: throw ProcessingException(DownloadErrorCode.MUX_FAILED, "$mime: the audio does not start with a Dolby syncframe")
+          dolby = mime to specific
+          DolbyAudioMp4.placeholderFormat(entry.format)
+        } else {
+          entry.format
+        }
         entry.muxerTrack = try {
-          built.addTrack(entry.format)
+          built.addTrack(registered)
         } catch (e: MuxerException) {
           throw ProcessingException(DownloadErrorCode.MUX_FAILED, "${entry.track.mimeType} cannot be written: ${e.message}", e)
         } catch (e: IllegalArgumentException) {
@@ -128,6 +147,7 @@ internal class Remuxer {
         }
       }
       val video = selected.first { it.kind == TrackKind.VIDEO }
+      val videoReader = readers.first { video in it.selected }
       val rotation = video.format.rotationDegrees
       if (container == OutputContainer.MP4 && rotation in ROTATIONS && rotation != 0) {
         built.addMetadataEntry(Mp4OrientationData(rotation))
@@ -156,6 +176,14 @@ internal class Remuxer {
           continue
         }
         if (next.sampleEncrypted) throw ProcessingException(DownloadErrorCode.DRM_PROTECTED, "encrypted samples")
+        if (trimAudioToVideo && entry.kind == TrackKind.AUDIO && next !== videoReader) {
+          // Sound before the first picture, or after the last one (the picture is all read: nothing comes later).
+          val timeUs = next.sampleTimeUs + entry.offsetUs - origin
+          if (timeUs < 0 || (!videoReader.hasSample && timeUs > (video.lastUs ?: Long.MIN_VALUE))) {
+            next.advance()
+            continue
+          }
+        }
         val size = next.sampleSize
         if (size > 0) {
           if (buffer.capacity() < size) buffer = ByteBuffer.allocateDirect(size.toInt() + INITIAL_BUFFER_BYTES)
@@ -166,6 +194,12 @@ internal class Remuxer {
             buffer.limit(read)
             val timeUs = next.sampleTimeUs + entry.offsetUs - origin
             val flags = if (next.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) C.BUFFER_FLAG_KEY_FRAME else 0
+            // Sound in several DASH periods can overlap at the joins (the next period re-sends the frames the last one
+            // ended with): an audio frame that is not after the one before it is that same frame again — written once.
+            if (entry.kind == TrackKind.AUDIO && entry.lastUs?.let { timeUs <= it } == true) {
+              next.advance()
+              continue
+            }
             try {
               built.writeSampleData(entry.muxerTrack, buffer, BufferInfo(timeUs, read, flags))
             } catch (e: MuxerException) {
@@ -200,6 +234,17 @@ internal class Remuxer {
         throw ProcessingException(DownloadErrorCode.MUX_FAILED, "finishing the file failed: ${e.message}", e)
       }
       muxer = null
+      if (container == OutputContainer.MP4 && audio?.track?.mimeType == "audio/opus") runCatching { OpusMp4Fix.patch(output) }
+      dolby?.let { (mime, specific) ->
+        val patched = try {
+          DolbyAudioMp4.patch(output, mime, specific)
+        } catch (e: java.io.IOException) {
+          if (isOutOfSpace(e)) throw e
+          false
+        }
+        if (!patched) throw ProcessingException(DownloadErrorCode.MUX_FAILED, "$mime: the sample entry could not be written")
+      }
+      if (container == OutputContainer.WEBM && audio != null) runCatching { OpusMp4Fix.patchWebmBitDepth(output) }
       onProgress(1.0)
       completed = true
       return RemuxOutcome(
@@ -387,9 +432,9 @@ internal class Remuxer {
     /** Video codecs whose configuration may be in-band only (recovered by [CodecConfig]). */
     private val IN_BAND_CONFIG = setOf("video/mp4v-es", "video/avc", "video/hevc")
 
-    /** Sample types an MP4 written by [Mp4Muxer] can carry. */
+    /** Sample types an MP4 written by [Mp4Muxer] can carry (and Dolby sound, which [DolbyAudioMp4] adds). */
     val MP4_VIDEO: Set<String> = Mp4Muxer.SUPPORTED_VIDEO_SAMPLE_MIME_TYPES.toSet()
-    val MP4_AUDIO: Set<String> = Mp4Muxer.SUPPORTED_AUDIO_SAMPLE_MIME_TYPES.toSet() - setOf("audio/raw")
+    val MP4_AUDIO: Set<String> = Mp4Muxer.SUPPORTED_AUDIO_SAMPLE_MIME_TYPES.toSet() - setOf("audio/raw") + DolbyAudioMp4.MIME_TYPES
 
     /** Sample types a WebM written by [WebmMuxer] can carry. */
     val WEBM_VIDEO = setOf("video/x-vnd.on2.vp8", "video/x-vnd.on2.vp9")

@@ -8,6 +8,7 @@ import com.vidorax.media.library.MediaMetadata
 import com.vidorax.media.library.MediaTypes
 import com.vidorax.media.library.StoragePaths
 import com.vidorax.media.model.Container
+import com.vidorax.media.model.isAudio
 import com.vidorax.media.model.DownloadBandwidth
 import com.vidorax.media.model.DownloadErrorCode
 import com.vidorax.media.model.DownloadProgress
@@ -303,11 +304,19 @@ internal class DownloadEngine(
     SourceKind.HLS ->
       (HlsCheckpoint.read(checkpointFileFor(row.id))?.partBytes ?: 0L) + (HlsCheckpoint.read(audioCheckpointFor(row.id))?.partBytes ?: 0L)
     SourceKind.DASH, SourceKind.SPLIT -> physicalPartBytes(row.id) + PartProgress.bytesOnDisk(audioPartFor(row.id))
-    SourceKind.LIVE -> LiveCheckpoint.read(liveCheckpointFor(row.id))?.partBytes ?: 0L
+    SourceKind.LIVE ->
+      (LiveCheckpoint.read(liveCheckpointFor(row.id))?.partBytes ?: 0L) + (LiveCheckpoint.read(liveAudioCheckpointFor(row.id))?.partBytes ?: 0L)
     else -> physicalPartBytes(row.id)
   }
 
   private fun liveCheckpointFor(id: String): File = File(paths.workDir(id), LIVE_CHECKPOINT_NAME)
+
+  /** F6: the checkpoint of a recording's separate audio rendition, next to its `audio.part`. */
+  private fun liveAudioCheckpointFor(id: String): File = File(paths.workDir(id), LIVE_AUDIO_CHECKPOINT_NAME)
+
+  /** F6: what a recording's separate audio rendition holds on disk (its checkpoint), or null when it has none. */
+  private fun recordedAudioOf(id: String): RecordedAudio? =
+    LiveCheckpoint.read(liveAudioCheckpointFor(id))?.let { RecordedAudio(it.partBytes, it.container ?: Container.MP4) }
 
   /** Paused work stays paused; only its byte counter is corrected to what is on disk so a later resume is truthful. */
   private suspend fun reconcilePausedBytes(row: DownloadRow) {
@@ -418,14 +427,17 @@ internal class DownloadEngine(
   }
 
   /**
-   * F6: with "Live recording (beta)" on, an HLS stream refused only because it is live is offered for recording
+   * F6: with "Live recording (beta)" on, an HLS or DASH stream refused only because it is live is offered for recording
    * ([SourceKind.LIVE]) — classified as a recording would meet it, so an encrypted or DRM live stream is still
-   * refused as protected. Live DASH stays refused.
+   * refused as protected. A link of no stated kind is offered only when it plans as a live stream; otherwise its own
+   * verdict stands (a live FLV or transport stream with no length is not a playlist or a manifest).
    */
   private suspend fun liveOffer(request: ProbeRequest, result: ProbeResult): ProbeResult? {
-    if (request.kind != SourceKind.HLS) return null
+    if (request.kind != SourceKind.HLS && request.kind != SourceKind.DASH && request.kind != null) return null
     if (result !is ProbeResult.Failure || result.reason != ProbeFailure.LIVE_UNSUPPORTED) return null
-    return if (settings.liveRecording) probeLive(request) else null
+    if (!settings.liveRecording) return null
+    val live = probeLive(request)
+    return if (request.kind == null && live !is ProbeResult.Success) null else live
   }
 
   private suspend fun probeLive(request: ProbeRequest): ProbeResult {
@@ -991,6 +1003,11 @@ internal class DownloadEngine(
 
     val expectation = VerifyExpectation(container = probe.container, expectedBytes = probe.sizeBytes ?: outcome.totalBytes)
     if (!verifiedOrFail(id, gen, partFile, expectation)) return
+    // An audio file (a song, a podcast) is saved exactly as it is: nothing to remux, and no picture to look for.
+    if (probe.container.isAudio) {
+      finalizeAndComplete(id, gen, start, partFile, probe.container, probe.contentType)
+      return
+    }
     // An AVI whose own header declares a video stream is a video even when Android cannot decode its picture (DivX 3):
     // it is kept for "Open with" (MediaProcessor), never refused as an audio file.
     val declaredAviVideo = probe.container == Container.AVI && AviHeader.declaresVideoStream(partFile)
@@ -1038,6 +1055,7 @@ internal class DownloadEngine(
         gen,
         start,
         dashJobs(id, resolved),
+        audioContainer = if (resolved.plan.audioOnly) Container.M4A else null,
         reResolve = {
           when (val again = dashOrFail(id, gen, start, expired = true)) {
             is DashResolution.Tracks -> dashJobs(id, again)
@@ -1056,7 +1074,7 @@ internal class DownloadEngine(
   /** A DASH download's tracks: the video representation and, when separate, its audio — each a file or segments. */
   private fun dashJobs(id: String, resolved: DashResolution.Tracks): List<TrackJob> {
     val plan = resolved.plan
-    val video = dashJob(plan.video, TrackRole.VIDEO, partFileFor(id), checkpointFileFor(id), resolved.video?.sizeBytes)
+    val video = dashJob(plan.video, if (plan.audioOnly) TrackRole.AUDIO else TrackRole.VIDEO, partFileFor(id), checkpointFileFor(id), resolved.video?.sizeBytes)
     val audio = plan.audioTrack?.let { dashJob(it, TrackRole.AUDIO, audioPartFor(id), audioCheckpointFor(id), resolved.audio?.sizeBytes) }
     return listOfNotNull(video, audio)
   }
@@ -1103,6 +1121,19 @@ internal class DownloadEngine(
    */
   private suspend fun runHls(id: String, gen: Long, start: DownloadRow) {
     val plan = planOrFail(id, gen, start) ?: return
+    // A stream that is sound only (a radio or podcast playlist) is saved as the audio file it is, not as a video.
+    val audioContainer = hls.audioOnlyContainer(plan, currentRequest(id, start))
+    if (audioContainer != null) {
+      runTracks(
+        id,
+        gen,
+        start,
+        listOf(TrackJob.Segmented(TrackRole.AUDIO, plan, partFileFor(id), checkpointFileFor(id))),
+        reResolve = { planOrFail(id, gen, start, expired = true)?.let { listOf(TrackJob.Segmented(TrackRole.AUDIO, it, partFileFor(id), checkpointFileFor(id))) } },
+        audioContainer = audioContainer,
+      )
+      return
+    }
     runTracks(
       id,
       gen,
@@ -1155,7 +1186,7 @@ internal class DownloadEngine(
       return
     }
     LiveCheckpoint.read(liveCheckpointFor(id))?.takeIf { it.partBytes > 0 }?.let { saved ->
-      finalizeRecording(id, gen, start, saved.partBytes, saved.container ?: Container.TS, saved.hasDiscontinuities)
+      finalizeRecording(id, gen, start, saved.partBytes, saved.container ?: Container.TS, saved.hasDiscontinuities, audio = recordedAudioOf(id))
       return
     }
     val plan = planOrFail(id, gen, start, live = true) ?: return
@@ -1173,6 +1204,14 @@ internal class DownloadEngine(
       checkpointFile = liveCheckpointFor(id),
       maxDurationUs = settings.liveRecordingMaxMinutes * 60L * 1_000_000L,
       connections = settings.connectionsPerFile,
+      // Used only when the stream keeps its sound in a separate rendition (the plan says so).
+      audio = LiveRecordSpec(
+        partFile = audioPartFor(id),
+        checkpointFile = liveAudioCheckpointFor(id),
+        maxDurationUs = settings.liveRecordingMaxMinutes * 60L * 1_000_000L,
+        connections = settings.connectionsPerFile,
+        audioOnly = true,
+      ),
     )
     val outcome: LiveRecordOutcome? = try {
       streamWithProgress(id, gen, recorded) { onProgress ->
@@ -1200,13 +1239,15 @@ internal class DownloadEngine(
       container = outcome?.container ?: saved?.container ?: Container.TS,
       hasDiscontinuities = outcome?.hasDiscontinuities ?: saved?.hasDiscontinuities ?: false,
       reason = outcome?.reason,
+      audio = outcome?.audio?.let { RecordedAudio(it.bytesWritten, it.container) } ?: recordedAudioOf(id),
     )
   }
 
   /**
    * The recorded segments → the library: verified like a downloaded stream, remuxed into an MP4 (an fMP4 or a
    * transport stream), or kept as the transport stream it is when its timeline restarts (discontinuities), as a VOD
-   * stream with discontinuities is. Nothing recorded is a failure.
+   * stream with discontinuities is. A separately recorded audio rendition ([audio]) is merged in, like a download's
+   * separate audio. Nothing recorded is a failure.
    */
   private suspend fun finalizeRecording(
     id: String,
@@ -1216,6 +1257,7 @@ internal class DownloadEngine(
     container: Container,
     hasDiscontinuities: Boolean,
     reason: LiveStopReason? = null,
+    audio: RecordedAudio? = null,
   ) {
     if (bytes <= 0L) {
       when (reason) {
@@ -1229,24 +1271,32 @@ internal class DownloadEngine(
     val part = partFileFor(id)
     // A crash can leave the start of a segment after the last whole one: the checkpoint says what is whole.
     runCatching { java.io.RandomAccessFile(part, "rw").use { if (it.length() > bytes) it.setLength(bytes) } }
-    persistProgress(id, gen, bytes, bytes)
+    val sound = audio?.takeIf { it.bytes > 0 }
+    sound?.let { recorded ->
+      runCatching { java.io.RandomAccessFile(audioPartFor(id), "rw").use { if (it.length() > recorded.bytes) it.setLength(recorded.bytes) } }
+    }
+    val total = bytes + (sound?.bytes ?: 0L)
+    persistProgress(id, gen, total, total)
     if (setState(id, gen, DownloadState.PROCESSING) == null) return
     val expectation = VerifyExpectation(container = container.takeIf { it == Container.TS || it == Container.MP4 }, expectedBytes = bytes)
     if (!verifiedOrFail(id, gen, part, expectation)) return
     if (failedAsAudioOnly(id, gen, part, "This stream has no video")) return
+    val video = TrackFile(part, MediaProcessor.trackContainer(container))
+    if (sound != null) {
+      // Two tracks are always merged into one MP4; each keeps the stream's clock, so they stay in sync.
+      val input = ProcessingInput.Split(video, TrackFile(audioPartFor(id), MediaProcessor.trackContainer(sound.container)), sameTimeline = true)
+      processAndFinalize(id, gen, start, input, keptContainer = container, contentType = null)
+      return
+    }
     if (hasDiscontinuities && container == Container.TS) {
       finalizeAndComplete(id, gen, start, part, Container.TS, contentType = null)
       return
     }
-    processAndFinalize(
-      id,
-      gen,
-      start,
-      ProcessingInput.Single(TrackFile(part, MediaProcessor.trackContainer(container))),
-      keptContainer = container,
-      contentType = null,
-    )
+    processAndFinalize(id, gen, start, ProcessingInput.Single(video), keptContainer = container, contentType = null)
   }
+
+  /** F6: a recording's separate audio rendition as recorded: its whole bytes and the container they confirmed. */
+  private data class RecordedAudio(val bytes: Long, val container: Container)
 
   /** F6: after a process death, finalize what an interrupted recording's checkpoint describes (no new segments). */
   private suspend fun recoverRecording(row: DownloadRow) {
@@ -1256,7 +1306,15 @@ internal class DownloadEngine(
     job = scope.launch(start = CoroutineStart.LAZY) {
       try {
         val saved = LiveCheckpoint.read(liveCheckpointFor(row.id))
-        finalizeRecording(row.id, gen, row, saved?.partBytes ?: 0L, saved?.container ?: Container.TS, saved?.hasDiscontinuities ?: false)
+        finalizeRecording(
+          row.id,
+          gen,
+          row,
+          saved?.partBytes ?: 0L,
+          saved?.container ?: Container.TS,
+          saved?.hasDiscontinuities ?: false,
+          audio = recordedAudioOf(row.id),
+        )
       } catch (c: kotlinx.coroutines.CancellationException) {
         throw c
       } catch (e: Throwable) {
@@ -1388,6 +1446,7 @@ internal class DownloadEngine(
     first: List<TrackJob>,
     reResolve: suspend () -> List<TrackJob>?,
     keepAsDownloaded: Boolean = false,
+    audioContainer: Container? = null,
   ) {
     var jobs = first
     val estimate = jobs.mapNotNull { it.expectedBytes }.takeIf { it.size == jobs.size }?.sum()
@@ -1436,6 +1495,15 @@ internal class DownloadEngine(
     persistProgress(id, gen, bytes, bytes)
     if (setState(id, gen, DownloadState.PROCESSING) == null) return
 
+    if (audioContainer != null) {
+      // A sound-only stream: the segments, joined, are the audio file (packed audio already without its ID3 tags).
+      val track = results.first()
+      // Fragmented MP4 audio is sniffed as MP4 (it has no M4A brand): any clean container with no encryption passes.
+      val expected = audioContainer.takeIf { it != Container.M4A }
+      if (!verifiedOrFail(id, gen, track.job.partFile, VerifyExpectation(container = expected, expectedBytes = track.bytes))) return
+      finalizeAndComplete(id, gen, start, track.job.partFile, audioContainer, null)
+      return
+    }
     val video = results.first { it.job.role == TrackRole.VIDEO }
     val audio = results.firstOrNull { it.job.role == TrackRole.AUDIO }
     // The video track is checked like any finished download (clean container, no encrypted track, a picture).
@@ -2390,6 +2458,8 @@ internal class DownloadEngine(
     const val HLS_CHECKPOINT_NAME = "hls.checkpoint"
     /** F6: a recording's checkpoint, next to its `.part`. */
     const val LIVE_CHECKPOINT_NAME = "live.checkpoint"
+    /** F6: the checkpoint of a recording's separate audio rendition, next to its `audio.part`. */
+    const val LIVE_AUDIO_CHECKPOINT_NAME = "audio.live.checkpoint"
     /** The separate audio track of a stream or split download, next to the video's `.part`. */
     const val AUDIO_PART_NAME = "audio.part"
     const val AUDIO_CHECKPOINT_NAME = "audio.checkpoint"

@@ -9,6 +9,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
@@ -54,6 +55,47 @@ class RemuxerTest {
     } finally {
       extractor.release()
     }
+  }
+
+  /** [file] with its last `moof` + `mdat` repeated: the next DASH period re-sending the frames the last one ended with. */
+  private fun withLastFragmentRepeated(file: File): File {
+    val bytes = file.readBytes()
+    val boxes = ArrayList<Pair<Int, Int>>() // offset, size of each top-level box
+    var at = 0
+    while (at + 8 <= bytes.size) {
+      val size = ByteBuffer.wrap(bytes, at, 4).int
+      boxes += at to size
+      at += size
+    }
+    val last = boxes.indexOfLast { String(bytes, it.first + 4, 4) == "moof" }
+    val moof = boxes[last]
+    val mdat = boxes[last + 1]
+    check(String(bytes, mdat.first + 4, 4) == "mdat")
+    return File(tmp.root, "repeated-" + file.name).apply {
+      writeBytes(bytes + bytes.copyOfRange(moof.first, mdat.first + mdat.second))
+    }
+  }
+
+  @Test
+  fun `an audio frame repeated where two DASH periods overlap is written once`() {
+    val clean = fixture("split-audio.m4a")
+    val repeated = withLastFragmentRepeated(clean)
+    fun merged(audio: File): List<Long> {
+      val out = File(tmp.root, "out-${audio.name}.mp4")
+      Remuxer().remux(
+        listOf(
+          RemuxSource(fixture("split-video.mp4"), TrackContainer.MP4, takeAudio = false),
+          RemuxSource(audio, TrackContainer.MP4, takeVideo = false),
+        ),
+        out,
+        OutputContainer.MP4,
+      )
+      return sampleTimes(out).getValue(TrackKind.AUDIO)
+    }
+    val expected = merged(clean)
+    val actual = merged(repeated)
+    assertEquals("the repeated fragment adds no samples", expected, actual)
+    assertTrue("strictly increasing", actual.zipWithNext().all { (a, b) -> b > a })
   }
 
   @Test
@@ -265,6 +307,44 @@ class RemuxerTest {
   }
 
   @Test
+  fun `a live recording's sound that runs past its picture is trimmed, not refused`() = runBlocking {
+    // One live stream's two playlists, recorded side by side: the sound playlist was read one segment later, so it
+    // lasts 2.5 s longer than the picture. A download with these lengths is refused; a recording keeps the picture.
+    val video = TrackFile(fixture("split-video-6s.mp4"), TrackContainer.MP4)
+    val audio = TrackFile(fixture("live-audio-8s.mp4"), TrackContainer.MP4)
+    val download = MediaProcessor().process(ProcessingInput.Split(video, audio), File(tmp.root, "download").apply { mkdirs() })
+    assertEquals(DownloadErrorCode.TRACK_MISMATCH, (download as ProcessingResult.Failed).code)
+
+    val result = MediaProcessor().process(ProcessingInput.Split(video, audio, sameTimeline = true), tmp.root)
+    result as ProcessingResult.Done
+    assertEquals(ProcessingOperation.MERGE, result.operation)
+    val times = sampleTimes(result.file)
+    val picture = times.getValue(TrackKind.VIDEO)
+    val sound = times.getValue(TrackKind.AUDIO)
+    assertEquals(0L, picture.min())
+    assertTrue("sound starts with the picture", sound.min() < 50_000)
+    assertTrue("no sound after the last picture: ${sound.max()} vs ${picture.max()}", sound.max() <= picture.max())
+    assertTrue("the sound under the picture is kept", sound.max() > picture.max() - 200_000)
+  }
+
+  @Test
+  fun `a live recording's sound that starts before its picture is trimmed to the first picture`() = runBlocking {
+    // The video playlist was read one segment later: its first picture comes 2.5 s into the sound.
+    val video = TrackFile(fixture("split-video-6s.mp4"), TrackContainer.MP4, timeOffsetUs = 2_500_000)
+    val audio = TrackFile(fixture("live-audio-8s.mp4"), TrackContainer.MP4)
+
+    val result = MediaProcessor().process(ProcessingInput.Split(video, audio, sameTimeline = true), tmp.root)
+    result as ProcessingResult.Done
+    val times = sampleTimes(result.file)
+    val picture = times.getValue(TrackKind.VIDEO)
+    val sound = times.getValue(TrackKind.AUDIO)
+    assertEquals("the file starts with the first picture", 0L, picture.min())
+    assertTrue("the 2.5 s of sound before it are gone: ${sound.min()}", sound.min() in 0L until 50_000L)
+    assertTrue(sound.max() <= picture.max())
+    assertTrue("the sound under the picture is kept (6 s)", sound.max() - sound.min() > 5_500_000)
+  }
+
+  @Test
   fun `processor keeps a WMV it cannot read`() = runBlocking {
     val wmv = fixture("video.wmv")
     val result = MediaProcessor().process(ProcessingInput.Single(TrackFile(wmv, TrackContainer.UNKNOWN)), tmp.root)
@@ -301,6 +381,37 @@ class RemuxerTest {
     assertEquals(ProcessingOperation.KEEP, result.operation)
     assertEquals(file, result.file)
   }
+
+  @Test
+  fun `processor keeps a movie whose video codec Media3 cannot name, ProRes for one, for Open with`() = runBlocking {
+    // qt.mov (H.264 + AAC) with its video sample entry renamed to ProRes 422 (`apcn`): Media3 sees only the AAC.
+    val bytes = formatsFixture("qt.mov")
+    val text = String(bytes, Charsets.ISO_8859_1)
+    val entry = text.indexOf("avc1")
+    check(entry > 0 && text.indexOf("avc1", entry + 1) < 0)
+    "apcn".toByteArray().copyInto(bytes, entry)
+    val file = File(tmp.root, "prores.mov").apply { writeBytes(bytes) }
+    assertNull(MediaFiles.read(file, TrackContainer.MP4)?.video)
+    assertTrue(IsoHeader.declaresVideoTrack(file))
+    val result = MediaProcessor().process(ProcessingInput.Single(TrackFile(file, TrackContainer.MP4)), tmp.root)
+    if (result is ProcessingResult.Failed) fail("${result.code}: ${result.message}")
+    result as ProcessingResult.Done
+    assertEquals(ProcessingOperation.KEEP, result.operation)
+    assertEquals(file, result.file)
+  }
+
+  @Test
+  fun `an MP4 with only sound in its header is still refused as having no video`() = runBlocking {
+    // The header (`moov`) is at the end of this one: it is still found.
+    val file = File(tmp.root, "audio.mp4").apply { writeBytes(formatsFixture("audio-moov-at-end.mp4")) }
+    assertFalse(IsoHeader.declaresVideoTrack(file))
+    val result = MediaProcessor().process(ProcessingInput.Single(TrackFile(file, TrackContainer.MP4)), tmp.root)
+    result as ProcessingResult.Failed
+    assertEquals(DownloadErrorCode.VIDEO_TRACK_MISSING, result.code)
+  }
+
+  private fun formatsFixture(name: String): ByteArray =
+    checkNotNull(javaClass.getResourceAsStream("/media/formats/$name")) { "missing fixture $name" }.use { it.readBytes() }
 
   @Test
   fun `an AVI with no video stream in its header is still refused`() = runBlocking {

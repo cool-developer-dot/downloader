@@ -271,10 +271,13 @@ export function stableVariantId(parts: string[]): string {
   return `v_${(hash >>> 0).toString(16)}`;
 }
 
+const AUDIO_FORMAT_CONTAINERS = new Set<string>(['mp3', 'm4a', 'aac', 'ogg', 'opus', 'flac', 'wav']);
+
 export function buildQualityLabel(input: {
   height?: number | null;
   streamType: MediaAnalysisStreamType;
   container?: MediaAnalysisContainer | null;
+  bitrate?: number | null;
 }): string {
   const height =
     typeof input.height === 'number' &&
@@ -293,6 +296,11 @@ export function buildQualityLabel(input: {
     ) {
       return input.container.toUpperCase();
     }
+  }
+  // A sound-only stream (HLS / DASH): the format, with its bitrate when the playlist says it — never a resolution.
+  if (input.container && AUDIO_FORMAT_CONTAINERS.has(input.container)) {
+    const kbps = typeof input.bitrate === 'number' && input.bitrate > 0 ? Math.round(input.bitrate / 1000) : null;
+    return kbps ? `${input.container.toUpperCase()} · ${kbps} kbps` : input.container.toUpperCase();
   }
   return 'Original Quality';
 }
@@ -407,6 +415,8 @@ export function createVariant(input: {
   audioSourceUrl?: string | null;
   /** F6: a live stream offered for recording. */
   isLive?: boolean;
+  /** This phone has no decoder for the video: saved as it is, marked on its row. */
+  notPlayableHere?: boolean;
 }): MediaAnalysisVariant {
   const width =
     typeof input.width === 'number' && input.width > 0
@@ -424,6 +434,7 @@ export function createVariant(input: {
     height,
     streamType: input.streamType,
     container: input.container,
+    bitrate: input.bitrate ?? null,
   });
 
   return {
@@ -458,6 +469,7 @@ export function createVariant(input: {
     ...(input.representationId ? { representationId: input.representationId } : {}),
     ...(input.audioSourceUrl ? { audioSourceUrl: input.audioSourceUrl } : {}),
     ...(input.isLive ? { isLive: true } : {}),
+    ...(input.notPlayableHere ? { notPlayableHere: true } : {}),
   };
 }
 

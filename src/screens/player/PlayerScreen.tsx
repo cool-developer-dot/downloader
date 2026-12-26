@@ -391,6 +391,16 @@ const PlayerSessionView = memo(function PlayerSessionView({
     if (!mediaId || externalOpenBusy) return;
     setExternalOpenBusy(true);
     setExternalOpenError(null);
+    if (activeMediaId && isStreamMediaId(activeMediaId)) {
+      // An online stream this phone cannot decode: another player app gets its address (never the cookies).
+      const { openStreamWithOtherApp } = await import('@/player/stream-open-with.runtime');
+      const code = await openStreamWithOtherApp(activeMediaId);
+      if (code) {
+        setExternalOpenError(t(code === 'ERR_NO_APP' ? 'files.noCompatibleApp' : 'errors.openFailed'));
+      }
+      setExternalOpenBusy(false);
+      return;
+    }
     if (incomingToken) {
       // P8 #461: a file whose bytes do not match its name is warned about before another app opens it.
       const { confirmIncomingFileAction } = await import('@/downloads/safety/file-safety-dialog');
@@ -414,7 +424,7 @@ const PlayerSessionView = memo(function PlayerSessionView({
     } finally {
       setExternalOpenBusy(false);
     }
-  }, [externalOpenBusy, incomingToken, mediaId, t]);
+  }, [activeMediaId, externalOpenBusy, incomingToken, mediaId, t]);
   const [orientationSheetOpen, setOrientationSheetOpen] = useState(false);
   const [doubleTapSide, setDoubleTapSide] = useState<DoubleTapSeekSide | null>(
     null,
@@ -2142,13 +2152,12 @@ const PlayerSessionView = memo(function PlayerSessionView({
                 : undefined
             }
           />
-          {!isStreamMediaId(activeMediaId) &&
-          (session.error === 'UNSUPPORTED_MEDIA' ||
-            session.error === 'PLAYBACK_FAILED' ||
-            // A phone file that never got ready is one this device cannot read: another app may.
-            session.error === 'PREPARATION_TIMEOUT' ||
-            // A file from another app that this device cannot read may still open in that kind of app.
-            (incomingToken != null && session.error === 'CORRUPT_MEDIA')) ? (
+          {session.error === 'UNSUPPORTED_MEDIA' ||
+          session.error === 'PLAYBACK_FAILED' ||
+          // A phone file that never got ready is one this device cannot read: another app may.
+          (!isStreamMediaId(activeMediaId) && session.error === 'PREPARATION_TIMEOUT') ||
+          // A file from another app that this device cannot read may still open in that kind of app.
+          (incomingToken != null && session.error === 'CORRUPT_MEDIA') ? (
             <Button
               title={t('library.openWith')}
               onPress={() => { void openExternal(); }}

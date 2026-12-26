@@ -68,7 +68,9 @@ internal object DownloadFileNames {
     "application/epub+zip" to "epub", "application/json" to "json", "text/csv" to "csv", "text/markdown" to "md",
   )
 
-  private val UNSAFE_CHARS = Regex("[\\\\/:*?\"<>|%\\u0000-\\u001f\\u007f]")
+  // `#` too: DownloadManager turns the name into a file:// URI, where `#` starts a fragment and the rest of the name
+  // was lost (`build#12_2k.R3D`, from `build%2312_2k.R3D`, was saved as `build`).
+  private val UNSAFE_CHARS = Regex("[\\\\/:*?\"<>|%#\\u0000-\\u001f\\u007f]")
   private val RESERVED_NAMES = Regex("^(con|prn|aux|nul|com[0-9]|lpt[0-9])$", RegexOption.IGNORE_CASE)
   private val EXTENSION = Regex("^[A-Za-z0-9]{1,10}$")
 

@@ -14,6 +14,36 @@ const MPD = (opts: { protectedSet?: boolean; dynamic?: boolean } = {}) =>
   '</AdaptationSet><AdaptationSet mimeType="audio/mp4"><Representation id="a1" codecs="mp4a.40.2" bandwidth="96000"><BaseURL>https://cdn.example/a.mp4?sig=c</BaseURL></Representation></AdaptationSet>' +
   '</Period></MPD>';
 
+describe('a page whose media is its own audio', () => {
+  test('an audio element and og:audio are offered when the page has no video', () => {
+    const result = extractPageMedia({
+      html: page(
+        '<meta property="og:title" content="Episode 12"><meta property="og:audio" content="https://cdn.example/ep12.mp3"><meta property="og:audio:type" content="audio/mpeg">',
+        '<audio controls><source src="/media/ep12-alt.m4a" type="audio/mp4"></audio>',
+      ),
+      pageUrl: 'https://site.example/podcast/12',
+    });
+    assert.deepEqual(
+      result.candidates.map((c) => [c.url, c.origin, c.mimeType]),
+      [
+        ['https://cdn.example/ep12.mp3', 'audio_element', 'audio/mpeg'],
+        ['https://site.example/media/ep12-alt.m4a', 'audio_element', 'audio/mp4'],
+      ],
+    );
+  });
+
+  test('a page with a video never offers its audio element', () => {
+    const result = extractPageMedia({
+      html: page(
+        '<meta property="og:video:secure_url" content="https://cdn.example/clip.mp4?token=1"><meta property="og:video:type" content="video/mp4">',
+        '<audio src="https://cdn.example/background-music.mp3"></audio>',
+      ),
+      pageUrl: 'https://site.example/watch/abc123',
+    });
+    assert.deepEqual(result.candidates.map((c) => c.url), ['https://cdn.example/clip.mp4?token=1']);
+  });
+});
+
 describe('declared video (the page names its own video)', () => {
   test('og:video on a direct MP4 page', () => {
     const result = extractPageMedia({

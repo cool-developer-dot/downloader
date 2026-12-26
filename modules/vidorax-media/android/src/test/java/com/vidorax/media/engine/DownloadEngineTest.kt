@@ -93,6 +93,34 @@ class DownloadEngineTest {
     assertFalse("work dir must be cleaned", paths.workDir(record.id).exists())
   }
 
+  @Test fun anAudioFileCompletesAsAudioWithItsOwnExtensionAndType() = runBlocking {
+    val cases = listOf(
+      Triple(Container.MP3, "mp3", "audio/mpeg"),
+      Triple(Container.OGG, "ogg", "audio/ogg"),
+      Triple(Container.OPUS, "opus", "audio/opus"),
+      Triple(Container.FLAC, "flac", "audio/flac"),
+      Triple(Container.WAV, "wav", "audio/wav"),
+      Triple(Container.M4A, "m4a", "audio/mp4"),
+      Triple(Container.AAC, "aac", "audio/aac"),
+    )
+    for ((container, extension, mime) in cases) {
+      library.items.clear()
+      val engine = engine(
+        prober = probeSuccess(container = container, size = 1000),
+        transfers = writes(1000),
+        verification = { _, _ -> VerifyResult.Valid },
+      )
+      val record = engine.enqueue(request("https://cdn.example/track-${container.wire}"))
+      engine.awaitIdle()
+
+      assertEquals(container.wire, DownloadState.COMPLETED, store.current(record.id)!!.state)
+      val item = library.items.values.single()
+      assertEquals(container.wire, extension, item.file.extension)
+      assertEquals(container.wire, mime, item.mimeType)
+      assertEquals(container.wire, container, item.container)
+    }
+  }
+
   @Test fun aCompletionIsReportedOnceForCountingEvenWithoutAnyListener() = runBlocking {
     val engine = engine(
       prober = probeSuccess(container = Container.MP4, size = 1000),
@@ -953,7 +981,11 @@ class DownloadEngineTest {
       delay(120) // plenty of time for a second transfer to start if the limit were not honoured
 
       assertEquals("one at a time is one at a time", 1, maxActive.get())
-      assertEquals("the one waiting is queued, not failed", DownloadState.QUEUED, store.current(second.id)!!.state)
+      // Both are enqueued at once on a pool of threads: which of the two gets the single slot is not decided by
+      // the order of the calls, so the test asserts the shape (one running, one queued), not the names.
+      val states = listOf(first, second).map { store.current(it.id)!!.state }
+      assertEquals("one of the two waits its turn, queued and not failed", 1, states.count { it == DownloadState.QUEUED })
+      assertEquals("and the other one holds the slot", 1, states.count { it == DownloadState.DOWNLOADING })
 
       release.complete(Unit)
       engine.awaitIdle()

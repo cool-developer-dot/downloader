@@ -45,7 +45,8 @@ class StoragePathsTest {
     val paths = paths()
     val file = paths.newLibraryFile(SiteId.WEB, "Clip", "abcdefgh", "webm")
 
-    assertEquals("library/web/Clip_abcdefgh.webm", paths.toStoredPath(file))
+    // The stored form is relative to the files directory; its separator is the platform's, so compare neutrally.
+    assertEquals("library/web/Clip_abcdefgh.webm", paths.toStoredPath(file).replace('\\', '/'))
     assertEquals(file, paths.fromStoredPath(paths.toStoredPath(file)))
   }
 

@@ -111,6 +111,33 @@ describe('direct candidates → the existing classifiers → one offer', () => {
     assert.deepEqual(calls.map((c) => c.session), [false, true]);
   });
 
+  test('a hotlink-protected link is retried with its own origin, then the page the user is on, and keeps the winning Referer', async () => {
+    const url = 'https://cdn.protected.example/v/clip.mp4';
+    const tab = 'https://forum.example/thread/9';
+    const seen: { referer: string | null; origin: string | undefined }[] = [];
+    const calls: string[] = [];
+    const d: DirectVerifierDeps = {
+      verifyCandidate: async (media, input) => {
+        seen.push({ referer: input.requestContext.referer ?? null, origin: input.requestContext.headers?.Origin });
+        calls.push(input.pageUrl);
+        // Only a request that comes from the forum is let through.
+        return input.requestContext.referer === tab ? { ok: true, variants: [variant(media.url, { requestContext: input.requestContext })] } : { ok: false, reason: 'AUTH_REQUIRED' };
+      },
+      buildContext: async ({ pageUrl, session }) => ({ ...context(session), pageUrl, referer: pageUrl }),
+      probe: null,
+      now: () => 42,
+    };
+    const result = await verifyDirectCandidates(
+      { candidates: [candidate(url, { evidence: 'direct' })], pageUrl: url, extraction: null, signal: new AbortController().signal, mediaIdentity: 'direct:clip', contextPageUrl: tab },
+      d,
+    );
+    assert.equal(result.ok, true);
+    if (!result.ok) return;
+    assert.equal(result.offer.requestContext.referer, tab, 'the download sends what made the probe succeed');
+    assert.deepEqual(seen.map((s) => s.referer), [url, url, 'https://cdn.protected.example/', tab]);
+    assert.equal(seen[3]!.origin, 'https://forum.example');
+  });
+
   test('a split pair is proven by the engine\'s split probe and offered as one merged download', async () => {
     const probes: ProbeRequest[] = [];
     const probe = async (request: ProbeRequest): Promise<ProbeResult> => {

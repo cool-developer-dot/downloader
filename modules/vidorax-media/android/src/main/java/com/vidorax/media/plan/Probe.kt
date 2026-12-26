@@ -1,6 +1,7 @@
 package com.vidorax.media.plan
 
 import com.vidorax.media.model.Container
+import com.vidorax.media.model.isAudio
 import com.vidorax.media.model.ProbeAudioTrack
 import com.vidorax.media.model.ProbeVariant
 import com.vidorax.media.model.ProbeFailure
@@ -74,9 +75,9 @@ internal class Probe(
   suspend fun probe(request: ProbeRequest): ProbeResult =
     withContext(Dispatchers.IO) { withAuthChallenge(probeBlocking(request, request.variant), request) }
 
-  /** F6: a live HLS stream as a recording would plan it, its first bytes confirmed to be a video. */
+  /** F6: a live HLS or DASH stream as a recording would plan it, its first bytes confirmed to be a video. */
   suspend fun probeLive(request: ProbeRequest): ProbeResult =
-    when (val result = hls.planLive(request.url, request.request, request.variant)) {
+    when (val result = LivePlans.plan(hls, dash, request.url, request.request, request.variant, dashHint = request.kind == SourceKind.DASH)) {
       is HlsPlanResult.Ready -> hls.confirmMedia(result.plan, request.request) ?: HlsPlanner.toProbeResult(result.plan)
       is HlsPlanResult.Refused -> result.failure
     }
@@ -199,13 +200,15 @@ internal class Probe(
     val verdict = MediaSniffer.sniff(prefix, first.contentType, first.finalUrl, first.totalSize)
     // Pages that split a stream into separate audio and video files expose the audio file on its own. After
     // the sniff, so an encrypted one is still reported as protected.
-    if (verdict is SniffResult.Supported && MediaSniffer.isAudioOnly(prefix)) {
+    if (verdict is SniffResult.Supported && !verdict.container.isAudio && MediaSniffer.isAudioOnly(prefix)) {
       return FileProbe.Classified(failure(ProbeFailure.UNSUPPORTED_FORMAT, null, "Audio only: the file has no video track"))
     }
     // MPEG-TS and FLV are also how live channels are sent (IPTV `.ts`, HTTP-FLV): a response with no length is a stream
-    // that never ends — unless an FLV's own metadata states a length. Live recording covers HLS only.
+    // that never ends — unless an FLV's own metadata states a length, or a TS's clock starts near zero as a file's does
+    // (some CDNs send files chunked, with no length). Live recording covers HLS only.
     if (verdict is SniffResult.Supported && first.totalSize == null && (
-        verdict.container == Container.TS ||
+        (verdict.container == Container.TS &&
+          (MediaSniffer.transportStreamFirstPtsSeconds(prefix) ?: Double.MAX_VALUE) > FILE_TS_START_MAX_SECONDS) ||
           (verdict.container == Container.FLV && (MediaSniffer.flvMetadataDurationSeconds(prefix) ?: 0.0) <= 0.0)
         )
     ) {
@@ -277,7 +280,8 @@ internal class Probe(
   private suspend fun planHls(url: String, context: RequestContext, choice: VariantChoice?): ProbeResult =
     when (val result = hls.plan(url, context, choice)) {
       // Before anything is enqueued, the bytes must agree that this playlist is a video (not subtitles or audio).
-      is HlsPlanResult.Ready -> hls.confirmMedia(result.plan, context) ?: HlsPlanner.toProbeResult(result.plan)
+      is HlsPlanResult.Ready -> hls.audioOnlyContainer(result.plan, context)?.let { HlsPlanner.toProbeResult(result.plan).copy(container = it) }
+        ?: hls.confirmMedia(result.plan, context) ?: HlsPlanner.toProbeResult(result.plan)
       is HlsPlanResult.Refused -> result.failure
     }
 
@@ -301,14 +305,18 @@ internal class Probe(
     plan.mediaUrl?.let { single ->
       return when (val file = probeFile(single, context)) {
         is FileProbe.Classified -> when (val result = file.result) {
-          is ProbeResult.Success -> DashResolution.Ready(plan, result)
+          // The manifest names a video: a representation whose bytes are an audio file is not it.
+          is ProbeResult.Success ->
+            if (result.container.isAudio && plan.audioOnly) DashResolution.Ready(plan, result)
+            else if (result.container.isAudio) DashResolution.Refused(failure(ProbeFailure.UNSUPPORTED_FORMAT, null, "Audio only: the representation has no video track"))
+            else DashResolution.Ready(plan, result)
           is ProbeResult.Failure -> DashResolution.Refused(result)
         }
         FileProbe.HlsPlaylist, FileProbe.DashManifest ->
           DashResolution.Refused(failure(ProbeFailure.UNSUPPORTED_FORMAT, null, "DASH representation is not a media file"))
       }
     }
-    val video = when (val checked = checkDashTrack(plan.video, TrackRole.VIDEO, context)) {
+    val video = when (val checked = checkDashTrack(plan.video, if (plan.audioOnly) TrackRole.AUDIO else TrackRole.VIDEO, context)) {
       is ProbeResult.Failure -> return DashResolution.Refused(checked)
       else -> checked as TrackProbe?
     }
@@ -349,7 +357,7 @@ internal class Probe(
     when (role) {
       TrackRole.VIDEO -> {
         if (verdict !is SniffResult.Supported) return failure(ProbeFailure.VIDEO_TRACK_MISSING, null, "The video file is not a video: ${(verdict as SniffResult.Unsupported).detail}")
-        if (summary.hasVideo == false) return failure(ProbeFailure.VIDEO_TRACK_MISSING, null, "The video file has no video track")
+        if (summary.hasVideo == false || verdict.container.isAudio) return failure(ProbeFailure.VIDEO_TRACK_MISSING, null, "The video file has no video track")
       }
       TrackRole.AUDIO -> {
         // An audio file's own classification is "audio only": that is exactly what this half must be.
@@ -436,6 +444,12 @@ internal class Probe(
   internal companion object {
     /** 64 KiB: enough for an ftyp+moov header or a manifest, small enough to stay off the heap. */
     const val PROBE_BYTES = 64 * 1024
+
+    /**
+     * A transport stream with no length whose clock starts by this time (seconds) is a file, not a live channel. Files
+     * start near zero; a live channel at a random point of a 26.5-hour clock is this early about once in 1,600 tunes.
+     */
+    const val FILE_TS_START_MAX_SECONDS = 60.0
 
     /**
      * 2 MiB of the boxes after the media data: a `moov` is metadata, and its encryption boxes sit in the sample

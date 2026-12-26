@@ -20,6 +20,7 @@ type GeneralSourceDiagEvent =
   | 'hls_auth_required'
   | 'hls_manifest_invalid'
   | 'dash_classified'
+  | 'audio_file_classified'
   | 'dash_rejected'
   | 'hls_classified'
   | 'hls_live_classified'

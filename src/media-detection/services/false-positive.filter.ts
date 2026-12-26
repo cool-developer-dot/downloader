@@ -73,8 +73,10 @@ export function classifyFalsePositive(input: {
   confidenceHint?: number;
   /** A `.ts` file the user opened (see `isUserRequestedTransportStream`): not a segment, whatever its name. */
   transportStreamFile?: boolean;
+  /** A link the user pasted or shared: its path (`/preview/`, `/thumb/`) says nothing about what it is, the bytes do. */
+  userRequested?: boolean;
 }): FalsePositiveReason {
-  const { url, mimeType, allowWeakExtension, confidenceHint, transportStreamFile } = input;
+  const { url, mimeType, allowWeakExtension, confidenceHint, transportStreamFile, userRequested } = input;
   const lower = url.trim().toLowerCase();
 
   if (lower.startsWith('blob:')) {
@@ -117,11 +119,11 @@ export function classifyFalsePositive(input: {
     return 'analytics';
   }
 
-  if (isLikelySocialThumbnail(url)) {
+  if (!userRequested && isLikelySocialThumbnail(url)) {
     return 'non_media_extension';
   }
 
-  if (isLikelySocialProfileAsset(url)) {
+  if (!userRequested && isLikelySocialProfileAsset(url)) {
     return 'non_media_extension';
   }
 
@@ -151,6 +153,7 @@ export function isFalsePositive(input: {
   allowWeakExtension?: boolean;
   confidenceHint?: number;
   transportStreamFile?: boolean;
+  userRequested?: boolean;
 }): boolean {
   return classifyFalsePositive(input) != null;
 }

@@ -4,7 +4,7 @@
  */
 
 import { isSafeHttpUrl } from '@/downloads/engine/resource-guard';
-import { readBoundedResponseText } from '@/downloads/network/bounded-response-reader';
+import { readBoundedResponseBody, readBoundedResponseText } from '@/downloads/network/bounded-response-reader';
 
 import {
   logTrafficRequest,
@@ -23,19 +23,26 @@ export type HttpProbeResult = {
   finalUrl: string;
   status: number;
   headers: ProbeHeaders;
+  /** The first bytes of the body (empty when none were read): what the file really is, whatever its URL or label says. */
+  prefix: Uint8Array;
+  /** The whole file's length when a Content-Range, or a full 200, states it. */
+  totalBytes: number | null;
+  /** The server answered the byte range with a 206. */
+  honoursRanges: boolean;
 };
+
+/** Enough to tell every container, a playlist or a manifest apart; the engine's own probe reads more. */
+export const PROBE_PREFIX_BYTES = 8_192;
 
 export class LocalAnalyzeNetworkError extends Error {
   readonly kind: 'timeout' | 'unreachable' | 'http' | 'aborted' | 'unsafe';
+  readonly statusCode?: number;
 
-  constructor(
-    kind: LocalAnalyzeNetworkError['kind'],
-    message: string,
-    readonly statusCode?: number,
-  ) {
+  constructor(kind: LocalAnalyzeNetworkError['kind'], message: string, statusCode?: number) {
     super(message);
     this.name = 'LocalAnalyzeNetworkError';
     this.kind = kind;
+    this.statusCode = statusCode;
   }
 }
 
@@ -77,6 +84,7 @@ function mergeSignals(
 function buildRequestHeaders(
   extra?: {
     referer?: string | null;
+    origin?: string | null;
     userAgent?: string | null;
     requestContext?: import('@/downloads/types/request-context').MediaRequestContext | null;
   },
@@ -91,6 +99,10 @@ function buildRequestHeaders(
   if (referer && isSafeHttpUrl(referer)) {
     headers.Referer = referer;
   }
+  const origin = extra?.origin?.trim();
+  if (origin && isSafeHttpUrl(origin)) {
+    headers.Origin = origin;
+  }
   const userAgent =
     extra?.requestContext?.userAgent?.trim() || extra?.userAgent?.trim() || null;
   if (userAgent) {
@@ -102,15 +114,36 @@ function buildRequestHeaders(
   return headers;
 }
 
+function networkFailure(error: unknown, combined: AbortSignal, external?: AbortSignal): LocalAnalyzeNetworkError {
+  if (combined.aborted) {
+    return new LocalAnalyzeNetworkError(external?.aborted ? 'aborted' : 'timeout', 'Analysis request timed out');
+  }
+  return new LocalAnalyzeNetworkError('unreachable', error instanceof Error ? error.message : 'Network unreachable');
+}
+
+function totalBytesOf(response: Response): number | null {
+  const range = /\/(\d+)\s*$/.exec(response.headers.get('content-range') ?? '');
+  if (range) {
+    return Number(range[1]);
+  }
+  const length = Number(response.headers.get('content-length'));
+  return response.status === 200 && Number.isFinite(length) && length > 0 ? length : null;
+}
+
 /**
- * HEAD probe with automatic redirect follow; validates final URL.
- * Falls back to GET Range 0-0 when HEAD is rejected.
+ * Reads the first bytes of a link with a ranged GET, following redirects, and validates the final URL.
+ *
+ * A GET answers where a HEAD often does not (a pre-signed link is signed for GET, so its HEAD is a 403; some servers
+ * answer HEAD with 405 or a different type), and its first bytes are what proves what the file is. A server that
+ * ignores the range is read only up to the prefix and then cut off. A 416, or a server that rejects the range, is
+ * retried without it; a connection that fails is retried once.
  */
 export async function inspectSource(
   url: string,
   signal?: AbortSignal,
   options?: {
     referer?: string | null;
+    origin?: string | null;
     userAgent?: string | null;
     requestContext?: import('@/downloads/types/request-context').MediaRequestContext | null;
   },
@@ -119,87 +152,85 @@ export async function inspectSource(
     throw new LocalAnalyzeNetworkError('unsafe', 'URL failed security checks');
   }
 
-  const { signal: combined, cleanup } = mergeSignals(
-    signal,
-    LOCAL_ANALYZE.timeoutMs,
-  );
-
-  try {
-    let response: Response;
+  const get = async (withRange: boolean): Promise<{ response: Response; prefix: Uint8Array; combined: AbortSignal }> => {
+    const { signal: combined, cleanup } = mergeSignals(signal, LOCAL_ANALYZE.timeoutMs);
     try {
-      response = await fetch(url, {
-        method: 'HEAD',
-        redirect: 'follow',
-        signal: combined,
-        headers: buildRequestHeaders(options),
-      });
-    } catch (error) {
-      if (combined.aborted) {
-        throw new LocalAnalyzeNetworkError(
-          signal?.aborted ? 'aborted' : 'timeout',
-          'Analysis request timed out',
-        );
-      }
-      throw new LocalAnalyzeNetworkError(
-        'unreachable',
-        error instanceof Error ? error.message : 'Network unreachable',
-      );
-    }
-
-    // Some CDNs reject HEAD — try a tiny GET.
-    if (response.status === 405 || response.status === 501) {
+      let response: Response;
       try {
         response = await fetch(url, {
           method: 'GET',
           redirect: 'follow',
           signal: combined,
-          headers: buildRequestHeaders(options, {
-            Range: 'bytes=0-0',
-          }),
+          headers: buildRequestHeaders(options, withRange ? { Range: `bytes=0-${PROBE_PREFIX_BYTES - 1}` } : undefined),
         });
       } catch (error) {
-        if (combined.aborted) {
-          throw new LocalAnalyzeNetworkError(
-            signal?.aborted ? 'aborted' : 'timeout',
-            'Analysis request timed out',
-          );
-        }
-        throw new LocalAnalyzeNetworkError(
-          'unreachable',
-          error instanceof Error ? error.message : 'Network unreachable',
-        );
+        throw networkFailure(error, combined, signal);
       }
+      let prefix: Uint8Array = new Uint8Array(0);
+      if (response.status >= 200 && response.status < 300) {
+        try {
+          prefix = (await readBoundedResponseBody(response, PROBE_PREFIX_BYTES, combined)).bytes;
+        } catch (error) {
+          if (combined.aborted) {
+            throw networkFailure(error, combined, signal);
+          }
+          // A body that cannot be read leaves the headers to decide.
+        }
+      } else {
+        try {
+          await response.body?.cancel();
+        } catch {
+          // ignore
+        }
+      }
+      return { response, prefix, combined };
+    } finally {
+      cleanup();
     }
+  };
 
-    const finalUrl = response.url || url;
-    if (!isSafeHttpUrl(finalUrl)) {
-      throw new LocalAnalyzeNetworkError(
-        'unsafe',
-        'Redirect target failed security checks',
-      );
+  const attempt = async (withRange: boolean) => {
+    try {
+      return await get(withRange);
+    } catch (error) {
+      if (error instanceof LocalAnalyzeNetworkError && (error.kind === 'timeout' || error.kind === 'unreachable') && !signal?.aborted) {
+        return get(withRange);
+      }
+      throw error;
     }
+  };
 
-    const sanitized = sanitizeAuditUrl(finalUrl);
-    logTrafficRequest({
-      trafficClass: 'metadata_probe',
-      method: response.status === 206 ? 'GET' : 'HEAD',
-      host: sanitized.host,
-      pathPattern: sanitized.pathPattern,
-      requestedRange: response.status === 206 ? 'bytes=0-0' : null,
-      responseStatus: response.status,
-      contentType: response.headers.get('content-type')?.split(';')[0] ?? null,
-      contentLength: Number(response.headers.get('content-length')) || null,
-      bytesActuallyConsumed: response.status === 206 ? 1 : 0,
-    });
-
-    return {
-      finalUrl,
-      status: response.status,
-      headers: readHeaders(response.headers),
-    };
-  } finally {
-    cleanup();
+  let { response, prefix } = await attempt(true);
+  if (response.status === 416 || response.status === 400 || response.status === 405 || response.status === 501) {
+    ({ response, prefix } = await attempt(false));
   }
+
+  const finalUrl = response.url || url;
+  if (!isSafeHttpUrl(finalUrl)) {
+    throw new LocalAnalyzeNetworkError('unsafe', 'Redirect target failed security checks');
+  }
+
+  const sanitized = sanitizeAuditUrl(finalUrl);
+  logTrafficRequest({
+    trafficClass: 'metadata_probe',
+    method: 'GET',
+    host: sanitized.host,
+    pathPattern: sanitized.pathPattern,
+    requestedRange: `bytes=0-${PROBE_PREFIX_BYTES - 1}`,
+    responseStatus: response.status,
+    contentType: response.headers.get('content-type')?.split(';')[0] ?? null,
+    contentLength: Number(response.headers.get('content-length')) || null,
+    bytesActuallyConsumed: prefix.byteLength,
+  });
+
+  return {
+    finalUrl,
+    status: response.status,
+    headers: readHeaders(response.headers),
+    prefix,
+    totalBytes: totalBytesOf(response),
+    honoursRanges: response.status === 206,
+  };
 }
 
 export async function fetchBoundedText(

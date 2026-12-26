@@ -7,6 +7,8 @@ export const lightVideoSheetEn = {
   chipSubtitles: 'Subtitles',
   best: 'Best',
   kbps: '{value} kbps',
+  /** A quality this phone has no decoder for: it is downloaded as it is and plays on other devices and players. */
+  notPlayableHere: 'May not play on this phone',
   heroPlayA11y: 'Preview this quality',
   heroStopA11y: 'Stop the preview',
   rename: 'Rename',

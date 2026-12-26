@@ -9,6 +9,7 @@ export const lightVideoSheetUr: CatalogStrings<typeof lightVideoSheetEn> = {
   chipSubtitles: 'سب ٹائٹل',
   best: 'بہترین',
   kbps: '{value} kbps',
+  notPlayableHere: 'شاید اس فون پر نہ چلے',
   heroPlayA11y: 'اس کوالٹی کی جھلک دیکھیں',
   heroStopA11y: 'جھلک روکیں',
   rename: 'نام بدلیں',

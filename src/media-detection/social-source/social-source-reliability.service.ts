@@ -165,7 +165,7 @@ export async function verifySocialSourceCandidate(
   const transportStreamFile = input.transportStreamFile === true;
   if (
     (!transportStreamFile && isLikelyMediaSegment(url, media.extension)) ||
-    isFalsePositive({ url, mimeType: media.mimeType, transportStreamFile })
+    isFalsePositive({ url, mimeType: media.mimeType, transportStreamFile, userRequested: media.userRequested === true })
   ) {
     return {
       ok: false,
@@ -206,6 +206,7 @@ export async function verifySocialSourceCandidate(
     requestContext: input.requestContext,
     signal: input.signal,
     transportStreamFile: input.transportStreamFile,
+    userRequested: media.userRequested === true,
   });
 
   if (!verification.ok) {

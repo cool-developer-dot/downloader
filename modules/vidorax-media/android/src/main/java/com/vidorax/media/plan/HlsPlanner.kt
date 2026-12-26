@@ -39,7 +39,16 @@ internal data class HlsSegmentRef(
   /** `EXT-X-BYTERANGE` sub-range of [url]; both null when the whole resource is the segment. */
   val byteRangeOffset: Long? = null,
   val byteRangeLength: Long? = null,
+  /** `METHOD=AES-128` (identity key): the resource is AES-CBC encrypted with this key; null when it is clear. */
+  val key: HlsKeyRef? = null,
 )
+
+/** Where an AES-128 segment's 16-byte key is, and the IV its CBC starts from (RFC 8216 §4.3.2.4). */
+internal class HlsKeyRef(val url: String, val iv: ByteArray) {
+  override fun equals(other: Any?): Boolean = other is HlsKeyRef && other.url == url && other.iv.contentEquals(iv)
+  override fun hashCode(): Int = url.hashCode() * 31 + iv.contentHashCode()
+  override fun toString(): String = "HlsKeyRef(url=<redacted>)"
+}
 
 internal data class HlsPlannedSegment(
   val media: HlsSegmentRef,
@@ -78,6 +87,13 @@ internal data class HlsPlan(
   val audioInfo: ProbeAudioTrack? = null,
   /** F6: a live playlist planned for recording (`planLive`); null for every VOD plan. */
   val live: HlsLiveInfo? = null,
+  /** The stream is sound only (every variant of its multivariant playlist, or its first bytes, say so): an audio file. */
+  val audioOnly: Boolean = false,
+  /**
+   * F6: a live DASH representation recorded through this plan ([DashPlanner.planLive]): its window comes from the
+   * manifest ([DashPlanner.liveWindow]), not from a media playlist. Null for HLS.
+   */
+  val dashLive: DashLiveTrack? = null,
 )
 
 /** F6: what a live media playlist says about its pace. */
@@ -131,7 +147,13 @@ internal object AndroidDecoderSupport : DecoderSupport {
 internal object HlsKeys {
   private val METHOD = Regex("""(?:^|,)\s*METHOD\s*=\s*"?([A-Za-z0-9\-]+)"?""")
 
-  /** True when any key tag names a method other than NONE (AES-128, SAMPLE-AES*, or anything unknown). */
+  private val KEYFORMAT = Regex("KEYFORMAT\\s*=\\s*\"([^\"]*)\"", RegexOption.IGNORE_CASE)
+
+  /**
+   * True when a key tag names protection this product does not open: SAMPLE-AES*, a key format other than `identity`
+   * (FairPlay `skd://`, Widevine, PlayReady), or any unknown method. `METHOD=AES-128` with an identity key is a
+   * clear key: the playlist itself says where the key is, so it is decrypted, not refused.
+   */
   fun declaresEncryption(playlist: String): Boolean =
     playlist.lineSequence().map { it.trim() }.any { line ->
       val attributes = when {
@@ -140,8 +162,55 @@ internal object HlsKeys {
         else -> return@any false
       }
       val method = METHOD.find(attributes)?.groupValues?.get(1)?.uppercase()
-      method != "NONE"
+      val format = KEYFORMAT.find(attributes)?.groupValues?.get(1)
+      method != "NONE" && !(method == "AES-128" && (format == null || format.equals("identity", ignoreCase = true)))
     }
+
+  private const val KEY_BYTES = 16
+
+  /** The IV as 16 bytes: `0x` stripped, left-padded with zeros (also how a media sequence number becomes one). */
+  fun parseIv(text: String?): ByteArray? {
+    val hex = (text ?: return null).trim().removePrefix("0x").removePrefix("0X")
+    if (hex.isEmpty() || hex.length > 32 || !hex.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
+    val padded = hex.padStart(32, '0')
+    return ByteArray(16) { padded.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+  }
+
+  /** The 16-byte key. An error page or any other body is refused, never decrypted with: that would only make noise. */
+  fun fetchKey(http: HttpClient, url: String, context: RequestContext): ByteArray {
+    val response = http.execute(MediaRequest(url = url, context = context))
+    response.use {
+      if (it.status != 200) throw MediaHttpException.of(it.status, url)
+      val bytes = it.readPrefix(KEY_BYTES + 1)
+      if (bytes.size != KEY_BYTES) throw MediaRefusedException(ProbeFailure.UNSUPPORTED_FORMAT, "the stream's key is not a 16-byte AES-128 key")
+      return bytes
+    }
+  }
+
+  private fun cipher(mode: String, key: ByteArray, iv: ByteArray): javax.crypto.Cipher =
+    javax.crypto.Cipher.getInstance(mode).apply {
+      init(javax.crypto.Cipher.DECRYPT_MODE, javax.crypto.spec.SecretKeySpec(key, "AES"), javax.crypto.spec.IvParameterSpec(iv))
+    }
+
+  /** The first whole blocks of an encrypted resource, decrypted (to sniff what it holds); no padding is expected yet. */
+  fun decryptPrefix(prefix: ByteArray, key: ByteArray, iv: ByteArray): ByteArray {
+    val whole = prefix.size - prefix.size % KEY_BYTES
+    return if (whole == 0) ByteArray(0) else cipher("AES/CBC/NoPadding", key, iv).update(prefix, 0, whole) ?: ByteArray(0)
+  }
+
+  /** [encrypted] decrypted into [decrypted]; a key that does not open it (bad padding) is refused. */
+  fun decryptFile(encrypted: java.io.File, decrypted: java.io.File, key: ByteArray, iv: ByteArray) {
+    try {
+      javax.crypto.CipherInputStream(java.io.FileInputStream(encrypted), cipher("AES/CBC/PKCS5Padding", key, iv)).use { input ->
+        java.io.FileOutputStream(decrypted).use { out -> input.copyTo(out) }
+      }
+    } catch (e: java.io.IOException) {
+      if (e.cause is javax.crypto.BadPaddingException || e.cause is javax.crypto.IllegalBlockSizeException) {
+        throw MediaRefusedException(ProbeFailure.UNSUPPORTED_FORMAT, "the segment does not decrypt with the key the playlist names")
+      }
+      throw e
+    }
+  }
 }
 
 /** RFC 6381 codec strings as HLS `CODECS` carries them. */
@@ -200,8 +269,9 @@ internal class HlsPlanner(
 
   /**
    * F6: a live stream to record — the same variant choice and refusals as [plan] (encrypted, DRM, unusable), but a
-   * playlist without `EXT-X-ENDLIST` is what is wanted. A variant whose sound is a separate rendition is refused:
-   * two live tracks are not recorded and merged.
+   * playlist without `EXT-X-ENDLIST` is what is wanted. A variant that carries its own sound is preferred; when the
+   * sound is only in a separate rendition, the plan's [HlsPlan.audio] is that rendition's live playlist, recorded next
+   * to the video and merged into one file.
    */
   suspend fun planLive(url: String, context: RequestContext, choice: VariantChoice?): HlsPlanResult =
     withContext(Dispatchers.IO) { planBlocking(url, context, choice, live = true) }
@@ -230,7 +300,11 @@ internal class HlsPlanner(
       if (playlist.protectionSchemes != null) throw MediaRefusedException(ProbeFailure.DRM_PROTECTED, "DRM-protected HLS")
       val segments = playlist.segments.mapIndexedNotNull { index, segment ->
         if (isEncrypted(segment) || segment.initializationSegment?.let { isEncrypted(it) } == true) {
-          throw MediaRefusedException(ProbeFailure.DRM_PROTECTED, "encrypted HLS (EXT-X-KEY)")
+          val drm = hasDrm(segment) || segment.initializationSegment?.let { hasDrm(it) } == true
+          throw MediaRefusedException(
+            if (drm) ProbeFailure.DRM_PROTECTED else ProbeFailure.UNSUPPORTED_FORMAT,
+            if (drm) "encrypted HLS (EXT-X-KEY)" else "a live stream encrypted with AES-128 is not recorded",
+          )
         }
         // A gap is a segment the server does not have: it is missed, like one that left the window.
         if (segment.hasGapTag) return@mapIndexedNotNull null
@@ -264,6 +338,48 @@ internal class HlsPlanner(
   suspend fun confirmTrack(plan: HlsPlan, context: RequestContext, role: TrackRole): ProbeResult.Failure? =
     withContext(Dispatchers.IO) { confirmTrackBlocking(plan, context, role) }
 
+  /**
+   * What an audio-only stream saves as, read from its own first bytes: packed audio (ID3 + ADTS / MPEG audio) is the
+   * raw AAC or MP3 stream; fragmented MP4 whose init has a sound track and no picture is an M4A. Null for anything
+   * with a picture, and for audio inside MPEG-TS (not saved as audio). A read that fails is no verdict (null).
+   */
+  suspend fun audioOnlyKind(plan: HlsPlan, context: RequestContext): Container? =
+    withContext(Dispatchers.IO) { audioOnlyKindBlocking(plan, context) }
+
+  /**
+   * The audio container of a stream that is sound only, null for everything else. Only plans that can be audio are
+   * read: every variant sound only, or a media playlist enqueued directly whose segments are not named like MPEG-TS
+   * video (`.ts`) — so a plain video download makes no request beyond the ones it always made.
+   */
+  suspend fun audioOnlyContainer(plan: HlsPlan, context: RequestContext): Container? {
+    if (plan.live != null || plan.audio != null) return null
+    val maybeAudio = plan.audioOnly || (plan.variants.isEmpty() && !namedLikeTransportStream(plan))
+    return if (maybeAudio) audioOnlyKind(plan, context) else null
+  }
+
+  private fun namedLikeTransportStream(plan: HlsPlan): Boolean {
+    val first = plan.segments.firstOrNull() ?: return true
+    val name = first.media.url.substringBefore('?').substringAfterLast('/').lowercase()
+    // Subtitle playlists are refused by confirmMedia from the same first bytes: not read twice.
+    if (name.endsWith(".vtt") || name.endsWith(".webvtt") || name.endsWith(".srt") || name.endsWith(".ttml")) return true
+    return name.endsWith(".ts") && first.initIndex == null
+  }
+
+  private fun audioOnlyKindBlocking(plan: HlsPlan, context: RequestContext): Container? {
+    val first = plan.segments.firstOrNull() ?: return null
+    val init = first.initIndex?.let { plan.inits.getOrNull(it) }
+    val head = peek(init ?: first.media, plan.mediaPlaylistUrl, context, if (init != null) INIT_PEEK_BYTES else SEGMENT_PEEK_BYTES)
+      ?: return null
+    if (init == null) {
+      if (!HlsSegmentFormat.isPackedAudio(head)) return null
+      return (MediaSniffer.sniff(head, null, first.media.url, null) as? SniffResult.Supported)?.container
+        ?.takeIf { it == Container.AAC || it == Container.MP3 }
+    }
+    if (MediaSniffer.hasEncryptionEvidence(head)) return null
+    val handlers = MediaSniffer.trackHandlers(head)
+    return if (!handlers.isNullOrEmpty() && "soun" in handlers && "vide" !in handlers) Container.M4A else null
+  }
+
   private fun confirmTrackBlocking(plan: HlsPlan, context: RequestContext, role: TrackRole): ProbeResult.Failure? {
     val first = plan.segments.firstOrNull() ?: return null
     val init = first.initIndex?.let { plan.inits.getOrNull(it) }
@@ -274,6 +390,10 @@ internal class HlsPlanner(
     }
     val missing = if (role == TrackRole.AUDIO) ProbeFailure.AUDIO_TRACK_MISSING else ProbeFailure.VIDEO_TRACK_MISSING
     if (HlsSegmentFormat.isPackedAudio(head)) {
+      // F6: a recording appends segments as they come and has no per-segment ID3 clock to place packed audio by.
+      if (role == TrackRole.AUDIO && plan.live != null) {
+        return failure(ProbeFailure.UNSUPPORTED_FORMAT, null, "a live stream whose sound is packed audio cannot be recorded")
+      }
       return if (role == TrackRole.AUDIO) null else failure(missing, null, "audio-only stream (packed audio)")
     }
     val container = HlsSegmentFormat.containerOf(head)
@@ -307,12 +427,26 @@ internal class HlsPlanner(
   }
 
   /** The first bytes of [ref] (its byte range honoured), or null when the server does not hand them over. */
-  private fun peek(ref: HlsSegmentRef, playlistUrl: String, context: RequestContext, limit: Int): ByteArray? {
+  private fun peek(ref: HlsSegmentRef, playlistUrl: String, context: RequestContext, limit: Int): ByteArray? =
+    readyToSniff(ref, rawPeek(ref, playlistUrl, context, limit), context)
+
+  private fun rawPeek(ref: HlsSegmentRef, playlistUrl: String, context: RequestContext, limit: Int): ByteArray? {
     val (status, bytes) = peekOnce(ref.url, ref, context, limit)
     if (bytes != null || status !in AUTH_STATUS) return bytes
     // Token-auth CDNs expect the playlist's query on segments as well; the transfer does the same.
     val propagated = withParentQuery(ref.url, playlistUrl) ?: return null
     return peekOnce(propagated, ref, context, limit).second
+  }
+
+  /** What an AES-128 segment holds is in its decrypted bytes; a key that cannot be read is no verdict (null). */
+  private fun readyToSniff(ref: HlsSegmentRef, bytes: ByteArray?, context: RequestContext): ByteArray? {
+    val key = ref.key ?: return bytes
+    if (bytes == null) return null
+    return try {
+      HlsKeys.decryptPrefix(bytes, HlsKeys.fetchKey(http, key.url, context), key.iv).takeIf { it.isNotEmpty() }
+    } catch (e: java.io.IOException) {
+      null
+    }
   }
 
   /** The HTTP status (null when there was no response) and the bytes, when they are the start of [ref]. */
@@ -362,27 +496,31 @@ internal class HlsPlanner(
     if (master.sessionKeyDrmInitData.isNotEmpty()) {
       return refuse(ProbeFailure.DRM_PROTECTED, "stream declares a session key (DRM)")
     }
+    // An EXT-X-I-FRAME-STREAM-INF playlist (Media3 lists it as a variant flagged trick-play) holds only keyframes for
+    // seek thumbnails: never a quality to download or record (a frame every second or two, and no sound).
     val candidates = master.variants.mapNotNull { variant ->
+      if (variant.format.roleFlags and C.ROLE_FLAG_TRICK_PLAY != 0) return@mapNotNull null
       val absolute = resolve(sourceUrl, variant.url.toString()) ?: return@mapNotNull null
       Candidate(absolute, variant.format, needsAudioMux(master, variant), variant.audioGroupId).also {
         it.decodable = decoders.canDecode(it.format.codecs, it.width, it.height)
       }
     }
     if (candidates.isEmpty()) return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "multivariant playlist lists no variants")
+    // A playlist whose every variant is sound only (a radio stream, a podcast) is an audio file with several bitrates.
+    val audioStream = candidates.all { it.audioOnly }
+    if (audioStream) candidates.forEach { it.audioStream = true }
 
     // The quality the user picked is downloaded exactly, or refused with the reason — never swapped for another.
-    choice?.videoId?.let { wanted ->
-      val match = candidates.firstOrNull { it.url == wanted }
-        ?: candidates.firstOrNull { Redact.url(it.url) == Redact.url(wanted) }
-      if (match != null && !match.eligible) return refuse(ProbeFailure.UNSUPPORTED_FORMAT, whyNothingEligible(listOf(match)))
-      if (match != null && live && match.needsAudioMux) {
-        return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "a live stream with its sound in a separate rendition cannot be recorded")
-      }
+    val picked = choice?.videoId?.let { wanted ->
+      candidates.firstOrNull { it.url == wanted } ?: candidates.firstOrNull { Redact.url(it.url) == Redact.url(wanted) }
     }
-    // F6: a live recording takes one track, so only variants that carry their own sound are offered to it.
-    val pool = if (live) candidates.filter { !it.needsAudioMux } else candidates
-    if (pool.isEmpty()) {
-      return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "a live stream with its sound in a separate rendition cannot be recorded")
+    if (picked != null && !picked.eligible) return refuse(ProbeFailure.UNSUPPORTED_FORMAT, whyNothingEligible(listOf(picked)))
+    // F6: a live recording prefers variants that carry their own sound (one track to record). When every variant keeps
+    // its sound in a separate rendition (CMAF live: Dailymotion), or that is the quality picked, the video and the
+    // audio playlists are recorded side by side and merged, like a download's separate audio.
+    val pool = when {
+      !live || picked?.needsAudioMux == true -> candidates
+      else -> candidates.filter { !it.needsAudioMux }.ifEmpty { candidates }
     }
     val selected = select(pool, choice)
       ?: return refuse(ProbeFailure.UNSUPPORTED_FORMAT, whyNothingEligible(pool))
@@ -394,17 +532,22 @@ internal class HlsPlanner(
     }
     val playlist = media.playlist as? HlsMediaPlaylist
       ?: return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "variant is not a media playlist")
-    val variants = pool.sortedWith(BEST_FIRST).map { it.toProbeVariant(playlist.durationUs) }
+    // Playable qualities first (the first is the one offered as "Best"), then the ones this phone cannot decode.
+    val variants = pool.sortedWith(compareBy<Candidate> { !it.decodable }.then(BEST_FIRST)).map { it.toProbeVariant(playlist.durationUs) }
     val video = classify(sourceUrl, media.finalUrl, playlist, selected.toProbeVariant(playlist.durationUs), variants, live)
+    if (audioStream && video is HlsPlanResult.Ready) {
+      if (live) return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "a live audio stream is not recorded")
+      return HlsPlanResult.Ready(video.plan.copy(audioOnly = true))
+    }
     if (video !is HlsPlanResult.Ready || !selected.needsAudioMux) return video
-    if (live) return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "a live stream with its sound in a separate rendition cannot be recorded")
-    return withSeparateAudio(video.plan, sourceUrl, master, selected, context, choice)
+    return withSeparateAudio(video.plan, sourceUrl, master, selected, context, choice, live)
   }
 
   /**
    * The selected variant's sound lives in its own rendition playlist: pick the rendition (the one asked for, else the
    * group's DEFAULT, else AUTOSELECT, else the first), classify its media playlist like the video's (VOD,
-   * unencrypted, no gaps) and attach it. Discontinuities cannot be merged across separate tracks.
+   * unencrypted, no gaps — or, for a [live] recording, live like the video) and attach it. Discontinuities cannot be
+   * merged across separate tracks.
    */
   private fun withSeparateAudio(
     video: HlsPlan,
@@ -413,8 +556,10 @@ internal class HlsPlanner(
     selected: Candidate,
     context: RequestContext,
     choice: VariantChoice?,
+    live: Boolean = false,
   ): HlsPlanResult {
-    if (video.hasDiscontinuities) {
+    // A live window's past breaks are not the recording's: it follows the stream from now on (and notes its own).
+    if (video.hasDiscontinuities && !live) {
       return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "separate audio with discontinuities cannot be merged")
     }
     val renditions = master.audios.filter { it.groupId == selected.audioGroupId && it.url != null }
@@ -433,11 +578,11 @@ internal class HlsPlanner(
     }
     val playlist = fetched.playlist as? HlsMediaPlaylist
       ?: return refuse(ProbeFailure.AUDIO_TRACK_MISSING, "the audio rendition is not a media playlist")
-    val audio = when (val classified = classify(sourceUrl, fetched.finalUrl, playlist, selected = null, variants = emptyList())) {
+    val audio = when (val classified = classify(sourceUrl, fetched.finalUrl, playlist, selected = null, variants = emptyList(), live = live)) {
       is HlsPlanResult.Ready -> classified.plan
       is HlsPlanResult.Refused -> return classified
     }
-    if (audio.hasDiscontinuities) {
+    if (audio.hasDiscontinuities && !live) {
       return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "separate audio with discontinuities cannot be merged")
     }
     val info = ProbeAudioTrack(
@@ -473,8 +618,11 @@ internal class HlsPlanner(
     var discontinuities = false
     val firstDiscontinuity = playlist.segments.first().relativeDiscontinuitySequence
     for (segment in playlist.segments) {
-      if (isEncrypted(segment) || segment.initializationSegment?.let { isEncrypted(it) } == true) {
+      if (hasDrm(segment) || segment.initializationSegment?.let { hasDrm(it) } == true) {
         return refuse(ProbeFailure.DRM_PROTECTED, "encrypted HLS (EXT-X-KEY)")
+      }
+      if (live && (isEncrypted(segment) || segment.initializationSegment?.let { isEncrypted(it) } == true)) {
+        return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "a live stream encrypted with AES-128 is not recorded")
       }
       if (segment.hasGapTag && !live) return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "HLS playlist has missing segments")
       if (segment.relativeDiscontinuitySequence != firstDiscontinuity) discontinuities = true
@@ -482,6 +630,7 @@ internal class HlsPlanner(
         ?: return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "unusable segment URL")
       // A public playlist must not point the downloader at the user's own network.
       if (!http.allows(media.url)) return refuse(ProbeFailure.POLICY_BLOCKED, "segment on a non-public address")
+      if (media.key?.let { !http.allows(it.url) } == true) return refuse(ProbeFailure.POLICY_BLOCKED, "key on a non-public address")
       val initIndex = segment.initializationSegment?.let { init ->
         val initRef = ref(playlistUrl, init) ?: return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "unusable init URL")
         if (!http.allows(initRef.url)) return refuse(ProbeFailure.POLICY_BLOCKED, "segment on a non-public address")
@@ -521,13 +670,23 @@ internal class HlsPlanner(
   private fun isEncrypted(segment: HlsMediaPlaylist.SegmentBase): Boolean =
     segment.fullSegmentEncryptionKeyUri != null || segment.drmInitData != null
 
+  /** Protection this product does not open (SAMPLE-AES, FairPlay, Widevine…): an AES-128 identity key is not that. */
+  private fun hasDrm(segment: HlsMediaPlaylist.SegmentBase): Boolean = segment.drmInitData != null
+
   private fun ref(playlistUrl: String, segment: HlsMediaPlaylist.SegmentBase): HlsSegmentRef? {
     val url = resolve(playlistUrl, segment.url) ?: return null
     val ranged = segment.byteRangeLength != C.LENGTH_UNSET.toLong()
+    val keyUri = segment.fullSegmentEncryptionKeyUri
+    val key = if (keyUri == null) null else {
+      val keyUrl = resolve(playlistUrl, keyUri) ?: return null
+      // Media3 fills the IV from the media sequence number when the tag names none (RFC 8216 §5.2).
+      HlsKeyRef(keyUrl, HlsKeys.parseIv(segment.encryptionIV) ?: return null)
+    }
     return HlsSegmentRef(
       url = url,
       byteRangeOffset = if (ranged) segment.byteRangeOffset else null,
       byteRangeLength = if (ranged) segment.byteRangeLength else null,
+      key = key,
     )
   }
 
@@ -565,8 +724,15 @@ internal class HlsPlanner(
       }
     var decodable: Boolean = true
 
-    /** Separate audio no longer disqualifies a variant: its rendition is downloaded and merged in. */
-    val eligible: Boolean get() = !audioOnly && decodable
+    /** Every variant of the playlist is sound only: the stream is an audio file and these are its qualities. */
+    var audioStream: Boolean = false
+
+    /**
+     * Separate audio no longer disqualifies a variant: its rendition is downloaded and merged in. Nor does a codec this
+     * phone cannot decode (Dolby Vision, 10-bit HEVC at 4K60): the file is still the film, and plays on a device or
+     * player that has the decoder. Such a variant is offered after the playable ones and flagged ([decodable]).
+     */
+    val eligible: Boolean get() = !audioOnly || audioStream
 
     fun toProbeVariant(durationUs: Long): ProbeVariant = ProbeVariant(
       id = url,
@@ -577,18 +743,21 @@ internal class HlsPlanner(
       videoCodec = HlsCodecs.videoTokens(format.codecs).joinToString(",").ifBlank { null },
       needsAudioMux = needsAudioMux,
       estimatedBytes = bitrate?.let { estimateBytes(it, durationUs) },
-      decodable = decodable && !audioOnly,
+      decodable = decodable && (!audioOnly || audioStream),
     )
   }
 
   private fun select(candidates: List<Candidate>, choice: VariantChoice?): Candidate? {
-    val eligible = candidates.filter { it.eligible }
-    if (eligible.isEmpty()) return null
+    val savable = candidates.filter { it.eligible }
+    if (savable.isEmpty()) return null
 
+    // The quality the user picked is theirs, playable here or not.
     choice?.videoId?.let { wanted ->
-      eligible.firstOrNull { it.url == wanted }?.let { return it }
-      eligible.firstOrNull { Redact.url(it.url) == Redact.url(wanted) }?.let { return it }
+      savable.firstOrNull { it.url == wanted }?.let { return it }
+      savable.firstOrNull { Redact.url(it.url) == Redact.url(wanted) }?.let { return it }
     }
+    // Otherwise a quality this phone plays, when there is one.
+    val eligible = savable.filter { it.decodable }.ifEmpty { savable }
     val maxHeight = choice?.maxHeight
     if (maxHeight != null) {
       val fitting = eligible.filter { (it.height ?: 0) <= maxHeight }
@@ -668,7 +837,7 @@ internal class HlsPlanner(
       if (!looksLikePlaylist(bytes)) {
         val verdict = MediaSniffer.sniff(bytes, it.contentType, it.finalUrl, bytes.size.toLong())
         val reason = (verdict as? SniffResult.Unsupported)?.reason ?: ProbeFailure.UNSUPPORTED_FORMAT
-        return Fetched.Failed(failure(reason, null, "The link did not return an HLS playlist"))
+        return Fetched.Failed(failure(reason, null, NOT_A_PLAYLIST))
       }
       // Decided from the tags themselves, before and independently of parsing: Media3 records no trace of
       // SAMPLE-AES with an identity key or of FairPlay key formats, and a malformed DRM key line makes the
@@ -740,6 +909,9 @@ internal class HlsPlanner(
 
     private val AUTH_STATUS = setOf(401, 403)
 
+    /** The refusal of a link whose answer is not a playlist (an MPD, a file…). */
+    const val NOT_A_PLAYLIST = "The link did not return an HLS playlist"
+
     private val BEST_FIRST = compareByDescending<Candidate> { it.height != null }
       .thenByDescending { it.height ?: 0 }
       .thenByDescending { it.audioRank }
@@ -764,7 +936,7 @@ internal class HlsPlanner(
     fun toProbeResult(plan: HlsPlan): ProbeResult.Success = ProbeResult.Success(
       kind = if (plan.live != null) SourceKind.LIVE else SourceKind.HLS,
       finalUrl = plan.sourceUrl,
-      contentType = "application/vnd.apple.mpegurl",
+      contentType = if (plan.dashLive != null) "application/dash+xml" else "application/vnd.apple.mpegurl",
       // Separate tracks are merged into an MP4.
       container = if (plan.audio != null) Container.MP4 else plan.containerHint,
       sizeBytes = null,

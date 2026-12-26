@@ -286,7 +286,8 @@ function mapVariantToOption(
       ? { representationId: variant.representationId }
       : {}),
     ...(variant.audioSourceUrl ? { audioSourceUrl: variant.audioSourceUrl } : {}),
-    ...(streamType === 'HLS' && variant.isLive ? { isLive: true } : {}),
+    ...((streamType === 'HLS' || streamType === 'DASH') && variant.isLive ? { isLive: true } : {}),
+    ...(variant.notPlayableHere ? { notPlayableHere: true } : {}),
   };
 }
 

@@ -31,7 +31,8 @@ import { useTranslation, type TranslationKey } from '@/localization';
 import type { BrowserMediaStatusNotice } from './browser-download-presentation';
 import { toastForUserTriggeredDownloadOutcome } from './media-resolution-outcome';
 import { useBrowserMediaAction } from './useBrowserMediaAction';
-import { pageFileName } from './page-file';
+import { isPlainFileContentType, isPlainFileUrl, pageFileName, plainFilePageName } from './page-file';
+import { usePageContentTypes } from './page-content-types';
 import { saveUrlAsFile } from './save-as-file';
 
 const HORIZONTAL_INSET = 0;
@@ -110,6 +111,9 @@ function DetectingNotice({ label, color }: { label: string; color: string }) {
   );
 }
 
+/** How long a loaded page may take to report its type before its address decides (see `typeMissing`). */
+const PAGE_TYPE_WAIT_MS = 1500;
+
 export type BrowserMediaDownloadBarProps = {
   testID?: string;
   /** When true, suppress CTA (tab switcher owns presentation). */
@@ -138,6 +142,17 @@ export const BrowserMediaDownloadBar = memo(function BrowserMediaDownloadBar({
   const theme = useTheme();
   const { t } = useTranslation();
   const currentUrl = useBrowserStore((state) => state.currentUrl);
+  const pageContentType = usePageContentTypes((state) => (currentUrl ? state.byUrl[currentUrl] : undefined));
+  const isLoading = useBrowserStore((state) => state.isLoading);
+  // A loaded page that never said its type (its host blocks every script) is judged by its address — after a moment,
+  // so a web page with a file-like address (GitHub's README.md) never flashes the bar before its type arrives.
+  const [typeMissingFor, setTypeMissingFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (pageContentType || isLoading || !currentUrl) return undefined;
+    const timer = setTimeout(() => setTypeMissingFor(currentUrl), PAGE_TYPE_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [currentUrl, pageContentType, isLoading]);
+  const typeMissing = !pageContentType && !isLoading && currentUrl != null && typeMissingFor === currentUrl;
 
   const action = useBrowserMediaAction({
     onOpenQualitySheet: onRequestDownload,
@@ -273,8 +288,15 @@ export const BrowserMediaDownloadBar = memo(function BrowserMediaDownloadBar({
   const notice = presentation.statusNotice;
   // The page itself is a file VidoraX doesn't keep as a video (a WAV, a FLAC, an OGV…): Android's downloader saves it,
   // and Files lists it with everything else VidoraX downloaded.
-  const fileName = notice === 'UNSUPPORTED' ? pageFileName(currentUrl) : null;
-  if (!presentation.showCard && !toastVisible && !notice) {
+  // Or the page is a plain file the browser shows as it is (a .txt, a .json, a subtitle, an image): no video to find,
+  // so offer the file itself, as Chrome's Download button does.
+  const plainFile =
+    !presentation.showCard &&
+    !notice &&
+    (pageContentType ? isPlainFileContentType(pageContentType) : typeMissing && isPlainFileUrl(currentUrl));
+  const fileName =
+    notice === 'UNSUPPORTED' ? pageFileName(currentUrl) : plainFile ? plainFilePageName(currentUrl, pageContentType) : null;
+  if (!presentation.showCard && !toastVisible && !notice && !fileName) {
     return null;
   }
 

@@ -93,4 +93,11 @@ class DownloadFileNamesTest {
     assertEquals("text/plain", DownloadFileNames.mimeType("README", "text/plain; charset=utf-8", types))
     assertNull(DownloadFileNames.mimeType("blob", null, types))
   }
+
+  @Test fun aHashInTheNameIsReplacedSoTheSavedFileKeepsItsWholeName() {
+    // samples.ffmpeg.org/r3d/build%2312_2k-Dark-4200k-1-3.R3D was saved as "build": DownloadManager reads the name
+    // through a file:// URI, where `#` starts a fragment.
+    assertEquals("build_12_2k-Dark-4200k-1-3.R3D", name("https://samples.ffmpeg.org/r3d/build%2312_2k-Dark-4200k-1-3.R3D"))
+    assertEquals("track_1.mp3", name("https://x.org/get?id=1", "attachment; filename=\"track#1.mp3\"", "audio/mpeg"))
+  }
 }

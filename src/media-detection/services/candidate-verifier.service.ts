@@ -27,6 +27,8 @@ export type VerifyCandidateOptions = {
   signal?: AbortSignal;
   /** A `.ts` file the user opened: its name never makes it an HLS segment. */
   transportStreamFile?: boolean;
+  /** A pasted or shared link: its path never makes it a thumbnail. */
+  userRequested?: boolean;
 };
 
 /**
@@ -36,7 +38,7 @@ export async function verifyMediaCandidate(
   url: string,
   options?: VerifyCandidateOptions,
 ): Promise<CandidateVerification> {
-  if (!isSafeMediaUrl(url) || isFalsePositive({ url, transportStreamFile: options?.transportStreamFile })) {
+  if (!isSafeMediaUrl(url) || isFalsePositive({ url, transportStreamFile: options?.transportStreamFile, userRequested: options?.userRequested })) {
     return reject(url, 'unsafe_or_false_positive');
   }
 

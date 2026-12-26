@@ -21,6 +21,7 @@ import com.vidorax.media.runner.BackgroundDownloads
 import com.vidorax.media.runner.DownloadNotificationText
 import com.vidorax.media.transfer.HlsTransfer
 import com.vidorax.media.transfer.ProgressiveTransfer
+import com.vidorax.media.analyze.BrowserIdentity
 
 /**
  * The single place the module obtains the download engine, as one process-wide instance wired to the shared
@@ -39,15 +40,17 @@ object DownloadEngineProvider {
 
   private fun build(context: Context): DownloadEngine {
     val services = MediaServices.get(context)
-    val http = HttpClient.create()
+    // A link with no page behind it (pasted, shared) is fetched as the browser tab would fetch it.
+    val http = HttpClient.create(defaultUserAgent = { BrowserIdentity.userAgent(context) })
     val planner = HlsPlanner(http, AndroidDecoderSupport)
-    val probe = Probe(http, planner, DashPlanner(http, AndroidDecoderSupport))
+    val dashPlanner = DashPlanner(http, AndroidDecoderSupport)
+    val probe = Probe(http, planner, dashPlanner)
     val settings = readSettings(context)
     DownloadNotificationText.language = settings.language
     val engine = DownloadEngine(
       store = SqliteDownloadStore(services.database),
       prober = RealProber(probe),
-      hls = RealHlsDownloads(planner, HlsTransfer(http)),
+      hls = RealHlsDownloads(planner, HlsTransfer(http), dashPlanner),
       dash = RealDashDownloads(probe),
       split = RealSplitDownloads(probe),
       // Lossless remux/merge with Media3's muxers; re-encoding only through the platform codecs (Transformer).

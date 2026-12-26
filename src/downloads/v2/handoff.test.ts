@@ -188,6 +188,20 @@ describe('browser CTA → v2 DownloadEngine', () => {
     }
   });
 
+  test('5b: an audio file the user pasted is handed to the engine as a progressive download', async () => {
+    for (const container of ['mp3', 'ogg', 'opus', 'flac', 'wav', 'm4a', 'aac'] as const) {
+      const option = qualityOption({
+        streamType: 'AUDIO', isAudioOnly: true, mediaType: 'audio', container, hasVideo: false,
+        sourceUrl: `https://cdn.example/a/track.${container}`,
+      });
+      const h = harness();
+      const result = await handOffVerifiedVariant({ ...variant, option, variantKey: option.sourceUrl }, h.deps);
+      assert.equal(result.ok, true, container);
+      assert.equal(h.enqueued.length, 1, container);
+      assert.equal(h.enqueued[0]!.kind, 'progressive', container);
+    }
+  });
+
   test('a progressive variant is never re-probed at tap time (Phase 10 stays)', async () => {
     const h = harness();
     await handOffVerifiedVariant({ ...variant, option: qualityOption(), variantKey: 'k1' }, h.deps);

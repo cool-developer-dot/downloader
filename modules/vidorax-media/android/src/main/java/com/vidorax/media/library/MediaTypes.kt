@@ -25,6 +25,17 @@ internal object MediaTypes {
   private val WAV = MediaType("audio/wav", Container.UNKNOWN, "wav")
   private val OGG = MediaType("audio/ogg", Container.UNKNOWN, "ogg")
 
+  /** The audio files a download can save: each with its own container (the imports above keep UNKNOWN). */
+  private val AUDIO_DOWNLOADS = listOf(
+    MediaType("audio/mpeg", Container.MP3, "mp3"),
+    MediaType("audio/mp4", Container.M4A, "m4a"),
+    MediaType("audio/aac", Container.AAC, "aac"),
+    MediaType("audio/ogg", Container.OGG, "ogg"),
+    MediaType("audio/opus", Container.OPUS, "opus"),
+    MediaType("audio/flac", Container.FLAC, "flac"),
+    MediaType("audio/wav", Container.WAV, "wav"),
+  ).associateBy { it.container }
+
   private val ALL = listOf(MP4, WEBM, MOV, AVI, WMV, MKV, TS, FLV, THREE_GP, THREE_G2, MPEG_PS, M4A, MP3, AAC, WAV, OGG)
 
   private val byExtension: Map<String, MediaType> =
@@ -59,8 +70,8 @@ internal object MediaTypes {
   /** Null when the file name has no known audio or video extension. */
   fun forFileName(name: String): MediaType? = byExtension[extensionOf(name)]
 
-  /** The canonical video media type for a container, or null for UNKNOWN/audio-only containers. */
-  fun forContainer(container: Container): MediaType? = byContainer[container]
+  /** The canonical media type for a container (video, or one of the audio files a download saves), else null. */
+  fun forContainer(container: Container): MediaType? = byContainer[container] ?: AUDIO_DOWNLOADS[container]
 
   /** Null for unknown or non-media MIME types. Parameters such as `; codecs=...` are ignored. */
   fun forMimeType(mimeType: String): MediaType? =

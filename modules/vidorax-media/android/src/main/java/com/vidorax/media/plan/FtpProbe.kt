@@ -1,6 +1,7 @@
 package com.vidorax.media.plan
 
 import com.vidorax.media.model.Container
+import com.vidorax.media.model.isAudio
 import com.vidorax.media.model.ProbeFailure
 import com.vidorax.media.model.ProbeResult
 import com.vidorax.media.model.RequestContext
@@ -54,7 +55,7 @@ internal class FtpProbe(private val connector: FtpConnector = FtpConnector()) {
     val verdict = MediaSniffer.sniff(prefix, null, url.withoutUserInfo, size)
     if (verdict is SniffResult.Unsupported) return failure(verdict.reason, null, verdict.detail)
     verdict as SniffResult.Supported
-    if (MediaSniffer.isAudioOnly(prefix)) {
+    if (!verdict.container.isAudio && MediaSniffer.isAudioOnly(prefix)) {
       return failure(ProbeFailure.UNSUPPORTED_FORMAT, null, "Audio only: the file has no video track")
     }
     if (size == null && (verdict.container == Container.TS ||
