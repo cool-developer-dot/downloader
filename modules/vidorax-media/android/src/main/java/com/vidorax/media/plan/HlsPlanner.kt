@@ -535,7 +535,8 @@ internal class HlsPlanner(
     // A live playlist lists only its last minutes: a size worked out from them would be made up.
     val sizedUs = playlist.durationUs.takeUnless { live }
     // Playable qualities first (the first is the one offered as "Best"), then the ones this phone cannot decode.
-    val variants = pool.sortedWith(compareBy<Candidate> { !it.decodable }.then(BEST_FIRST)).map { it.toProbeVariant(sizedUs) }
+    // A video's sound-only variant is not listed: picked, it would be refused ([Candidate.eligible]).
+    val variants = pool.filter { it.eligible }.sortedWith(compareBy<Candidate> { !it.decodable }.then(BEST_FIRST)).map { it.toProbeVariant(sizedUs) }
     val video = classify(sourceUrl, media.finalUrl, playlist, selected.toProbeVariant(sizedUs), variants, live)
     if (audioStream && video is HlsPlanResult.Ready) {
       if (live) return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "a live audio stream is not recorded")

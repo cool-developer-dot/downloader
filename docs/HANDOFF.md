@@ -3221,12 +3221,16 @@ Metaspace. Checked on the Galaxy A17 with that build:
   were held against a size extrapolated from the finished ones (`HlsTransfer.atLeastFor`), and the row never moved back
   (`nextRunningPercent`). *Sound-only DASH* whose file has a general MP4 brand (`mp42`) was refused (`Probe.soundTrack`).
   *Live HLS qualities* showed a size worked out from the playlist's last minutes. *Songs from a link* were all named
-  "Download" (`directMediaFileTitle`), and their sheet said "Video detected". Watched links kept "Watching…" after Stop.
+  "Download" (`directMediaFileTitle`), and their sheet said "Video detected"; sound-only DASH and HLS were listed as a
+  video too (`normalize.ts` now goes by the container). Watched links kept "Watching…" after Stop. *A video's sound-only
+  HLS variant* was listed as "Original Quality" and refused when picked (`HlsPlanner` lists only what can be saved).
+- **Also works:** a plain file sent to Android's own downloads leaves the tab loaded (`onSystemDownload`); subtitles of
+  an HLS stream are saved, shown by the player on time, and can be exported.
 - **Known:** a live recording with separate sound can start with a few silent seconds (the two playlists' live edges
   differ); picture and sound stay in step.
 - **Gates:** tsc 0, eslint 0 errors, JS 3,321/3,321, Android unit tests 1,335 (vidorax-media) and 194 (vidorax-web).
-- **Not checked yet:** `onSystemDownload`, subtitles fetched with the browser's name, and the forward swipe (#45), which
-  needs Android's swipe navigation (the A17 uses three buttons).
+- **Not checked yet:** subtitles from a server that refuses non-browsers (the code sends the browser's name; no such public
+  stream was at hand), and the forward swipe (#45), which needs Android's swipe navigation (the A17 uses three buttons).
 
 ## 5. How to resume
 

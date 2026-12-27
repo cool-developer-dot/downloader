@@ -357,6 +357,8 @@ describe('Phase 12B — DASH is classified by the native engine, never by a Java
     const picked = normalizeAnalysisToSelection(analysis).options[0]!;
     assert.equal(picked.container, 'm4a');
     assert.equal(picked.label, 'M4A · 131 kbps', 'the format and its bitrate, never a resolution');
+    assert.equal(picked.isAudioOnly, true, 'listed under Audio, not as a video quality');
+    assert.equal(picked.hasVideo, false);
     const decision = buildV2EnqueueRequest({ option: picked, title: 'Radio', pageUrl: media.pageUrl, thumbnailUrl: null, requestContext });
     assert.equal(decision.ok, true);
     assert.equal(decision.ok ? decision.request.kind : null, 'dash');

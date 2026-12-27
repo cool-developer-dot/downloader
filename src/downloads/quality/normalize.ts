@@ -9,6 +9,8 @@ import type {
   MediaAnalysisVariant,
 } from '../../api/types';
 
+import { AUDIO_FORMAT_CONTAINERS } from '../analyze/format';
+
 import type {
   AnalyzedMediaSelection,
   DownloadQualityOption,
@@ -188,9 +190,11 @@ function mapVariantToOption(
     typeof variant.videoCodec === 'string' ? variant.videoCodec : null;
   const audioCodec =
     typeof variant.audioCodec === 'string' ? variant.audioCodec : null;
+  const container = variant.container || analysis.container || 'unknown';
+  // A sound-only HLS or DASH stream says so by its container: its codecs are not always known here.
   const isAudioOnly =
     streamType === 'AUDIO' ||
-    (videoCodec == null && audioCodec != null && height == null);
+    (height == null && (AUDIO_FORMAT_CONTAINERS.has(container) || (videoCodec == null && audioCodec != null)));
 
   const flags = deriveStreamFlags(streamType, isAudioOnly);
   const sizes = estimatedSizeToFileSize(variant.estimatedFileSize, null);
@@ -198,7 +202,6 @@ function mapVariantToOption(
     typeof variant.frameRate === 'number' && variant.frameRate > 0
       ? variant.frameRate
       : null;
-  const container = variant.container || analysis.container || 'unknown';
   const label =
     (typeof variant.label === 'string' && variant.label.trim()) ||
     buildQualityLabel({

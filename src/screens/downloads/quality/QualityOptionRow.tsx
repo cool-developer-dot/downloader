@@ -29,7 +29,8 @@ export function qualityRowTitle(option: DownloadQualityOption, kbps: (value: num
   if (option.isAudioOnly) {
     const bitrate = option.audioBitrate ?? option.averageBitrate ?? option.bitrate;
     const rate = typeof bitrate === 'number' && Number.isFinite(bitrate) && bitrate > 0 ? kbps(Math.round(bitrate / 1000)) : null;
-    return rate ? `${option.label} · ${rate}` : option.label;
+    // A sound-only stream's label already carries its bitrate.
+    return rate && !/\d kbps$/.test(option.label) ? `${option.label} · ${rate}` : option.label;
   }
   const format = formatStreamPresentation(option);
   return format && format !== option.label ? `${option.label} · ${format}` : option.label;

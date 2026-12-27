@@ -271,7 +271,8 @@ export function stableVariantId(parts: string[]): string {
   return `v_${(hash >>> 0).toString(16)}`;
 }
 
-const AUDIO_FORMAT_CONTAINERS = new Set<string>(['mp3', 'm4a', 'aac', 'ogg', 'opus', 'flac', 'wav']);
+/** Formats that hold sound only. */
+export const AUDIO_FORMAT_CONTAINERS: ReadonlySet<string> = new Set<string>(['mp3', 'm4a', 'aac', 'ogg', 'opus', 'flac', 'wav']);
 
 export function buildQualityLabel(input: {
   height?: number | null;

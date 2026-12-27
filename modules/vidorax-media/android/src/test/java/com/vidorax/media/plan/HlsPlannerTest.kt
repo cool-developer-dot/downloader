@@ -528,6 +528,7 @@ class HlsPlannerTest {
     playlist("/mx/v.m3u8", "#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXTINF:4.0,\ns0.ts\n#EXT-X-ENDLIST\n")
     val planned = plan("/mx/master.m3u8")
     assertTrue(planned is HlsPlanResult.Ready && !planned.plan.audioOnly && planned.plan.selected?.height == 360)
+    assertEquals("only the video is listed", listOf(360), ready(planned).variants.map { it.height })
   }
 
   @Test fun aVariantThisDeviceCannotDecodeIsSkipped() {
