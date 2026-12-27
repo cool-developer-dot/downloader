@@ -19,8 +19,10 @@
 import * as Linking from 'expo-linking';
 import { Platform } from 'react-native';
 
+import { noteArrival } from '@/ads/arrival';
 import { afterNavigationContainerReady } from '@/bootstrap/after-navigation-ready';
 import { isBrowserWebLink } from '@/browser/services/incoming-link';
+import { allowedOutsideLink } from '@/navigation/helpers/outside-link';
 import { isIncomingFileLink } from '@/player/external-media';
 
 export function redirectSystemPath({
@@ -33,6 +35,8 @@ export function redirectSystemPath({
   if (Platform.OS === 'web') {
     return path;
   }
+  // A link of any kind brought the user here: no ad gets in its way.
+  noteArrival();
 
   // A file opened with VidoraX ("Open with" → content:// or file://) is not a route either: the VidoraMedia module
   // hands it to the player as a token (IncomingMediaHost). Routing it would stack a second app tree, as above.
@@ -42,9 +46,11 @@ export function redirectSystemPath({
     return initial ? afterNavigationContainerReady().then(() => Linking.createURL('/')) : null;
   }
 
+  // Expo's own links (a development build opening its server) only exist while developing.
+  const allowed = __DEV__ ? path : allowedOutsideLink(path);
   if (!initial) {
-    return path;
+    return allowed;
   }
 
-  return afterNavigationContainerReady().then(() => path);
+  return afterNavigationContainerReady().then(() => allowed ?? Linking.createURL('/'));
 }

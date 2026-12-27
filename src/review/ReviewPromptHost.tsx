@@ -2,6 +2,7 @@ import { usePathname } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
+import { fullScreenAdJustShown } from '@/ads/ads';
 import { useAppLockStore } from '@/security/app-lock';
 import { selectInFlightDownloadCount, useDownloadsStore } from '@/store/downloads';
 
@@ -46,6 +47,7 @@ export function ReviewPromptHost(): null {
     // Wait until the user has stayed on the list for a moment; any change re-arms this timer.
     const wait = Math.max(0, REVIEW_ROUTE_SETTLE_MS - (Date.now() - route.current.since)) + 100;
     const timer = setTimeout(() => {
+      if (fullScreenAdJustShown(Date.now())) return;
       // Everything is read again at fire time: the moment must still be calm now, not when the timer was set.
       void requestInAppReviewIfCalm({
         appActive: AppState.currentState === 'active',

@@ -3,6 +3,7 @@ import { afterEach, describe, test } from 'node:test';
 
 import {
   createAppLockLeaveController,
+  expectedSystemScreenGraceMs,
   isExpectingSystemScreen,
   resetExpectedSystemScreenForTests,
   SYSTEM_SCREEN_GRACE_MS,
@@ -149,5 +150,33 @@ describe('App Lock grace for system screens VidoraX opened (fix/app-lock-grace)'
     release();
     await outer;
     assert.equal(isExpectingSystemScreen(), false);
+  });
+});
+
+describe('a screen that stays longer than a picker (an ad)', () => {
+  test('its own grace holds while it is open, and the usual one returns with it closed', async () => {
+    let close = () => {};
+    const shown = withExpectedSystemScreen(() => new Promise<void>((resolve) => (close = resolve)), 90_000);
+    assert.equal(expectedSystemScreenGraceMs(), 90_000);
+    let now = 0;
+    let locks = 0;
+    const controller = createAppLockLeaveController({
+      lock: () => (locks += 1),
+      isExpecting: isExpectingSystemScreen,
+      now: () => now,
+      schedule: () => 1,
+      clear: () => {},
+      graceMs: expectedSystemScreenGraceMs,
+    });
+    controller.onChange('active', 'background');
+    now = 60_000;
+    close();
+    await shown;
+    assert.equal(expectedSystemScreenGraceMs(), SYSTEM_SCREEN_GRACE_MS);
+    controller.onChange('background', 'active');
+    assert.equal(locks, 0, 'the ad was left within its own grace');
+
+    controller.onChange('active', 'background');
+    assert.equal(locks, 1, 'any other trip locks at once again');
   });
 });

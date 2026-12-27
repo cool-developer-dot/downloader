@@ -8,6 +8,7 @@ import {
   type ListRenderItem,
 } from 'react-native';
 
+import { AdBanner } from '@/ads';
 import { Box } from '@/components/base/Box';
 import { Text } from '@/components/base/Text';
 import { EmptyState } from '@/components/common/EmptyState';
@@ -26,6 +27,7 @@ import {
 import type { PlaybackSummary } from '@/playback/domain/merge';
 import { clampProgressPercent } from '@/playback/domain/progress';
 import { usePlaybackHistoryInfiniteQuery } from '@/playback/hooks';
+import { useMiniPlayerVisible } from '@/screens/player/mini';
 import {
   selectDownloadCatalogIdentityRevision,
   selectDownloadRow,
@@ -121,6 +123,8 @@ const WatchHistoryRow = memo(function WatchHistoryRow({
 });
 
 export const WatchHistoryScreen = memo(function WatchHistoryScreen() {
+  // It floats over the end of this list, and nothing may cover an ad.
+  const miniPlayer = useMiniPlayerVisible();
   const theme = useTheme();
   const { t } = useTranslation();
   const {
@@ -248,7 +252,9 @@ export const WatchHistoryScreen = memo(function WatchHistoryScreen() {
           ListFooterComponent={
             isFetchingNextPage ? (
               <ActivityIndicator style={{ marginVertical: 16 }} />
-            ) : null
+            ) : miniPlayer ? null : (
+              <AdBanner />
+            )
           }
         />
       )}

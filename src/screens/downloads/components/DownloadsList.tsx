@@ -6,6 +6,7 @@ import {
   type SectionListRenderItem,
 } from 'react-native';
 
+import { AdBanner } from '@/ads';
 import { ds } from '@/design';
 import { useQueueOrderStore } from '@/downloads/v2/queue-order-store';
 
@@ -115,11 +116,14 @@ export const DownloadsList = memo(function DownloadsList({
 
   const footer = useMemo(
     () => (
-      <DownloadFooterLoader
-        loading={loadingMore}
-        hasMore={hasMore}
-        visible={orderedIds.length > 0 || sections.length > 0}
-      />
+      <>
+        <DownloadFooterLoader
+          loading={loadingMore}
+          hasMore={hasMore}
+          visible={orderedIds.length > 0 || sections.length > 0}
+        />
+        {orderedIds.length > 0 || sections.length > 0 ? <AdBanner /> : null}
+      </>
     ),
     [hasMore, loadingMore, orderedIds.length, sections.length],
   );

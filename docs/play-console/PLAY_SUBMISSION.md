@@ -67,7 +67,7 @@ PLAYER
 • Resumes where you left off
 
 PRIVATE BY DESIGN
-• No account, no ads, no tracking
+• No account needed
 • Your downloads, history, bookmarks and settings stay on your device
 • Optional PIN App Lock
 
@@ -87,12 +87,12 @@ Please only download content you own or have permission to save. VidoraX does no
 | Section | Answer |
 | --- | --- |
 | Privacy policy | `https://stalwart-elf-2d4d21.netlify.app/` |
-| Ads | **No**, the app contains no ads |
+| Ads | **Yes**, from the first version with AdMob (see "Ads" below). Up to 1.3.4: No |
 | App access | **All functionality is available without special access** (no login; App Lock is optional and set by the user) |
 | Target audience | **18 and over** only. Not designed for children; no appeal to children |
 | Content rating | IARC questionnaire (see below) |
 | Data safety | See below: no data collected, no data shared |
-| Advertising ID | **No**, the app does not use the advertising ID (`AD_ID` is absent from the final manifest) |
+| Advertising ID | **Yes** from the first version with AdMob: *Advertising or marketing*, *Analytics*, *Fraud prevention* (Google's ads library adds `AD_ID`). Up to 1.3.4: No |
 | Government app | No |
 | Financial features | None |
 | Health | None |
@@ -158,6 +158,24 @@ their own Wi-Fi, with a password shown on the phone). Wrong-PIN photos (camera) 
 and are not in any backup. The privacy policy names all four; **the policy on the website must get the same
 sentences before the release** (`remoteControl.privacyP4`, `filesGuide.selfiePrivacy`, `downloadSignIn.policy`,
 `imageText.privacy`).
+
+### Ads: the first version with AdMob (HANDOFF §4.64) — answers CHANGE
+
+Google's ads library collects and **shares** data
+([Google's disclosure](https://developers.google.com/admob/android/privacy/play-data-disclosure)). Submit these together
+with the build that has ads, not before:
+
+- **Ads** → Yes. **Advertising ID** → Yes: *Advertising or marketing*, *Analytics*, *Fraud prevention, security, and compliance*.
+- **Data safety**: *collect or share* → Yes; encrypted in transit → Yes; a way to ask for deletion → No. Each type below:
+  **Collected and shared**, required, purposes *Advertising or marketing*, *Analytics*, *Fraud prevention*:
+  - Location → Approximate location (from the IP address)
+  - App activity → App interactions (this also covers Cast's logs, above)
+  - App info and performance → Crash logs, Diagnostics
+  - Device or other IDs
+- **Privacy policy on the website** → the same words as `privacy.sections.thirdParties.p4` / `p5` and `howUsed.itemAds`.
+- **Store listing** (en and ur): the live text and screenshot 7 still say "no ads, no tracking". Replace both
+  (`STORE_LISTING_v2.md`, `scripts/store/captions_pro.json` are already changed; the picture must be made again).
+- **Content rating**: no new answer; ads are limited to rating PG in the code.
 
 ## Permission declarations
 

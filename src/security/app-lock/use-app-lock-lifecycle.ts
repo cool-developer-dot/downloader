@@ -2,11 +2,11 @@ import { useEffect, useRef } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 
 import { useAppLockStore } from './app-lock.store';
-import { createAppLockLeaveController, isExpectingSystemScreen } from './expected-system-screen';
+import { createAppLockLeaveController, expectedSystemScreenGraceMs, isExpectingSystemScreen } from './expected-system-screen';
 
 /**
  * Locks immediately when the app leaves the active foreground while App Lock is enabled — except while a system
- * picker or permission prompt VidoraX opened itself is in front: then a return within 30 seconds stays unlocked
+ * picker or permission prompt VidoraX opened itself is in front: then a return within 30 seconds (90 for an ad) stays unlocked
  * (`expected-system-screen.ts`). Separate from the download AppState bus — UI privacy only.
  */
 export function useAppLockLifecycle(): void {
@@ -23,6 +23,7 @@ export function useAppLockLifecycle(): void {
     const controller = createAppLockLeaveController({
       lock,
       isExpecting: isExpectingSystemScreen,
+      graceMs: expectedSystemScreenGraceMs,
       now: Date.now,
       schedule: (run, ms) => setTimeout(run, ms),
       clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),

@@ -19,6 +19,7 @@ import { router as appRouter, useFocusEffect, useLocalSearchParams, useNavigatio
 import type { VideoView } from 'expo-video';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { usePlayerAdBreak } from '@/ads';
 import { Box } from '@/components/base/Box';
 import { Text } from '@/components/base/Text';
 import { SafeAreaScreen } from '@/components/common/SafeAreaScreen';
@@ -85,6 +86,7 @@ import {
   pictureInPictureSupported,
   subscribeActivityStopped,
 } from '@/player/picture-in-picture';
+import { isMovedToPrivate } from '@/privacy/private-media-guard';
 import { externalMediaId, externalTokenOf, knownIncomingMedia } from '@/player/external-media';
 import { isStreamMediaId } from '@/player/remote-stream';
 import { useSeekPreview } from '@/player/use-seek-preview';
@@ -624,17 +626,30 @@ const PlayerSessionView = memo(function PlayerSessionView({
   // Leaving collapses the Player into the mini player: the session keeps playing (same player, same position). A failed
   // session has nothing to continue, so it ends here (closing it reports the exit position and releases the player).
   const sessionFailed = session.error != null;
+  // Ads: the way out of the Player is the one place for a full-screen ad, and only with nothing playing on.
+  const kids = useKidsMode((state) => state.on);
+  const adsAllowed = !kids && !isMovedToPrivate(activeMediaId);
+  const adBreak = usePlayerAdBreak(adsAllowed);
+  const stillPlaying = session.isPlaying || castOn;
+  const leavingRef = useRef(false);
   const leavePlayer = useCallback(async () => {
+    if (leavingRef.current) {
+      return;
+    }
+    leavingRef.current = true;
     if (sessionFailed) {
       closePlayerSession(sessionKey);
     }
-    await restorePresentation();
+    // Whatever fails here, Back still leaves.
+    await restorePresentation().catch(() => undefined);
+    await adBreak({ adsAllowed, stillPlaying, failed: sessionFailed, fromOtherApp: incomingToken != null });
+    leavingRef.current = false;
     if (router.canGoBack()) {
       router.back();
     } else {
       router.replace('/library');
     }
-  }, [restorePresentation, router, sessionFailed, sessionKey]);
+  }, [adBreak, adsAllowed, incomingToken, restorePresentation, router, sessionFailed, sessionKey, stillPlaying]);
 
   const onChromeBack = useCallback(() => {
     if (jumpOpen || seekIntervalOpen || optionsOpen || displaySheet || subtitleSheet || p8Sheet) {
@@ -1424,7 +1439,6 @@ const PlayerSessionView = memo(function PlayerSessionView({
   // #692: the full-screen buttons the user chose (nothing saved: all of them, in today's places).
   const topBarButtons = useMemo(() => fullscreenTopButtons(controlsLayout), [controlsLayout]);
   const videoButtons = useMemo(() => fullscreenVideoButtons(controlsLayout), [controlsLayout]);
-  const kids = useKidsMode((state) => state.on);
   const dockButtons = useMemo(() => fullscreenDockButtons(controlsLayout), [controlsLayout]);
 
   const openOptions = useCallback(() => {

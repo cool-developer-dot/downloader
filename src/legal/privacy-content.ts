@@ -41,6 +41,7 @@ export const privacyDocument: LegalDocument = {
         'privacy.sections.howUsed.itemSync',
         'privacy.sections.howUsed.itemSecurity',
         'privacy.sections.howUsed.itemImprove',
+        'privacy.sections.howUsed.itemAds',
       ],
     },
     {
@@ -62,6 +63,9 @@ export const privacyDocument: LegalDocument = {
         'privacy.sections.thirdParties.p3',
         // #281 Copy text from image.
         'imageText.privacy',
+        // Google AdMob (HANDOFF §4.64); the page on the website must say the same.
+        'privacy.sections.thirdParties.p4',
+        'privacy.sections.thirdParties.p5',
       ],
     },
     {

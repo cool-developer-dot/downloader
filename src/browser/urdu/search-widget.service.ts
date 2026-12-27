@@ -1,5 +1,6 @@
 import { getVidoraWeb, isVidoraWebAvailable } from '@modules/vidorax-web';
 
+import { noteArrival } from '@/ads/arrival';
 import { BROWSER_HOMEPAGE } from '@/browser/constants';
 import { requestAddressBarFocus } from '@/browser/services/address-bar-focus';
 import { scanQrCode } from '@/browser/share-qr/share-qr.service';
@@ -71,13 +72,19 @@ export function ensureHomeWidgetHandling(): void {
     // Older native build.
   }
   try {
-    web.addListener('onSearchWidget', () => openSearchTab());
+    web.addListener('onSearchWidget', () => {
+      noteArrival();
+      openSearchTab();
+    });
   } catch {
     // Older native build.
   }
   try {
     if (web.consumeQrWidgetTap?.()) openScanner();
-    if (web.consumeQrWidgetTap) web.addListener('onQrWidget', () => openScanner());
+    if (web.consumeQrWidgetTap) web.addListener('onQrWidget', () => {
+      noteArrival();
+      openScanner();
+    });
   } catch {
     // Older native build.
   }

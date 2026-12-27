@@ -24,11 +24,15 @@ export const APP_LOCK_SALT_BYTES = 16 as const;
 export const APP_LOCK_DERIVE_CONTEXT_PIN = 'pin' as const;
 export const APP_LOCK_DERIVE_CONTEXT_RECOVERY = 'recovery' as const;
 
-/** PIN failure delays (ms). Attempts 1–4: none; then progressive to 30s cap. */
+/**
+ * PIN failure delays (ms). Attempts 1–4: none; then 10 s, 20 s, 30 s, and from the tenth on 5 minutes each: trying all
+ * 10,000 PINs takes over a month. The recovery code and the fingerprint are not held up by it.
+ */
 export const APP_LOCK_PIN_THROTTLE_DELAYS_MS = {
   after5: 10_000,
   after6: 20_000,
   after7Plus: 30_000,
+  after10Plus: 5 * 60_000,
 } as const;
 
 export const APP_LOCK_PIN_THROTTLE_SOFT_THRESHOLD = 5 as const;
@@ -38,6 +42,8 @@ export const APP_LOCK_RECOVERY_THROTTLE_DELAYS_MS = {
   after5: 10_000,
   after6: 20_000,
   after7Plus: 30_000,
+  /** 26 random characters need no longer wait. */
+  after10Plus: 30_000,
 } as const;
 
 export const APP_LOCK_RECOVERY_THROTTLE_SOFT_THRESHOLD = 5 as const;

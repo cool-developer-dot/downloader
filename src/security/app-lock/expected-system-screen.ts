@@ -12,25 +12,35 @@
 /** How long VidoraX may be away behind a system screen it opened without App Lock relocking. */
 export const SYSTEM_SCREEN_GRACE_MS = 30_000;
 
-let open = 0;
+/** The grace of each system screen that is open (or about to be). */
+let open: { graceMs: number }[] = [];
 
-/** Runs `show` (which opens a system screen) so leaving for that screen starts the grace window, not a lock. */
-export async function withExpectedSystemScreen<T>(show: () => Promise<T>): Promise<T> {
-  open += 1;
+/**
+ * Runs `show` (which opens a system screen) so leaving for that screen starts the grace window, not a lock. `graceMs`
+ * is for a screen that by its nature stays longer than a picker does (an ad's video).
+ */
+export async function withExpectedSystemScreen<T>(show: () => Promise<T>, graceMs = SYSTEM_SCREEN_GRACE_MS): Promise<T> {
+  const screen = { graceMs };
+  open.push(screen);
   try {
     return await show();
   } finally {
-    open = Math.max(0, open - 1);
+    open = open.filter((other) => other !== screen);
   }
 }
 
 /** True while a system screen VidoraX opened is (or is about to be) in front. */
 export function isExpectingSystemScreen(): boolean {
-  return open > 0;
+  return open.length > 0;
+}
+
+/** The grace window of the screen that is open now: the longest, should there be more than one. */
+export function expectedSystemScreenGraceMs(): number {
+  return open.length > 0 ? Math.max(...open.map((screen) => screen.graceMs)) : SYSTEM_SCREEN_GRACE_MS;
 }
 
 export function resetExpectedSystemScreenForTests(): void {
-  open = 0;
+  open = [];
 }
 
 type AppStateName = string;
@@ -41,7 +51,8 @@ export type AppLockLeaveDeps = {
   now: () => number;
   schedule: (run: () => void, ms: number) => unknown;
   clear: (handle: unknown) => void;
-  graceMs?: number;
+  /** Read each time VidoraX is left. */
+  graceMs?: () => number;
 };
 
 /**
@@ -51,7 +62,7 @@ export type AppLockLeaveDeps = {
  * - coming back within the window keeps VidoraX unlocked; coming back later locks (if the timer did not already).
  */
 export function createAppLockLeaveController(deps: AppLockLeaveDeps) {
-  const graceMs = deps.graceMs ?? SYSTEM_SCREEN_GRACE_MS;
+  let graceMs = SYSTEM_SCREEN_GRACE_MS;
   let awaySince: number | null = null;
   let timer: unknown = null;
 
@@ -75,6 +86,7 @@ export function createAppLockLeaveController(deps: AppLockLeaveDeps) {
           lockNow();
           return;
         }
+        graceMs = deps.graceMs?.() ?? SYSTEM_SCREEN_GRACE_MS;
         awaySince = deps.now();
         cancelTimer();
         timer = deps.schedule(() => {

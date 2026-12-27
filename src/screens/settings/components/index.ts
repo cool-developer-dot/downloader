@@ -1,5 +1,6 @@
 export { AboutSection, SupportSection } from './AboutSection';
 export type { AboutSectionProps, SupportSectionProps } from './AboutSection';
+export { AdsSection } from './AdsSection';
 export { AppearanceSection } from './AppearanceSection';
 export { BrowserSection } from './BrowserSection';
 export { DownloadsSection } from './DownloadsSection';
