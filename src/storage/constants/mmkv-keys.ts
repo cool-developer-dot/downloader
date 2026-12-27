@@ -163,6 +163,8 @@ export const mmkvKeys = {
   kidsMode: 'vidorax.kidsMode.v1',
   /** Guide #931 / #933: the backup's weekly and changes-only choices, and what the last backup held. */
   backupPlan: 'vidorax.backupPlan.v1',
+  /** When ads were shown and how long they are off (`ads/ad-policy.ts`). Never in a backup. */
+  ads: 'vidorax.ads.v1',
 } as const;
 
 export type MmkvKey = (typeof mmkvKeys)[keyof typeof mmkvKeys];

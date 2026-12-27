@@ -2,6 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl, View, type ListRenderItem, Pressable as RNPressable } from 'react-native';
 
+import { AdBanner } from '@/ads';
 import {
   ds,
   DsButton,
@@ -225,6 +226,7 @@ export const FilesScreen = memo(function FilesScreen() {
         ListFooterComponent={
           <View style={{ gap: 18, marginTop: 18 }}>
             <GuideGroups screen={26} bindings={browse.bindings} only={['hNavigate', 'hSelectingFiles', 'hPlusMenu']} />
+            {folders.length > 0 ? <AdBanner /> : null}
           </View>
         }
         contentContainerStyle={{ paddingHorizontal: ds.space.screenX, paddingBottom: plusButton ? 88 : 24 }}

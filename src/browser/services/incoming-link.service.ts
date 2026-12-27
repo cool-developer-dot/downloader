@@ -5,6 +5,7 @@
 
 import { getVidoraWeb, isVidoraWebAvailable } from '@modules/vidorax-web';
 
+import { noteArrival } from '@/ads/arrival';
 import { navigation, routePaths } from '@/navigation';
 import { noteTourLinkOpened } from '@/tour/tour-store';
 
@@ -73,6 +74,7 @@ export function ensureIncomingLinkHandling(): void {
   }
   try {
     const subscription = web.addListener('onSharedText', ({ text }) => {
+      noteArrival();
       open(text, true);
     });
     detach = () => subscription.remove();

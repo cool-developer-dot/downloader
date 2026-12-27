@@ -73,7 +73,7 @@ BROWSER
 • Open links shared from other apps, or set VidoraX as your default browser
 
 PRIVATE BY DESIGN
-• No account, no ads, no tracking
+• No account needed
 • Your downloads, history, bookmarks and settings stay on your device
 • Optional PIN App Lock keeps your library private
 
@@ -136,7 +136,7 @@ VidoraX ایک ویڈیو ڈاؤن لوڈر، پرائیویٹ براؤزر او
 • دوسری ایپس سے شیئر کیے گئے لنکس کھولیں، یا VidoraX کو اپنا ڈیفالٹ براؤزر بنائیں
 
 پرائیویسی پہلے
-• نہ اکاؤنٹ، نہ اشتہارات، نہ ٹریکنگ
+• اکاؤنٹ کی ضرورت نہیں
 • آپ کے ڈاؤن لوڈز، ہسٹری، بُک مارکس اور سیٹنگز آپ کی ڈیوائس پر ہی رہتی ہیں
 • اختیاری PIN ایپ لاک آپ کی لائبریری کو پرائیویٹ رکھتا ہے
 

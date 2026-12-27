@@ -80,6 +80,7 @@ import { guideUiEn } from './catalogs/guideUi.en';
 import { guideNotesEn } from './catalogs/guideNotes.en';
 import { filesGuideEn } from './catalogs/filesGuide.en';
 import { settingsGuideEn } from './catalogs/settingsGuide.en';
+import { adsEn } from './catalogs/ads.en';
 import { playerGuideEn } from './catalogs/playerGuide.en';
 import { guideInfoEn } from './catalogs/guideInfo.en';
 
@@ -2602,7 +2603,9 @@ export const en = {
         itemSecurity:
           'Operate download, playback, and storage features reliably on this device. VidoraX does not use a login session or password to identify you.',
         itemImprove:
-          'Understand and fix product issues using information already needed to run the app. VidoraX does not currently operate a separate advertising or third-party analytics program in the app.',
+          'Understand and fix product issues using information already needed to run the app. VidoraX does not run its own analytics program.',
+        itemAds:
+          'Show ads through Google AdMob, which help keep VidoraX free (see section 5).',
       },
       backend: {
         heading: '4. Network communication',
@@ -2615,7 +2618,9 @@ export const en = {
         heading: '5. Third-party and service-provider processing',
         p1: 'When you browse websites or open in-app search that loads a third-party page, those third parties process information under their own policies. VidoraX does not control third-party websites you visit. When you tap Translate page in the browser menu, the address of that page is sent to Google Translate, which opens the translated page in a new tab.',
         p2: 'Network requests needed to load pages, thumbnails, or media you choose still go to those third-party sources. This policy does not claim that browsing is hidden from the sites you visit.',
-        p3: 'The app may use on-device system notifications (for example, download-related alerts). VidoraX does not currently embed advertising networks or third-party analytics SDKs in the mobile app as described in this policy. To offer Cast to TV, the player includes Google\'s Cast library: while the player is open it looks for Cast devices on your Wi-Fi, and Google\'s library sends Google anonymous logs of those Cast interactions (no account, no identifiers, encrypted in transit; see Google\'s Cast SDK data disclosure). VidoraX itself sends nothing.',
+        p3: 'The app may use on-device system notifications (for example, download-related alerts). VidoraX embeds no third-party analytics SDK of its own. To offer Cast to TV, the player includes Google\'s Cast library: while the player is open it looks for Cast devices on your Wi-Fi, and Google\'s library sends Google anonymous logs of those Cast interactions (no account, no identifiers, encrypted in transit; see Google\'s Cast SDK data disclosure). VidoraX itself sends nothing.',
+        p4: 'VidoraX shows ads from Google AdMob. To choose, show and measure ads and to prevent fraud, Google\'s ads library collects and shares: your IP address (from which a general location can be estimated), the advertising ID and other device or account identifiers, how you interact with the ads and when the app is opened, and diagnostic information about the app. It is encrypted in transit and handled under Google\'s own policy: https://policies.google.com/technologies/partner-sites. VidoraX does not give Google your downloads, files, browsing history, bookmarks, searches or anything in your Private folder for ads.',
+        p5: 'Where the law requires it, you are asked for consent before any ad is loaded, and Settings › Ads › Ad privacy choices lets you change your answer later. On any phone you can delete or reset the advertising ID in Android\'s settings under Google › Ads. VidoraX puts no ads into web pages or over a playing video, and shows none in the Private folder or in Kids mode.',
       },
       localStorage: {
         heading: '6. Local device storage',
@@ -3058,4 +3063,5 @@ export const en = {
   playerGuide: playerGuideEn,
   filesGuide: filesGuideEn,
   settingsGuide: settingsGuideEn,
+  ads: adsEn,
 } as const;

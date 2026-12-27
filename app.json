@@ -12,6 +12,7 @@
       "bundleIdentifier": "com.anonymous.vidorax"
     },
     "android": {
+      "allowBackup": false,
       "adaptiveIcon": {
         "backgroundColor": "#FF9A3D",
         "foregroundImage": "./assets/logos/android-icon-foreground.png",
@@ -88,5 +89,10 @@
         "origin": "https://vidorax.app"
       }
     }
+  },
+  "react-native-google-mobile-ads": {
+    "android_app_id": "ca-app-pub-2502329697902383~8241838085",
+    "ios_app_id": "ca-app-pub-3940256099942544~1458002511",
+    "delay_app_measurement_init": true
   }
 }

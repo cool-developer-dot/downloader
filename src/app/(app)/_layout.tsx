@@ -1,6 +1,7 @@
 import { Stack, useSegments } from 'expo-router';
 import { useEffect, useMemo } from 'react';
 
+import { AdsHost } from '@/ads';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
 import {
@@ -71,6 +72,7 @@ export default function AppLayout() {
           {/* #299: "Sign in to download" for a server that asks for a user name and password. */}
           <DownloadSignInHost />
           <ReviewPromptHost />
+          <AdsHost />
           {/* The one player session, shared by the Player screen and the mini player (outlives the Player screen). */}
           <PlayerSessionHost />
           <IncomingMediaHost />

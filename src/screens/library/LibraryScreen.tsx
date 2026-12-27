@@ -2,6 +2,7 @@ import { memo, useCallback, useMemo, useState } from 'react';
 import { BackHandler, ScrollView, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 
+import { AdBanner } from '@/ads';
 import { ds, DsButton, DsHeader, DsRow, DsRowGroup, DsScreen, DsText } from '@/design';
 import { GuideGroups, GuideHeading, GuideOther, GuideTopBar, guideKey, useGuideInfo, type GuideBindings } from '@/guide';
 import { useTranslation } from '@/localization';
@@ -530,6 +531,7 @@ export const LibraryScreen = memo(function LibraryScreen() {
               ...(privateEntry.available ? [{ id: 'library-private', label: t('playerGuide.privateFolder'), onPress: privateEntry.open }] : []),
             ]}
           />
+          {visibleItems.length > 0 ? <AdBanner /> : null}
         </ScrollView>
       ) : status === 'error' ? (
         <LibraryErrorState
@@ -586,6 +588,7 @@ export const LibraryScreen = memo(function LibraryScreen() {
           onLongPressItem={playlists.selecting ? playlists.toggle : openItemActions}
           selectedIds={playlists.selectedIds}
           listHeaderComponent={header}
+          listFooterComponent={shownItems.length > 0 && !deleting && !playlists.selecting ? <AdBanner /> : null}
           listEmptyComponent={
             <EmptyState
               icon={kind === 'audio' ? 'music-note-outline' : 'video-outline'}

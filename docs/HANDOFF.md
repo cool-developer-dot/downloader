@@ -3339,6 +3339,54 @@ Gates: 3,364 JS tests, tsc and eslint clean, 1,399 Kotlin tests, release build. 
 policy needs the same three sentences as the app's (`docs/play-console/PLAY_SUBMISSION.md`), and Play's Data safety must
 cover the camera.
 
+### 4.62 Ads (AdMob) and security fixes (branch `claude/focused-raman-3911d1`, 2026-12-27)
+
+Google AdMob through `react-native-google-mobile-ads` 17.6.1 (native: rebuild needed). Code: `src/ads/`.
+
+| Ad | Where | Limits |
+| --- | --- | --- |
+| Banner | After the last item of Downloads, Files, Player tab (and its Videos / Audio lists), Watch history | Only with items in the list; at most 100 dp high, marked "Ad", takes no room until loaded |
+| Full screen | Leaving the Player, before the list comes back | Player open 1 min or more, nothing playing on (mini player, TV), no error, not opened from another app; none in the first 24 h; every second such exit; 15 min apart; 3 a day, both full-screen kinds together; only if already loaded |
+| App open | Coming back to VidoraX | Away 30 min or more; once a day; the same 24 h, 15 min and 3 a day; never on a fresh start, with App Lock locked, in Kids mode, on the Player / Private / PIN screens, over an open web page, while something plays, or when a link, file, widget or shortcut brought the user (`arrival.ts`) |
+| Video | Settings › Ads › Take a break from ads: the user chooses it | Watched to the end: no other ads for 4 h, up to 24 h collected |
+
+- No ads in the browser (AdMob forbids earning around other people's pages), the player, Private, Kids mode, Settings lists,
+  empty pages, App Lock, onboarding or the tour. No existing feature was put behind an ad.
+- The rules are pure and tested (`ad-policy.ts`); `ads.ts` does consent (Google UMP), loading and showing; `AdsHost` starts it
+  4 s after a quiet moment. Every failure ends in "no ad". State: MMKV `vidorax.ads.v1`, not in backups.
+- App Lock: an ad VidoraX showed gets 90 s before the PIN is asked (30 s for pickers as before); tapping the ad locks at once.
+- **IDs** (from the client, 2026-12-27): app ID, full screen and App open are in. **Banner and video have no ID yet, so both are
+  off** and their Settings row is hidden; put the ID in `src/ads/ad-units.ts` and they appear. `check-release.sh` refuses
+  sample IDs and IDs of another account. Only the package from Play asks for real ads; development builds and test builds
+  with their own package name get Google's test ads. Never tap real ads on your own phone.
+- **AdMob console:** publish a message under Privacy & messaging (European regulations, US states) or Google returns no
+  consent and shows no ads there. Add `app-ads.txt` to the developer website.
+- **Policy risk:** Google's Publisher Policies refuse ads in apps that help users download streaming videos where the
+  content provider prohibits it (https://support.google.com/admob/answer/10502938). VidoraX's social-site downloads may fall
+  under it: AdMob can refuse the app, limit ads or close the account. The owner's decision.
+- Play Console answers, privacy policy and listing change with it: `play-console/PLAY_SUBMISSION.md` › "Ads".
+
+**Security check of the whole app (same day).** Fixed:
+
+- **A web link could freeze the app, and open any screen (live in 1.3.4).** `vidorax://` links can come from any website. The
+  router's decoder (`decode-uri-component` 0.2.2, through expo-router's `query-string`) needs 2 s for 1,200 characters of
+  broken percent codes and over 40 s for 4,800, measured on the Mac. `navigation/helpers/outside-link.ts` now lets through only the links of our own
+  notifications, widgets and shortcuts, without a query. **For tests:** `am start -d "vidorax://<other screen>"` no longer
+  opens other screens in a release build. A new notification or widget link must be added there.
+- **Google backup** copied the app's settings files (sites that needed a login, watched links, paired computers) although the
+  privacy policy says they stay on the phone. `allowBackup` is off, phone-to-phone copy too. Settings › Backup & restore is
+  unchanged.
+- **App Lock:** from the tenth wrong PIN on, 5 minutes per try (was 30 s). Known limit: moving the phone's clock forward ends
+  a wait.
+- **Libraries:** 30 small updates, none younger than two weeks; `npm audit` for the whole project now has no critical one. The 25
+  left need a new major version of Expo or have no fix; most are build tools that are not in the app.
+- **`scripts/release/check-mac.sh`**, run by `check-release.sh`: the marks of the November malware, changed editors, and the
+  registry signature of every package. A Play build stops if it finds anything.
+
+Read and found in order: no keys in git, HTTPS checks untouched, the browser's file access and mixed content, page messages, the
+file providers, remote control (PIN, tokens, host and origin checks), the FTP server, automation (off by default), the PDF viewer.
+Not done: an outside penetration test, or a try on a phone.
+
 ## 5. How to resume
 
 1. **Read `docs/ARCHITECTURE.md` in full** if you haven't. It is the spec. Then `docs/ROADMAP.md` for what comes next.

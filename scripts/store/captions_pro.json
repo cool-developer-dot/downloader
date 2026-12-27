@@ -133,7 +133,7 @@
       "en": {
         "headline": "Private by design",
         "highlight": "Private",
-        "subtitle": "No account, no ads, no tracking. Optional PIN App Lock",
+        "subtitle": "No account needed. Optional PIN App Lock",
         "badge": {
           "icon": "shield-lock",
           "text": "App Lock"
@@ -142,7 +142,7 @@
       "ur": {
         "headline": "پرائیویسی پہلے",
         "highlight": "پرائیویسی",
-        "subtitle": "نہ اکاؤنٹ، نہ اشتہارات، نہ ٹریکنگ۔ اختیاری PIN ایپ لاک",
+        "subtitle": "اکاؤنٹ کی ضرورت نہیں۔ اختیاری PIN ایپ لاک",
         "badge": {
           "icon": "shield-lock",
           "text": "ایپ لاک"

@@ -22,4 +22,7 @@
 # invoked through @ReactMethod reflection by name.
 -keep class com.anonymous.vidorax.** extends com.facebook.react.bridge.BaseJavaModule { *; }
 
+# Ads: Google's consent form (UMP) is reached by reflection.
+-keep class com.google.android.gms.internal.consent_sdk.** { *; }
+
 # Add any project specific keep options here:

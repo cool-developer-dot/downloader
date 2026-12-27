@@ -20,6 +20,7 @@ import { useSettingsBackupReset } from './backup-reset/useSettingsBackupReset';
 import { ChoiceSheet } from './browser-settings/ChoiceSheet';
 import { resetBrowserSettings } from './browser-settings/reset-browser-settings';
 import {
+  AdsSection,
   AppearanceSection,
   BrowserSection,
   DownloadsSection,
@@ -192,6 +193,9 @@ export const SettingsScreen = memo(function SettingsScreen() {
           </SettingsStaggerItem>
           <SettingsStaggerItem index={8}>
             <StorageSection />
+          </SettingsStaggerItem>
+          <SettingsStaggerItem index={9}>
+            <AdsSection />
           </SettingsStaggerItem>
           <SettingsStaggerItem index={9}>
             <SettingsSection title={t('guideUi.other')} icon="dots-horizontal" testID="settings-more">

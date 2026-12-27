@@ -17,7 +17,7 @@ export type ThrottleDecision = {
 function delayForAttempts(
   failedAttempts: number,
   softThreshold: number,
-  delays: { after5: number; after6: number; after7Plus: number },
+  delays: { after5: number; after6: number; after7Plus: number; after10Plus: number },
 ): number {
   if (failedAttempts < softThreshold) {
     return 0;
@@ -28,7 +28,7 @@ function delayForAttempts(
   if (failedAttempts === softThreshold + 1) {
     return delays.after6;
   }
-  return delays.after7Plus;
+  return failedAttempts >= softThreshold + 5 ? delays.after10Plus : delays.after7Plus;
 }
 
 /**

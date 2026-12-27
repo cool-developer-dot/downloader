@@ -3,6 +3,7 @@
  * Imported by the app shell and the player — not by Node tests (they use `createIncomingMediaQueue`).
  */
 
+import { noteArrival } from '@/ads/arrival';
 import { getVidoraMedia, isVidoraMediaAvailable } from '@modules/vidorax-media';
 import type { IncomingMediaSource } from '@modules/vidorax-media/src/VidoraMedia.types';
 
@@ -39,6 +40,7 @@ export function ensureIncomingMediaHandling(): void {
   }
   try {
     media.addListener('onIncomingMedia', (event) => {
+      noteArrival();
       playerLog('player.incoming', { step: 'new_intent_file', kind: event?.kind });
       incomingMediaQueue.capture(event);
     });

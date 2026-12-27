@@ -1,3 +1,4 @@
+import { noteArrival } from '@/ads/arrival';
 import { fileIdOfShortcut } from '@/files/ui/file-shortcut';
 import NetInfo from '@react-native-community/netinfo';
 import { AccessibilityInfo, Platform, ToastAndroid } from 'react-native';
@@ -260,6 +261,7 @@ export function ensureBookmarkShortcutHandling(): void {
   }
   try {
     web.addListener('onShortcutOpen', ({ url }) => {
+      noteArrival();
       if (isValidBrowserPageUrl(url)) openWhenUnlocked(url);
     });
   } catch {
