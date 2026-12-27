@@ -9,8 +9,9 @@ import { navigation } from './navigation';
  * The one way to open the internal player.
  *
  * Library rows/tiles, Continue Watching, Watch History, Home shelves, and
- * download-details Play all funnel through here so the route shape and
- * navigation mode live in one place. File-action sheets do not offer Play —
+ * every Play on a finished download (its card, its details, the start page's
+ * recent card) all funnel through here so the route shape and navigation mode
+ * live in one place. File-action sheets do not offer Play —
  * tap the item (or the details Play button) instead.
  *
  * `queue` is the list the item was picked from (in its shown order): the Player's

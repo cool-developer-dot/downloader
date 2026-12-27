@@ -3277,8 +3277,10 @@ protected" message, a pasted PNG, `.MOD` and `.asf`. Found there and fixed:
   player's own rule) now guards the preview, Play and Network stream; the sheet says "This kind of stream plays after you
   download it." Never hand expo-video a link without that check.
 - `clip.MOD` was saved as `clip.MOD.mpg` (`isMediaFilePage` in `download-title.ts`).
-- **Seen, not changed:** "Play" on a finished download's card (Downloads, and the browser's start page) opens Android's
-  "Open with" list, as it does in the released version; "Play" on the Details screen uses the app's player.
+- **"Play" on a finished download's card** (Downloads, and the browser start page's Recent card) opened Android's "Open
+  with" list, also in 1.3.4. It now opens the app's player (`openPlayer`), like Details. A format the phone cannot play
+  shows "Unsupported format" with Open with…; the card's ⋮ still has Open for another app. Checked on the A17: MP4,
+  MP3, and a `.MOD` (MPEG-2) for the message.
 
 - **Gates:** tsc 0, eslint 0, JS 3,335/3,335, Android unit tests 1,357 (vidorax-media) and 195 (vidorax-web).
 - **Unchanged:** RTMP, RTSP, SRT and WebRTC are not files; playing WMV, MPEG-1/2 and RealMedia inside the app needs an

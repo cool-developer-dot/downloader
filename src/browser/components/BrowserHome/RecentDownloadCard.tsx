@@ -10,7 +10,7 @@ import { useExternalCopiesStore } from '@/downloads/v2/save-location-store';
 import { showItemInFolder } from '@/downloads/v2/show-in-folder';
 import { libraryFormatLabel } from '@/library/format-label';
 import { translate, useTranslation, type TranslationKey } from '@/localization';
-import { downloadDetailsPath, navigation } from '@/navigation';
+import { downloadDetailsPath, navigation, openPlayer } from '@/navigation';
 import { extractMediaType, formatDownloadFileSize } from '@/screens/downloads/utils/download-format';
 import { useDownloadsStore, type DownloadItem, type DownloadsStore } from '@/store/downloads';
 
@@ -69,15 +69,8 @@ export const RecentDownloadCard = memo(function RecentDownloadCard({ testID = 'b
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   const openMenu = useCallback(() => setMenuOpen(true), []);
 
-  const play = useCallback(async () => {
-    if (!id) return;
-    try {
-      const { openCompletedFile } = await import('@/downloads/completed-file/action-service');
-      const result = await openCompletedFile(id);
-      if (!result.ok) notify(translate(completedActionErrorMessageKey(result.error.code) as TranslationKey));
-    } catch {
-      notify(translate('files.unavailable'));
-    }
+  const play = useCallback(() => {
+    if (id) openPlayer(id);
   }, [id]);
 
   const share = useCallback(async () => {
@@ -98,7 +91,7 @@ export const RecentDownloadCard = memo(function RecentDownloadCard({ testID = 'b
   const title = item.title.trim() || item.fileName;
   const canShowInFolder = showInFolderTarget(copyRecord) != null;
   const actions: ActionSheetItem[] = [
-    { id: 'play', label: t('lightHome.recentPlay'), onPress: () => void play() },
+    { id: 'play', label: t('lightHome.recentPlay'), onPress: play },
     { id: 'share', label: t('lightHome.recentShare'), onPress: () => void share() },
     ...(canShowInFolder
       ? [{ id: 'folder', label: t('lightHome.recentShowInFolder'), onPress: () => void showItemInFolder(id) }]

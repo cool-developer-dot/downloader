@@ -14,7 +14,7 @@ import { showItemInFolder } from '@/downloads/v2/show-in-folder';
 import { useRtl, useTranslation } from '@/localization';
 import { atEnd, startEndStyle } from '@/localization/rtl';
 import type { TranslationKey } from '@/localization/types';
-import { navigation, routePaths } from '@/navigation';
+import { navigation, openPlayer, routePaths } from '@/navigation';
 import { useDownloadsStore } from '@/store/downloads';
 import { useSettingsStore } from '@/store/settings';
 
@@ -137,7 +137,8 @@ export const DownloadCard = memo(function DownloadCard({
 
   const handleOpenDetails = useCallback(() => onPress?.(id), [id, onPress]);
   const handleLongPress = useCallback(() => onLongPress?.(id), [id, onLongPress]);
-  const handleOpen = useCallback(() => onOpen(id), [id, onOpen]);
+  // Our own player, as everywhere else in the app; it offers "Open with…" itself for a format this phone cannot play.
+  const handlePlay = useCallback(() => openPlayer(id), [id]);
   const handleShare = useCallback(() => onShare(id), [id, onShare]);
   const handleRetry = useCallback(() => onRetry(id), [id, onRetry]);
   const handleShowInFolder = useCallback(() => {
@@ -237,7 +238,7 @@ export const DownloadCard = memo(function DownloadCard({
 
   const inlineActions: { key: string; label: string; a11y: string; onPress: () => void }[] = completed
     ? [
-        canOpenFile ? { key: 'play', label: t('common.play'), a11y: t('downloads.primaryOpen'), onPress: handleOpen } : null,
+        canOpenFile ? { key: 'play', label: t('common.play'), a11y: t('fileManager.previewPlayA11y', { name: title }), onPress: handlePlay } : null,
         canShareFile ? { key: 'share', label: t('common.share'), a11y: t('downloads.primaryShare'), onPress: handleShare } : null,
         folderTarget
           ? { key: 'folder', label: t('saveLocation.showInFolder'), a11y: t('saveLocation.showInFolderHint'), onPress: handleShowInFolder }
