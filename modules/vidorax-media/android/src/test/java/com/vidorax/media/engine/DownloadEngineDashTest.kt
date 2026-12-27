@@ -19,6 +19,10 @@ import com.vidorax.media.net.UrlPolicy
 import com.vidorax.media.plan.DashPlanner
 import com.vidorax.media.plan.HlsPlanner
 import com.vidorax.media.plan.Probe
+import com.vidorax.media.process.MediaFiles
+import com.vidorax.media.process.MediaProcessor
+import com.vidorax.media.process.TrackContainer
+import com.vidorax.media.process.TrackKind
 import com.vidorax.media.transfer.HlsTransfer
 import com.vidorax.media.transfer.ProgressiveTransfer
 import java.io.File
@@ -49,9 +53,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
-import com.vidorax.media.process.MediaFiles
-import com.vidorax.media.process.MediaProcessor
-import com.vidorax.media.process.TrackContainer
 import org.robolectric.RobolectricTestRunner
 
 /**
@@ -370,6 +371,121 @@ class DownloadEngineDashTest {
     assertEquals("${row.errorCode} ${row.errorMessage}", DownloadState.COMPLETED, row.state)
     assertMerged(library.items[record.id]!!.file)
     assertEquals("every segment once", 1, count("/seg/v/2.m4s"))
+  }
+
+  // ---------- Smooth Streaming (.ism) ----------
+
+  /** An encoder's own Smooth Streaming output: 3 s of H.264 with B-frames and separate AAC, starting 23 ms apart. */
+  private fun smoothManifest(extra: String = "", root: String = "Duration=\"30833333\"") = """
+    <?xml version="1.0" encoding="utf-8"?>
+    <SmoothStreamingMedia MajorVersion="2" MinorVersion="0" $root>
+      <StreamIndex Type="video" QualityLevels="1" Chunks="3" Url="QualityLevels({bitrate})/Fragments(video={start time})">
+        <QualityLevel Index="0" Bitrate="50000" FourCC="H264" MaxWidth="96" MaxHeight="54" CodecPrivateData="0000000167640009acd94627e6c044000003000400000300c03c4896580000000168efbcb0" />
+        <c n="0" t="833333" d="10000000" /><c n="1" d="10000000" /><c n="2" d="10000000" />
+      </StreamIndex>
+      <StreamIndex Type="audio" QualityLevels="1" Chunks="3" Url="QualityLevels({bitrate})/Fragments(audio={start time})">
+        <QualityLevel Index="0" Bitrate="48000" FourCC="AACL" SamplingRate="44100" Channels="1" BitsPerSample="16" PacketSize="4" AudioTag="255" CodecPrivateData="120856e500" />
+        <c n="0" t="601133" d="9520182" /><c n="1" d="9984581" /><c n="2" d="10727437" />
+      </StreamIndex>$extra
+    </SmoothStreamingMedia>
+  """.trim()
+
+  private val smoothFragments = listOf("video" to 833333, "video" to 10833333, "video" to 20833333, "audio" to 601133, "audio" to 10121315, "audio" to 20105896)
+
+  private fun smoothPath(kind: String, time: Int) = "/v/movie.ism/QualityLevels(${if (kind == "video") 50000 else 48000})/Fragments($kind=$time)"
+
+  private fun serveSmooth(manifest: ByteArray = smoothManifest().toByteArray()) {
+    routes["/v/movie.ism/Manifest"] = { MockResponse().setHeader("Content-Type", "text/xml").setBody(Buffer().write(manifest)) }
+    for ((kind, time) in smoothFragments) serveRanged(smoothPath(kind, time), fixture("/media/smooth/$kind-$time.frag"))
+  }
+
+  private fun times(file: java.io.File): Map<TrackKind, List<Long>> {
+    val extractor = MediaFiles.open(file, TrackContainer.MP4)
+    try {
+      val kinds = (0 until extractor.trackCount).associateWith { MediaFiles.track(it, extractor.getTrackFormat(it))!!.kind }
+      kinds.keys.forEach { extractor.selectTrack(it) }
+      val out = HashMap<TrackKind, MutableList<Long>>()
+      while (extractor.sampleTrackIndex >= 0) {
+        out.getOrPut(kinds.getValue(extractor.sampleTrackIndex)) { mutableListOf() }.add(extractor.sampleTime)
+        extractor.advance()
+      }
+      return out
+    } finally {
+      extractor.release()
+    }
+  }
+
+  @Test fun aSmoothStreamingLinkBecomesOneMp4WithPictureAndSoundInStep() = runBlocking {
+    // As Expression Encoder writes it: UTF-16 with its byte order mark.
+    val utf16 = byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + smoothManifest().replace("utf-8", "utf-16").toByteArray(Charsets.UTF_16LE)
+    serveSmooth(utf16)
+    val engine = engine(processing = realProcessing)
+
+    // The link pages share is the presentation's own, without its manifest's name.
+    val record = engine.enqueue(request("/v/movie.ism"))
+    engine.awaitIdle()
+
+    val row = store.current(record.id)!!
+    assertEquals("${row.errorCode} ${row.errorMessage}", DownloadState.COMPLETED, row.state)
+    val item = library.items[record.id]!!
+    assertEquals(Container.MP4, item.container)
+    assertMerged(item.file)
+    for ((kind, time) in smoothFragments) assertEquals("$kind $time once", 1, count(smoothPath(kind, time)))
+    val times = times(item.file)
+    val video = times.getValue(TrackKind.VIDEO).sorted()
+    val audio = times.getValue(TrackKind.AUDIO)
+    assertEquals("every picture", 72, video.size)
+    assertEquals("every sound frame", 41 + 43 + 47, audio.size)
+    assertTrue("a steady picture across fragments: $video", video.zipWithNext { a, b -> b - a }.all { it in 40_000..43_500 })
+    assertTrue("a steady sound across fragments", audio.zipWithNext { a, b -> b - a }.all { it in 22_000..24_500 })
+    assertTrue("the 23 ms between them kept: ${video.first() - audio.first()}", video.first() - audio.first() in 22_000..24_500)
+    assertFalse("no work file is left behind", paths.workDir(record.id).exists())
+  }
+
+  @Test fun aSmoothStreamingLinkIsProbedAsTheVideoItIs() = runBlocking {
+    serveSmooth()
+    val context = request("/v/movie.ism").request
+    val probed = engine().probe(ProbeRequest(server.url("/v/movie.ism").toString(), SourceKind.DASH, null, context)) as ProbeResult.Success
+    assertEquals(SourceKind.DASH, probed.kind)
+    assertEquals(listOf(54), probed.variants.map { it.height })
+    assertTrue("separate sound", probed.mergesAudio)
+    // A link whose answer turns out to be a manifest, though nothing about it said so.
+    val asFile = engine().probe(ProbeRequest(server.url("/v/movie.ism/Manifest").toString(), SourceKind.PROGRESSIVE, null, context)) as ProbeResult.Success
+    assertEquals(SourceKind.DASH, asFile.kind)
+  }
+
+  @Test fun aSmoothFragmentCutShortIsFetchedAgain() = runBlocking {
+    serveSmooth()
+    val calls = AtomicInteger(0)
+    val whole = fixture("/media/smooth/video-10833333.frag")
+    routes[smoothPath("video", 10833333)] = {
+      val bytes = if (calls.incrementAndGet() == 1) whole.copyOf(whole.size / 2) else whole
+      MockResponse().setBody(Buffer().write(bytes))
+    }
+    val engine = engine(processing = realProcessing)
+    val record = engine.enqueue(request("/v/movie.ism/Manifest"))
+    engine.awaitIdle()
+    val row = store.current(record.id)!!
+    assertEquals("${row.errorCode} ${row.errorMessage}", DownloadState.COMPLETED, row.state)
+    assertEquals(72, times(library.items[record.id]!!.file).getValue(TrackKind.VIDEO).size)
+    assertTrue(calls.get() >= 2)
+  }
+
+  @Test fun aProtectedSmoothStreamFailsAsProtectedBeforeAnyMedia() = runBlocking {
+    serveSmooth(smoothManifest(extra = """<Protection><ProtectionHeader SystemID="9a04f079-9840-4286-ab92-e65be0885f95">AAA=</ProtectionHeader></Protection>""").toByteArray())
+    val engine = engine(processing = realProcessing)
+    val record = engine.enqueue(request("/v/movie.ism/Manifest"))
+    engine.awaitIdle()
+    assertEquals(DownloadErrorCode.DRM_PROTECTED, store.current(record.id)!!.errorCode)
+    assertTrue(smoothFragments.all { (kind, time) -> count(smoothPath(kind, time)) == 0 })
+  }
+
+  @Test fun aLiveSmoothStreamFailsAsLiveWhenItIsNotBeingRecorded() = runBlocking {
+    serveSmooth(smoothManifest(root = "IsLive=\"TRUE\" Duration=\"0\" DVRWindowLength=\"0\"").toByteArray())
+    val engine = engine(processing = realProcessing)
+    val record = engine.enqueue(request("/v/movie.ism/Manifest"))
+    engine.awaitIdle()
+    assertEquals(DownloadErrorCode.LIVE_UNSUPPORTED, store.current(record.id)!!.errorCode)
   }
 
   @Test fun separateTracksWithoutAMergeLayerFailAsAMuxFailureNotAsASilentVideo() = runBlocking {

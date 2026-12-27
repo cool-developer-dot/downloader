@@ -538,7 +538,10 @@ export function buildMediaDetectionInjectedScript(): string {
 
   var CHANNEL = ${JSON.stringify(MEDIA_BRIDGE_CHANNEL)};
   var EXT_RE = /\\.(${VIDEO_EXTS}|${AUDIO_EXTS}|${STREAM_EXTS})(?:[?#]|$)/i;
-  var MIME_HINTS = /^(video\\/|audio\\/|application\\/(vnd\\.apple\\.mpegurl|x-mpegurl|dash\\+xml))/i;
+  var MIME_HINTS = /^(video\\/|audio\\/|application\\/(vnd\\.apple\\.mpegurl|x-mpegurl|dash\\+xml|vnd\\.ms-sstr\\+xml))/i;
+  /** Microsoft Smooth Streaming: movie.ism/Manifest, and the pieces a player asks for next to it. */
+  var SMOOTH_RE = /\\.isml?(?:\\/manifest)?(?:[?#]|$)/i;
+  var SMOOTH_PIECE_RE = /\\.isml?\\/.*(?:fragments|fragmentinfo|keyframes)(?:\\(|%28)/i;
   var SEGMENT_RE = /(?:^|\\/)(?:seg(?:ment)?s?|chunk|frag(?:ment)?)(?:[_-]|\\.|\\/|$)|\\.(?:ts|m2ts|m4s)(?:[?#]|$)/i;
   var pending = [];
   var MAX_PENDING = ${maxBatch * 4};
@@ -716,6 +719,8 @@ ${MSE_OBSERVATION_SOURCE}
   }
 
   function looksMedia(u, mime, initiator) {
+    if (SMOOTH_PIECE_RE.test(u)) return false;
+    if (SMOOTH_RE.test(u)) return true;
     if (mime && MIME_HINTS.test(mime)) return true;
     if (SEGMENT_RE.test(u) && !/\\.m3u8(?:[?#]|$)/i.test(u) && !/\\.mpd(?:[?#]|$)/i.test(u)) {
       return false;

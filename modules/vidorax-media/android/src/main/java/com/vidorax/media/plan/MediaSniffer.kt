@@ -103,6 +103,12 @@ internal object MediaSniffer {
     return head.startsWith("<") && MPD_ROOT.containsMatchIn(head)
   }
 
+  /** The bytes are a Smooth Streaming manifest (`SmoothStreamingMedia`), in UTF-8 or — as Microsoft's tools write it — UTF-16. */
+  fun isSmoothManifest(prefix: ByteArray): Boolean {
+    val head = SmoothStreaming.decode(prefix.copyOf(minOf(prefix.size, 2 * DASH_WINDOW))).trimStart()
+    return head.startsWith("<") && SMOOTH_ROOT.containsMatchIn(head)
+  }
+
   /**
    * The file's own track list is in [prefix] and lists sound only: an audio file, or the audio half of a stream split
    * into separate audio and video files — not a video. Read from an MP4/MOV `moov`, WebM/MKV `Tracks`, an FLV header's
@@ -783,6 +789,7 @@ internal object MediaSniffer {
 
   /** MPDs may open with an XML declaration and a long comment block before the root element. */
   private const val DASH_WINDOW = 16 * 1024
+  private val SMOOTH_ROOT = Regex("""<SmoothStreamingMedia\b""")
   private val MPD_ROOT = Regex("""<(?:[a-z_][\w.-]*:)?mpd\b""")
 
   private const val TS_PACKET = 188

@@ -9,6 +9,7 @@ import { DsButton, DsIcon, DsText, ds, dsThumbColors } from '@/design';
 import type { DownloadQualityOption } from '@/downloads/quality';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
+import { isSmoothToPlayer } from '@/player/remote-stream';
 import { usePlayerSessionHostStore } from '@/player/session-host/player-session-store';
 import { withAlpha } from '@/theme';
 
@@ -50,7 +51,9 @@ export const DownloadPreview = memo(function DownloadPreview({ option, thumbnail
   const theme = useTheme();
   const { t } = useTranslation();
   const [imageFailed, setImageFailed] = useState(false);
-  const uri = option?.downloadable ? option.sourceUrl : null;
+  // A stream the player cannot open is shown without ▶ and says when it plays.
+  const afterDownload = option?.downloadable === true && isSmoothToPlayer(option.sourceUrl);
+  const uri = option?.downloadable && !afterDownload ? option.sourceUrl : null;
   const thumbnail = thumbnailUrl?.trim() || null;
 
   // Another quality closes the preview: Preview then plays the one now chosen.
@@ -124,10 +127,19 @@ export const DownloadPreview = memo(function DownloadPreview({ option, thumbnail
           justifyContent: 'center',
           backgroundColor: thumbnail && !imageFailed ? withAlpha(theme.colors.textPrimary, 0.45) : 'transparent',
         }}>
-        <DsIcon name="play" size={30} color="white" strokeWidth={2} />
+        <DsIcon name={afterDownload ? 'film' : 'play'} size={30} color="white" strokeWidth={2} />
       </View>
     </View>
   );
+
+  if (afterDownload) {
+    return (
+      <View style={{ gap: 8 }} testID={testID}>
+        {hero}
+        <DsText variant="rowSub">{t('downloadOptions.previewAfterDownload')}</DsText>
+      </View>
+    );
+  }
 
   if (!uri) {
     return (

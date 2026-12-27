@@ -7,6 +7,7 @@
 
 import type { MediaAnalysisContainer } from '@/api/types';
 import { sniffMediaSignature } from '@/downloads/engine/media-signature';
+import { isSmoothManifestUrl } from '@/media-detection/parsers/smooth.parser';
 import { normalizeVideoMime, videoFormatFromExtension, videoFormatFromMime } from '@/media-detection/resource/video-resource';
 
 export type SourceClass =
@@ -121,6 +122,22 @@ function ascii(bytes: Uint8Array, start: number, length: number): string {
   return out;
 }
 
+/**
+ * UTF-16 text (Microsoft's tools write Smooth Streaming manifests so) with every other, empty byte left out, so it reads
+ * as the ASCII it is. Any other body as it is.
+ */
+function withoutUtf16(bytes: Uint8Array): Uint8Array {
+  const marked = (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff);
+  const start = marked ? 2 : 0;
+  const emptyFrom = (first: number) => [first, first + 2, first + 4].every((at) => bytes[at] === 0);
+  const littleEndian = bytes[start] === 0x3c && emptyFrom(start + 1);
+  const bigEndian = bytes[start + 1] === 0x3c && emptyFrom(start);
+  if (!littleEndian && !bigEndian) {
+    return bytes;
+  }
+  return bytes.slice(littleEndian ? start : start + 1).filter((_, index) => index % 2 === 0);
+}
+
 /** The leading text of a body, lowercased: a UTF-8 BOM and leading blanks skipped. */
 function leadingText(bytes: Uint8Array, length = 2048): string {
   let start = 0;
@@ -186,7 +203,7 @@ export function classifySource(input: {
   contentDisposition?: string | null;
   prefix?: Uint8Array | null;
 }): SourceClass {
-  const prefix = input.prefix ?? new Uint8Array(0);
+  const prefix = withoutUtf16(input.prefix ?? new Uint8Array(0));
   const mime = normalizeVideoMime(input.contentType);
 
   // 1. The bytes. A body of printable text is markup or a message, never a container: it skips the binary sniff.
@@ -194,7 +211,7 @@ export function classifySource(input: {
   if (isText) {
     const text = leadingText(prefix);
     if (text.startsWith('#extm3u')) return { type: 'hls', evidence: 'bytes' };
-    if (/^(?:<\?xml[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<mpd[\s>]/.test(text)) return { type: 'dash', evidence: 'bytes' };
+    if (/^(?:<\?xml[^>]*\?>\s*)?(?:<!--[\s\S]*?-->\s*)*<(?:mpd|smoothstreamingmedia)[\s>]/.test(text)) return { type: 'dash', evidence: 'bytes' };
     if (text.startsWith('<!doctype html') || text.startsWith('<html') || text.startsWith('<head') || text.startsWith('<body')) {
       return { type: 'page', mimeType: mime && /html/.test(mime) ? mime : 'text/html' };
     }
@@ -219,7 +236,7 @@ export function classifySource(input: {
   // 2. The Content-Type.
   if (mime) {
     if (/mpegurl/.test(mime) || videoFormatFromMime(mime) === 'hls') return { type: 'hls', evidence: 'content-type' };
-    if (/dash\+xml|mpeg\.dash/.test(mime)) return { type: 'dash', evidence: 'content-type' };
+    if (/dash\+xml|mpeg\.dash|ms-sstr\+xml/.test(mime)) return { type: 'dash', evidence: 'content-type' };
     const audio = AUDIO_MIME[mime];
     if (audio) return { type: 'media', mediaType: 'audio', container: audio, mimeType: mime, evidence: 'content-type' };
     const video = VIDEO_MIME_CONTAINER[mime];
@@ -229,6 +246,7 @@ export function classifySource(input: {
   }
 
   // 3. The extension (URL path, else the Content-Disposition file name).
+  if (isSmoothManifestUrl(input.url)) return { type: 'dash', evidence: 'extension' };
   const extension = extensionOf(input.url, input.contentDisposition);
   if (extension) {
     if (extension === 'm3u8' || extension === 'm3u' || videoFormatFromExtension(extension) === 'hls') return { type: 'hls', evidence: 'extension' };

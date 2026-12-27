@@ -111,6 +111,7 @@ const STREAMING_MANIFEST_TYPES = new Set([
   'audio/mpegurl',
   'audio/x-mpegurl',
   'application/dash+xml',
+  'application/vnd.ms-sstr+xml',
 ]);
 
 export type DownloadDangerInput = {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 
+import { plainLinkOutcome } from '@/downloads/quality/format';
 import { setV2EngineForTests, type V2EnginePort } from '@/downloads/v2/engine-port';
 
 import { analyzeMediaUrl, reasonForHttpStatus } from './analyze-url';
@@ -191,6 +192,52 @@ describe('analyzeMediaUrl: the engine\'s classifier decides files, HLS and DASH'
     assert.equal(result.variants?.length, 2);
     assert.deepEqual(result.variants?.map((v) => v.representationId), ['3', '2']);
     assert.ok(result.variants?.every((v) => v.streamType === 'DASH' && v.downloadable));
+  });
+
+  test('a Smooth Streaming link is asked for by its manifest and becomes its qualities', async () => {
+    install(() => reply('<?xml version="1.0"?><SmoothStreamingMedia MajorVersion="2"/>', 200, 'text/xml'));
+    const probed: string[] = [];
+    engineAnswering((url) => {
+      probed.push(url);
+      return { ...WIRE_DASH_UHD, finalUrl: 'https://media.example/movie.ism/Manifest' };
+    });
+    const result = await analyzeMediaUrl('https://media.example/movie.ism');
+    assert.equal(calls[0]!.url, 'https://media.example/movie.ism/Manifest');
+    assert.deepEqual(probed, ['https://media.example/movie.ism/Manifest']);
+    assert.equal(result.downloadable, true);
+    assert.ok(result.variants?.every((v) => v.streamType === 'DASH'));
+  });
+
+  test('pictures, fonts, subtitles, code and drawings are files to save, never "a stream that cannot be downloaded"', async () => {
+    const PNG = bytes(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
+    const cases: [string, Uint8Array | string, string][] = [
+      ['photo.png', PNG, 'image/png'],
+      ['photo.jpg', bytes(0xff, 0xd8, 0xff, 0xe0), 'image/jpeg'],
+      ['photo.webp', bytes(0x52, 0x49, 0x46, 0x46, 0, 0, 1, 0, 0x57, 0x45, 0x42, 0x50), 'image/webp'],
+      ['anim.gif', bytes(0x47, 0x49, 0x46, 0x38, 0x39, 0x61), 'image/gif'],
+      ['scan.tif', bytes(0x49, 0x49, 0x2a, 0), 'image/tiff'],
+      ['art.psd', bytes(0x38, 0x42, 0x50, 0x53), 'image/vnd.adobe.photoshop'],
+      ['plan.dwg', bytes(0x41, 0x43, 0x31, 0x30), 'image/vnd.dwg'],
+      ['font.woff2', bytes(0x77, 0x4f, 0x46, 0x32), 'font/woff2'],
+      ['font.ttf', bytes(0, 1, 0, 0, 0, 0x0c), 'application/octet-stream'],
+      ['movie.srt', '1\n00:00:01,000 --> 00:00:02,000\nHello\n', 'text/plain'],
+      ['movie.vtt', 'WEBVTT\n\n00:01.000 --> 00:02.000\nHello\n', 'text/plain'],
+      ['app.js', 'console.log(1);\n', 'application/javascript'],
+      ['site.css', 'body { color: red }\n', 'text/plain'],
+    ];
+    engineAnswering(() => failure('UNSUPPORTED_FORMAT', null, 'unrecognized container'));
+    for (const [name, body, type] of cases) {
+      install(() => reply(body, 200, type));
+      const result = await analyzeMediaUrl(`https://files.example/${name}`);
+      assert.equal(result.variants?.length ?? 0, 0, name);
+      assert.equal(plainLinkOutcome(result.unsupportedReason), 'file', `${name}: ${result.unsupportedReason}`);
+    }
+  });
+
+  test('a protected Smooth Streaming link says it is protected', async () => {
+    install(() => reply('<?xml version="1.0"?><SmoothStreamingMedia MajorVersion="2"/>', 200, 'text/xml'));
+    engineAnswering(() => failure('DRM_PROTECTED', null, 'DRM-protected Smooth Streaming'));
+    assert.equal((await analyzeMediaUrl('https://media.example/movie.ism/Manifest')).unsupportedReason, 'DRM_PROTECTED');
   });
 
   test('a manifest served as text/plain (Bitmovin) is still a manifest', async () => {

@@ -6,7 +6,7 @@
 
 import type { ProbeResult } from '@modules/vidorax-media';
 
-import type { StreamContentType } from '../remote-stream';
+import { isSmoothToPlayer, type StreamContentType } from '../remote-stream';
 
 export type NetworkStreamLink =
   | { ok: true; url: string }
@@ -86,6 +86,10 @@ export type NetworkStreamPlan =
  */
 export function planNetworkStream(url: string, probe: ProbeResult | null): NetworkStreamPlan {
   const guess = guessStreamContentType(url);
+  if (isSmoothToPlayer(url)) {
+    // Downloaded as DASH, but the player cannot open Smooth Streaming online.
+    return { ok: false, reason: probe && !probe.ok && probe.reason === 'DRM_PROTECTED' ? 'drm' : 'unsupported' };
+  }
   if (!probe) {
     return { ok: true, url, contentType: guess ?? 'progressive' };
   }
@@ -98,7 +102,8 @@ export function planNetworkStream(url: string, probe: ProbeResult | null): Netwo
       case 'live':
         return { ok: true, url: target, contentType: 'hls' };
       case 'dash':
-        return { ok: true, url: target, contentType: 'dash' };
+        // Smooth Streaming is downloaded as DASH, but the player cannot open it online.
+        return isSmoothToPlayer(target) ? { ok: false, reason: 'unsupported' } : { ok: true, url: target, contentType: 'dash' };
       default:
         // A split pair (separate picture and sound files) or an FTP file: the player opens one web link only.
         return { ok: false, reason: 'unsupported' };

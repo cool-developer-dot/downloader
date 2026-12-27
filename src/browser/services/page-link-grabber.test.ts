@@ -38,6 +38,7 @@ describe('selectGrabbedLinks', () => {
           'https://cdn.example.com/live/master.m3u8',
           'https://cdn.example.com/a.mp4',
           'https://cdn.example.com/c.mpd',
+          'https://cdn.example.com/d.ism/Manifest?t=1',
           'https://example.com/cover.jpg',
           'https://example.com/song.mp3',
         ],
@@ -48,6 +49,7 @@ describe('selectGrabbedLinks', () => {
         'https://example.com/media/b.webm',
         'https://cdn.example.com/live/master.m3u8',
         'https://cdn.example.com/c.mpd',
+        'https://cdn.example.com/d.ism/Manifest?t=1',
       ],
     );
   });

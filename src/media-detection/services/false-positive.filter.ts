@@ -1,5 +1,6 @@
 import { REJECT_MIME_EXACT, REJECT_MIME_PREFIXES } from '../constants';
 import { isWeakMediaExtension, parseExtensionFromUrl } from '../parsers/extension.parser';
+import { isSmoothFragmentUrl, isSmoothManifestUrl } from '../parsers/smooth.parser';
 import {
   isLikelySocialProfileAsset,
   isLikelySocialThumbnail,
@@ -94,7 +95,9 @@ export function classifyFalsePositive(input: {
       if (
         base !== 'application/dash+xml' &&
         !base.includes('mpegurl') &&
-        !(base.startsWith('video/') || base.startsWith('audio/'))
+        !(base.startsWith('video/') || base.startsWith('audio/')) &&
+        // A manifest is XML: servers send one as `text/xml` as often as under its own type.
+        !(base === 'text/xml' && (isSmoothManifestUrl(url) || parseExtensionFromUrl(url) === 'mpd'))
       ) {
         return 'blocked_mime';
       }
@@ -180,6 +183,12 @@ export function isLikelyMediaSegment(
   url: string,
   extension?: string | null,
 ): boolean {
+  if (isSmoothFragmentUrl(url)) {
+    return true;
+  }
+  if (isSmoothManifestUrl(url)) {
+    return false; // whatever folders it is in
+  }
   const ext = extension ?? parseExtensionFromUrl(url);
   try {
     const last = parseUrl(url).pathname.split('/').pop() ?? '';

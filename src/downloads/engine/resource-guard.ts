@@ -3,6 +3,7 @@
  * HLS/playlists require a separate segment engine — refuse rather than fake.
  */
 
+import { isSmoothManifestUrl } from '@/media-detection/parsers/smooth.parser';
 import { isPrivateOrLocalHostname } from '@/media-detection/utils/url';
 
 const BLOCKED_EXTENSIONS = new Set(['m3u8', 'mpd', 'm3u']);
@@ -51,7 +52,7 @@ export function isPlaylistOrStreamUrl(url: string): boolean {
     if (BLOCKED_EXTENSIONS.has(ext)) {
       return true;
     }
-    if (path.includes('.m3u8') || path.includes('.mpd')) {
+    if (path.includes('.m3u8') || path.includes('.mpd') || isSmoothManifestUrl(url.trim())) {
       return true;
     }
     return false;

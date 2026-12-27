@@ -27,3 +27,4 @@ export {
   parseDashManifest,
 } from './dash.parser';
 export type { DashParseResult, DashRepresentation } from './dash.parser';
+export { isSmoothFragmentUrl, isSmoothManifestUrl, isSmoothMimeType, smoothManifestUrl } from './smooth.parser';

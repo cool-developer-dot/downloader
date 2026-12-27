@@ -5,6 +5,7 @@
 
 import { translate } from '@/localization/translate';
 import type { TranslationKey } from '@/localization/types';
+import { isSmoothManifestUrl } from '@/media-detection/parsers/smooth.parser';
 import { formatDuration, formatFileSize } from '@/media-detection/utils';
 
 import type { AnalysisUnsupportedReason } from '../../api/types';
@@ -237,7 +238,9 @@ export function resolveDisplayTitle(selection: AnalyzedMediaSelection): string {
   }
 
   try {
-    const path = new URL(selection.finalUrl).pathname.split('/').filter(Boolean).pop();
+    const segments = new URL(selection.finalUrl).pathname.split('/').filter(Boolean);
+    // Every Smooth Streaming manifest is called "Manifest": the presentation holding it (`movie.ism`) has the name.
+    const path = isSmoothManifestUrl(selection.finalUrl) && segments.length > 1 ? segments[segments.length - 2] : segments.pop();
     if (path) {
       // A stream's manifest is not the video's name: "x36xhzz.m3u8" reads as "x36xhzz".
       const name = decodeURIComponent(path).replace(MANIFEST_EXTENSION, '');

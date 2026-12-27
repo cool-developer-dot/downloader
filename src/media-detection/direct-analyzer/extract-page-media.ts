@@ -267,7 +267,7 @@ class JsonWalker {
     if ((first !== 104 && first !== 47) || value.length > 4096) {
       return;
     }
-    if (first === 47 && value[1] !== '/' && !/\.(?:mp4|m4v|webm|mov|m3u8|mpd)(?:\?|$)/i.test(value)) {
+    if (first === 47 && value[1] !== '/' && !/\.(?:mp4|m4v|webm|mov|m3u8|mpd|isml?(?:\/manifest)?)(?:\?|$)/i.test(value)) {
       return;
     }
     if (first === 104 && !value.startsWith('http://') && !value.startsWith('https://')) {
@@ -441,7 +441,7 @@ function videoObjectInfo(record: Record<string, unknown>, pageUrl: string, token
 function scanPageText(html: string, baseUrl: string): string[] {
   const text = unescapeScriptText(html);
   const found = new Set<string>();
-  const marker = /\.(?:mp4|m4v|webm|mov|m3u8|mpd)(?=[?"'\s<>&\\)]|$)|[?&]mime_?type=video/gi;
+  const marker = /\.(?:mp4|m4v|webm|mov|m3u8|mpd|isml?(?:\/manifest)?)(?=[?"'\s<>&\\)]|$)|[?&]mime_?type=video/gi;
   let match: RegExpExecArray | null;
   while ((match = marker.exec(text)) && found.size < 64) {
     const at = match.index;
@@ -486,7 +486,7 @@ function plainHit(url: string, hint: MediaUrlHint, origin: DirectOrigin, match: 
 function hintOfType(type: string | null | undefined): DirectSourceKind | null {
   const t = (type ?? '').toLowerCase();
   if (/mpegurl/.test(t)) return 'hls';
-  if (/dash\+xml/.test(t)) return 'dash';
+  if (/dash\+xml|ms-sstr\+xml/.test(t)) return 'dash';
   if (t.startsWith('video/')) return 'progressive';
   return null;
 }
@@ -556,7 +556,7 @@ export function extractPageMedia(input: {
       // og:video:width/height describe the player box as often as the file: never used as the quality.
       hits.push({
         ...plainHit(url, { kind: typed ?? hint?.kind ?? null, strength: 'strong' }, name === 'twitter:player:stream' ? 'twitter_stream' : 'og_video', 0),
-        mimeType: type && /^video\/|mpegurl|dash/i.test(type) ? type : null,
+        mimeType: type && /^video\/|mpegurl|dash|ms-sstr/i.test(type) ? type : null,
       });
     }
   }
@@ -586,7 +586,7 @@ export function extractPageMedia(input: {
         walker.walk(parsed);
       }
     } else if (!type || type.includes('javascript') || type === 'module') {
-      if (!/https?:|\.m3u8|\.mpd|\.mp4/.test(script.text)) {
+      if (!/https?:|\.m3u8|\.mpd|\.ism|\.mp4/.test(script.text)) {
         continue;
       }
       jsonBudget -= script.text.length;

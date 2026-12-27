@@ -2779,6 +2779,7 @@ export const en = {
     previewClose: 'Close preview',
     previewHint: 'Plays this quality here before you download it',
     previewNote: 'Streamed from the site; nothing is saved until you tap Download.',
+    previewAfterDownload: 'This kind of stream plays after you download it.',
     title: 'Options',
     hint: 'Preview, name, folder, gallery copy and Wi-Fi only for this download',
     changed: 'Changed for this download',

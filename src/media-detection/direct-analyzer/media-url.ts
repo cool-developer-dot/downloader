@@ -4,6 +4,7 @@
  * has the last word on every URL that passes here.
  */
 
+import { isSmoothFragmentUrl, isSmoothManifestUrl } from '../parsers/smooth.parser';
 import { stableResourcePath } from '../social-source/resource-identity';
 
 export type DirectSourceKind = 'progressive' | 'hls' | 'dash';
@@ -106,8 +107,11 @@ export function classifyMediaUrl(url: string, keyPath: readonly string[] = []): 
   if (extension === 'm3u8') {
     return { kind: 'hls', strength: 'strong' };
   }
-  if (extension === 'mpd') {
+  if (extension === 'mpd' || isSmoothManifestUrl(url)) {
     return { kind: 'dash', strength: 'strong' };
+  }
+  if (isSmoothFragmentUrl(url)) {
+    return null;
   }
   if (extension && PROGRESSIVE_EXTENSIONS.has(extension)) {
     return { kind: 'progressive', strength: 'strong' };

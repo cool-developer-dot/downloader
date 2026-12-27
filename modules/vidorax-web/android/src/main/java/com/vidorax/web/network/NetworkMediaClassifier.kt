@@ -42,6 +42,10 @@ internal object NetworkMediaClassifier {
   private val VIDEO_FILE_EXTENSIONS =
     setOf("mp4", "m4v", "f4v", "mov", "webm", "mkv", "avi", "divx", "wmv", "3gp", "3g2", "flv", "mpg", "mpeg", "vob", "ts")
   private val HLS_TYPES = setOf("application/vnd.apple.mpegurl", "application/x-mpegurl", "audio/mpegurl", "audio/x-mpegurl")
+  private val DASH_TYPES = setOf("application/dash+xml", "application/vnd.ms-sstr+xml")
+  // Microsoft Smooth Streaming: `movie.ism/Manifest`, which the engine reads as DASH, and the pieces next to it.
+  private val SMOOTH_MANIFEST = Regex("""\.isml?(?:/manifest)?/?$""", RegexOption.IGNORE_CASE)
+  private val SMOOTH_FRAGMENT = Regex("""\.isml?/.*(?:fragments|fragmentinfo|keyframes)(?:\(|%28)""", RegexOption.IGNORE_CASE)
   private val GENERIC_BINARY_TYPES = setOf(
     "application/octet-stream", "binary/octet-stream", "application/binary", "application/x-binary",
     "application/force-download", "application/download", "application/x-download", "application/unknown",
@@ -59,11 +63,13 @@ internal object NetworkMediaClassifier {
     val extension = parts.extension
     if (extension in NON_MEDIA_EXTENSIONS) return null
 
-    val hasMediaExtension = extension == "m3u8" || extension == "mpd" ||
+    val smooth = smoothPart(parts.path)
+    val hasMediaExtension = extension == "m3u8" || extension == "mpd" || smooth != null ||
       extension in SEGMENT_EXTENSIONS || extension in PROGRESSIVE_EXTENSIONS
     if (!hasMediaExtension && (isMainFrame || isNonMediaAccept(accept))) return null
 
     return when {
+      smooth != null -> smooth
       extension == "m3u8" || accept.containsIgnoreCase("mpegurl") -> NetworkMediaHint.MANIFEST_HLS
       extension == "mpd" || accept.containsIgnoreCase("dash+xml") -> NetworkMediaHint.MANIFEST_DASH
       extension in SEGMENT_EXTENSIONS -> NetworkMediaHint.SEGMENT
@@ -94,7 +100,7 @@ internal object NetworkMediaClassifier {
     val type = mimeType?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT).orEmpty()
     return when {
       type in HLS_TYPES -> NetworkMediaHint.MANIFEST_HLS
-      type == "application/dash+xml" -> NetworkMediaHint.MANIFEST_DASH
+      type in DASH_TYPES || smoothPart(parts.path) == NetworkMediaHint.MANIFEST_DASH -> NetworkMediaHint.MANIFEST_DASH
       type.startsWith("video/") -> NetworkMediaHint.PROGRESSIVE
       type.isEmpty() || type in GENERIC_BINARY_TYPES -> {
         val named = fileExtension(dispositionFileName(contentDisposition)) ?: parts.extension
@@ -108,6 +114,13 @@ internal object NetworkMediaClassifier {
       }
       else -> null
     }
+  }
+
+  private fun smoothPart(path: String): NetworkMediaHint? = when {
+    !path.contains(".ism", ignoreCase = true) -> null
+    SMOOTH_MANIFEST.containsMatchIn(path) -> NetworkMediaHint.MANIFEST_DASH
+    SMOOTH_FRAGMENT.containsMatchIn(path) -> NetworkMediaHint.SEGMENT
+    else -> null
   }
 
   private fun dispositionFileName(contentDisposition: String?): String? =
@@ -171,7 +184,7 @@ internal object NetworkMediaClassifier {
 }
 
 /** The parts of an http(s) URL the classifier needs, split by index (android.net.Uri is not available in JVM tests). */
-internal class UrlParts(val host: String, val fileStem: String, val extension: String?, val query: String) {
+internal class UrlParts(val host: String, val path: String, val fileStem: String, val extension: String?, val query: String) {
   companion object {
     fun parse(url: String): UrlParts? {
       val authorityStart = when {
@@ -184,12 +197,14 @@ internal class UrlParts(val host: String, val fileStem: String, val extension: S
       val pathStart = url.indexOf('/', authorityStart).let { if (it < 0 || it > queryStart) queryStart else it }
 
       val host = url.substring(authorityStart, pathStart).substringAfterLast('@').substringBefore(':')
-      val fileName = url.substring(pathStart, queryStart).substringAfterLast('/')
+      val path = url.substring(pathStart, queryStart)
+      val fileName = path.substringAfterLast('/')
       val dot = fileName.lastIndexOf('.')
       val extension = if (dot >= 0) fileName.substring(dot + 1) else ""
       val hasExtension = extension.length in 1..5 && extension.all(Char::isLetterOrDigit)
       return UrlParts(
         host = host.lowercase(Locale.ROOT),
+        path = path,
         fileStem = if (hasExtension) fileName.substring(0, dot) else fileName,
         extension = if (hasExtension) extension.lowercase(Locale.ROOT) else null,
         query = if (queryStart < end) url.substring(queryStart + 1, end) else "",

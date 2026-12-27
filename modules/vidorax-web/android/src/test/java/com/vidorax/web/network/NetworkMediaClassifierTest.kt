@@ -23,6 +23,18 @@ class NetworkMediaClassifierTest {
   }
 
   @Test
+  fun smoothStreamingManifestsAreStreamsAndTheirPiecesAreNot() {
+    for (url in listOf("https://a.example/v/movie.ism/Manifest", "https://a.example/live.isml/manifest?t=1", "https://a.example/movie.ism")) {
+      assertEquals(url, NetworkMediaHint.MANIFEST_DASH, classify(url))
+      assertEquals("opened as a page: $url", NetworkMediaHint.MANIFEST_DASH, classify(url, accept = "text/html,*/*", isMainFrame = true))
+    }
+    assertEquals(NetworkMediaHint.SEGMENT, classify("https://a.example/v/movie.ism/QualityLevels(230000)/Fragments(video=0)", hasRange = true))
+    assertEquals(NetworkMediaHint.SEGMENT, classify("https://a.example/v/movie.ism/QualityLevels%28230000%29/Fragments%28video%3D0%29"))
+    assertEquals(NetworkMediaHint.MANIFEST_HLS, classify("https://a.example/v/movie.ism/.m3u8"))
+    assertNull(classify("https://a.example/prism", accept = "text/html", isMainFrame = true))
+  }
+
+  @Test
   fun progressiveFiles() {
     assertEquals(NetworkMediaHint.PROGRESSIVE, classify("https://video.example.com/clips/cat.MP4", hasRange = true))
     assertEquals(NetworkMediaHint.PROGRESSIVE, classify("https://example.com/audio/track.m4a"))

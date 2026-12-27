@@ -14,6 +14,7 @@ import com.vidorax.media.model.SourceKind
 import com.vidorax.media.net.HttpClient
 import com.vidorax.media.net.MediaRequest
 import com.vidorax.media.plan.HlsKeys
+import com.vidorax.media.plan.MediaSniffer
 import com.vidorax.media.plan.Probe
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -71,6 +72,8 @@ internal class SubtitleFetcher(private val http: HttpClient) {
     return if (kind == SourceKind.HLS) {
       val playlist = HlsPlaylistParser().parse(Uri.parse(finalUrl), ByteArrayInputStream(bytes))
       if (playlist is HlsMultivariantPlaylist) SubtitleTracks.fromHls(playlist) else emptyList()
+    } else if (MediaSniffer.isSmoothManifest(bytes)) {
+      emptyList() // its captions are TTML inside fragments of their own, which are not read
     } else {
       SubtitleTracks.fromDash(DashManifestParser().parse(Uri.parse(finalUrl), ByteArrayInputStream(bytes)))
     }

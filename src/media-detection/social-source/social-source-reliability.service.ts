@@ -118,8 +118,8 @@ function resolveTransport(media: DetectedMedia, mime: string | null): SocialSour
   if (media.category === 'audio') {
     return 'audio_only';
   }
-  if (mime && (mime.includes('mpegurl') || mime.includes('dash+xml'))) {
-    return mime.includes('dash') ? 'unknown' : 'hls';
+  if (mime && (mime.includes('mpegurl') || mime.includes('dash+xml') || mime.includes('ms-sstr+xml'))) {
+    return mime.includes('mpegurl') ? 'hls' : 'unknown';
   }
   if (media.streamType === 'DIRECT' || media.category === 'video') {
     return 'progressive';

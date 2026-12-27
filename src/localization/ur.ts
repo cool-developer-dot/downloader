@@ -2783,6 +2783,7 @@ export const ur: CatalogStrings<typeof en> = {
     previewClose: 'جھلک بند کریں',
     previewHint: 'ڈاؤن لوڈ سے پہلے یہ کوالٹی یہیں چلاتا ہے',
     previewNote: 'سائٹ سے چلائی جا رہی ہے؛ ڈاؤن لوڈ پر ٹیپ کرنے تک کچھ محفوظ نہیں ہوتا۔',
+    previewAfterDownload: 'اس قسم کی ویڈیو ڈاؤن لوڈ ہونے کے بعد چلتی ہے۔',
     title: 'اختیارات',
     hint: 'اس ڈاؤن لوڈ کی جھلک، نام، فولڈر، گیلری کاپی اور صرف Wi-Fi',
     changed: 'اس ڈاؤن لوڈ کے لیے تبدیل',

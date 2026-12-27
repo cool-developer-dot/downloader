@@ -73,6 +73,8 @@ describe('P14 #663 network stream links', () => {
     assert.equal((planNetworkStream('https://a.com/x', ok('dash')) as { contentType: string }).contentType, 'dash');
     assert.equal((planNetworkStream('https://a.com/x', ok('progressive')) as { contentType: string }).contentType, 'progressive');
     assert.deepEqual(planNetworkStream('https://a.com/x', ok('split')), { ok: false, reason: 'unsupported' });
+    assert.deepEqual(planNetworkStream('https://a.com/x.ism/Manifest', ok('dash')), { ok: false, reason: 'unsupported' });
+    assert.deepEqual(planNetworkStream('https://a.com/x.ism/Manifest', null), { ok: false, reason: 'unsupported' });
   });
 
   it('plays a live stream the downloader refuses, and refuses protected, blocked and broken links', () => {

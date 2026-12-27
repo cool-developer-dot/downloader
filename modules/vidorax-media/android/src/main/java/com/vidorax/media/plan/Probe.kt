@@ -189,14 +189,14 @@ internal class Probe(
 
   /** Classifies one file from its first bytes; a playlist or manifest is reported as such, never as a file. */
   private fun probeFile(url: String, context: RequestContext): FileProbe {
-    val first = when (val read = readFirst(url, context)) {
+    val first = when (val read = readFirst(SmoothStreaming.manifestUrl(url), context)) {
       is ProbeResult.Failure -> return FileProbe.Classified(read)
       else -> read as FirstRead
     }
     val prefix = first.prefix
 
     if (MediaSniffer.isHlsPlaylist(prefix)) return FileProbe.HlsPlaylist
-    if (MediaSniffer.isDashManifest(prefix)) return FileProbe.DashManifest
+    if (MediaSniffer.isDashManifest(prefix) || MediaSniffer.isSmoothManifest(prefix)) return FileProbe.DashManifest
     val verdict = MediaSniffer.sniff(prefix, first.contentType, first.finalUrl, first.totalSize)
     // Pages that split a stream into separate audio and video files expose the audio file on its own. After
     // the sniff, so an encrypted one is still reported as protected.
@@ -355,7 +355,7 @@ internal class Probe(
       else -> read as FirstRead
     }
     val prefix = first.prefix
-    if (MediaSniffer.isHlsPlaylist(prefix) || MediaSniffer.isDashManifest(prefix)) {
+    if (MediaSniffer.isHlsPlaylist(prefix) || MediaSniffer.isDashManifest(prefix) || MediaSniffer.isSmoothManifest(prefix)) {
       return failure(ProbeFailure.UNSUPPORTED_FORMAT, null, "a playlist, not a track file")
     }
     val summary = MediaSniffer.trackSummary(prefix, first.totalSize)

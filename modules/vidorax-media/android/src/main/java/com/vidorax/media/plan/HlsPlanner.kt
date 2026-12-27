@@ -41,6 +41,10 @@ internal data class HlsSegmentRef(
   val byteRangeLength: Long? = null,
   /** `METHOD=AES-128` (identity key): the resource is AES-CBC encrypted with this key; null when it is clear. */
   val key: HlsKeyRef? = null,
+  /** The bytes themselves, when no server has them (a Smooth Streaming header): nothing is fetched from [url]. */
+  val inline: InlineBytes? = null,
+  /** A Smooth Streaming fragment: rewritten to stand in a file once it is whole; null for every other segment. */
+  val smooth: SmoothFragment? = null,
 )
 
 /** Where an AES-128 segment's 16-byte key is, and the IV its CBC starts from (RFC 8216 §4.3.2.4). */
@@ -431,6 +435,7 @@ internal class HlsPlanner(
     readyToSniff(ref, rawPeek(ref, playlistUrl, context, limit), context)
 
   private fun rawPeek(ref: HlsSegmentRef, playlistUrl: String, context: RequestContext, limit: Int): ByteArray? {
+    ref.inline?.let { return it.bytes.copyOf(minOf(it.bytes.size, limit)) }
     val (status, bytes) = peekOnce(ref.url, ref, context, limit)
     if (bytes != null || status !in AUTH_STATUS) return bytes
     // Token-auth CDNs expect the playlist's query on segments as well; the transfer does the same.

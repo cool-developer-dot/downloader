@@ -27,7 +27,7 @@ export function buildPageLinkGrabberScript(requestId: string): string {
     var MAX = ${PAGE_LINKS_MAX_RAW};
     var MAX_LEN = ${PAGE_LINK_MAX_LENGTH};
     var MAX_CHARS = ${PAGE_LINKS_MAX_CHARS};
-    var MEDIA = /\\.(?:mp4|m4v|f4v|mov|webm|mkv|3gp|3g2|avi|divx|wmv|flv|ogv|mpg|mpeg|vob|m3u8|mpd)$/i;
+    var MEDIA = /\\.(?:mp4|m4v|f4v|mov|webm|mkv|3gp|3g2|avi|divx|wmv|flv|ogv|mpg|mpeg|vob|m3u8|mpd|isml?(?:\\/manifest)?)$/i;
     var HINT = /[?&](?:mime_?type|mime|type|format|content_?type)=/i;
     var links = [];
     var seen = {};

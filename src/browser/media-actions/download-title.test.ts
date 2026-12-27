@@ -52,6 +52,7 @@ describe('directMediaFileTitle', () => {
     );
     assert.equal(directMediaFileTitle('https://cdn.example.com/films/My%20Trip%20(2024).webm?sig=1'), 'My Trip (2024)');
     assert.equal(directMediaFileTitle('https://dash.akamaized.net/akamai/bbb_30fps/bbb_30fps.mpd'), 'bbb_30fps');
+    assert.equal(directMediaFileTitle('https://media.example/smooth/SuperSpeedway_720.ism/Manifest'), 'SuperSpeedway_720');
   });
 
   test('MKV, FLV and .ts files opened as the page are named by their file too', () => {
@@ -61,6 +62,12 @@ describe('directMediaFileTitle', () => {
       directMediaFileTitle('https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/gear1/fileSequence0.ts'),
       'fileSequence0',
     );
+  });
+
+  test('an old camcorder or Windows Media file is named without its ending', () => {
+    assert.equal(directMediaFileTitle('https://files.example/dvr/Example_VIDEO.MOD'), 'Example_VIDEO');
+    assert.equal(directMediaFileTitle('https://files.example/clips/holiday.asf'), 'holiday');
+    assert.equal(directMediaFileTitle('https://files.example/clips/holiday.html'), null);
   });
 
   test('an audio file is named by its file, not "Download"', () => {

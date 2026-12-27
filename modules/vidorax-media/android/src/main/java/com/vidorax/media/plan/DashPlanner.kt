@@ -22,6 +22,7 @@ import com.vidorax.media.model.RequestContext
 import com.vidorax.media.model.SourceKind
 import com.vidorax.media.model.VariantChoice
 import com.vidorax.media.net.HttpClient
+import com.vidorax.media.net.HttpResponse
 import com.vidorax.media.net.MediaHttpException
 import com.vidorax.media.net.MediaNetworkException
 import com.vidorax.media.net.MediaRefusedException
@@ -398,10 +399,12 @@ internal class DashPlanner(
     val first = index.firstSegmentNum
     val count = index.getSegmentCount(periodUs)
     if (count == DashSegmentIndex.INDEX_UNBOUNDED.toLong() || count <= 0 || count > MAX_SEGMENTS) return null
-    val init = multi.initializationUri?.let { ref(it, base) ?: return null }
+    val smooth = multi as? SmoothRepresentation
+    val init = if (smooth != null) smooth.initRef() else multi.initializationUri?.let { ref(it, base) ?: return null }
     val segments = ArrayList<HlsPlannedSegment>(count.toInt())
     for (n in first until first + count) {
-      val media = ref(index.getSegmentUrl(n), base) ?: return null
+      val listed = ref(index.getSegmentUrl(n), base) ?: return null
+      val media = smooth?.fragmentRef(listed, n) ?: listed
       segments += HlsPlannedSegment(media, index.getDurationUs(n, periodUs).coerceAtLeast(0), if (init != null) 0 else null)
     }
     val webm = MimeTypes.isMatroska(rep.format.containerMimeType)
@@ -430,6 +433,9 @@ internal class DashPlanner(
     return HlsSegmentRef(url = url, byteRangeOffset = offset, byteRangeLength = length)
   }
 
+  /** A Smooth Streaming fragment is stamped with the file's own time as it is written: nothing is left to shift. */
+  private fun timeOffsetUs(rep: Representation): Long = if (rep is SmoothRepresentation) 0L else -rep.presentationTimeOffsetUs
+
   private fun isHttp(url: String): Boolean =
     url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)
 
@@ -442,6 +448,7 @@ internal class DashPlanner(
           .append(segment.media.byteRangeLength).append(';')
       }
       append("|init:").append(init?.byteRangeOffset).append(',').append(init?.byteRangeLength)
+      init?.inline?.let { append("|smooth-v1:").append(it.hashCode()) }
     }
     return MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
   }
@@ -469,7 +476,7 @@ internal class DashPlanner(
     fun toTrack(source: DashTrackSource) = DashTrack(
       representationId = id,
       source = source,
-      timeOffsetUs = -representation.presentationTimeOffsetUs,
+      timeOffsetUs = timeOffsetUs(representation),
       containerMimeType = format.containerMimeType,
       codecs = format.codecs,
     )
@@ -517,7 +524,7 @@ internal class DashPlanner(
     fun toTrack(source: DashTrackSource) = DashTrack(
       representationId = id,
       source = source,
-      timeOffsetUs = -representation.presentationTimeOffsetUs,
+      timeOffsetUs = timeOffsetUs(representation),
       containerMimeType = format.containerMimeType,
       codecs = format.codecs,
     )
@@ -745,13 +752,15 @@ internal class DashPlanner(
         count = index.getSegmentCount(periodDurationUs)
       }
       if (count <= 0 || count == DashSegmentIndex.INDEX_UNBOUNDED.toLong()) continue
-      val init = rep.initializationUri?.let { ref(it, base) }
+      val smooth = rep as? SmoothRepresentation
+      val init = if (smooth != null) smooth.initRef() else rep.initializationUri?.let { ref(it, base) }
       // Only the newest segments matter (the recorder starts near the live edge): an open template counts from 1970.
       val from = maxOf(first, first + count - MAX_LIVE_WINDOW)
       // The last segment of a list in a period of no known length has no computable length: it lasts like the one before.
       var lastDurationUs: Long? = null
       for (n in from until first + count) {
-        val media = ref(index.getSegmentUrl(n), base)?.takeIf { http.allows(it.url) } ?: continue
+        val listed = ref(index.getSegmentUrl(n), base)?.takeIf { http.allows(it.url) } ?: continue
+        val media = smooth?.fragmentRef(listed, n) ?: listed
         val durationUs = index.getDurationUs(n, periodDurationUs).takeIf { it != C.TIME_UNSET && it > 0 }
           ?: lastDurationUs ?: runCatching { index.getTimeUs(n + 1) - index.getTimeUs(n) }.getOrNull()?.takeIf { it > 0 } ?: continue
         lastDurationUs = durationUs
@@ -792,7 +801,7 @@ internal class DashPlanner(
 
   private fun fetchManifest(url: String, context: RequestContext): Fetched {
     val response = try {
-      http.execute(MediaRequest(url = url, context = context))
+      http.execute(MediaRequest(url = SmoothStreaming.manifestUrl(url), context = context))
     } catch (e: MediaRefusedException) {
       return Fetched.Failed(failure(e.reason, null, e.message))
     } catch (e: MediaNetworkException) {
@@ -811,6 +820,7 @@ internal class DashPlanner(
         return Fetched.Failed(failure(ProbeFailure.NETWORK, null, "Could not read the manifest"))
       } ?: return Fetched.Failed(failure(ProbeFailure.UNSUPPORTED_FORMAT, null, "DASH manifest is too large"))
 
+      if (MediaSniffer.isSmoothManifest(bytes)) return readSmooth(it, bytes)
       if (!MediaSniffer.isDashManifest(bytes)) {
         val verdict = MediaSniffer.sniff(bytes, it.contentType, it.finalUrl, bytes.size.toLong())
         val reason = (verdict as? SniffResult.Unsupported)?.reason ?: ProbeFailure.UNSUPPORTED_FORMAT
@@ -828,6 +838,19 @@ internal class DashPlanner(
         return Fetched.Failed(failure(ProbeFailure.UNSUPPORTED_FORMAT, null, "malformed DASH manifest"))
       }
       return Fetched.Ok(it.finalUrl, manifest, clockOffsetMs(it.header("Date")))
+    }
+  }
+
+  /** Smooth Streaming, read into the DASH manifest it is equivalent to ([SmoothStreaming]). */
+  private fun readSmooth(response: HttpResponse, bytes: ByteArray): Fetched {
+    val parsed = try {
+      SmoothStreaming.parse(response.finalUrl, bytes)
+    } catch (e: Exception) {
+      return Fetched.Failed(failure(ProbeFailure.UNSUPPORTED_FORMAT, null, "malformed Smooth Streaming manifest"))
+    }
+    return when (parsed) {
+      is SmoothStreaming.Parsed.Ok -> Fetched.Ok(response.finalUrl, parsed.manifest, clockOffsetMs(response.header("Date")))
+      is SmoothStreaming.Parsed.Refused -> Fetched.Failed(failure(parsed.reason, null, parsed.message))
     }
   }
 

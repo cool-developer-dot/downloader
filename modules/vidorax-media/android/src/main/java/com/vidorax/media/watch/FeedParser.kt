@@ -11,7 +11,7 @@ import java.util.Locale
  */
 internal object FeedParser {
   private val ITEM = Regex("<(item|entry)\\b[\\s\\S]*?</\\1>", RegexOption.IGNORE_CASE)
-  private val VIDEO_EXT = Regex("\\.(?:mp4|m4v|mov|webm|mkv|flv|ts|m3u8|mpd|avi|wmv|3gp)(?:$|[?#])", RegexOption.IGNORE_CASE)
+  private val VIDEO_EXT = Regex("\\.(?:mp4|m4v|mov|webm|mkv|flv|ts|m3u8|mpd|isml?(?:/manifest)?|avi|wmv|3gp)(?:$|[?#])", RegexOption.IGNORE_CASE)
 
   fun isFeed(text: String): Boolean {
     val head = text.trimStart('\uFEFF', ' ', '\n', '\r', '\t').take(2048).lowercase()
@@ -56,7 +56,7 @@ internal object FeedParser {
     val t = type?.lowercase()
     if (t != null) {
       if (t.startsWith("audio/") || t == "audio") return false
-      if (t.startsWith("video/") || t.contains("mpegurl") || t.contains("dash+xml")) return true
+      if (t.startsWith("video/") || t.contains("mpegurl") || t.contains("dash+xml") || t.contains("ms-sstr+xml")) return true
     }
     return VIDEO_EXT.containsMatchIn(url)
   }

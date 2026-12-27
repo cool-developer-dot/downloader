@@ -14,6 +14,7 @@ describe('formats guide: a refused video file can still be saved as a file', () 
   test('never a streaming manifest, another failure, a finished download or a non-web link', () => {
     assert.equal(canSaveFailedAsFile({ ...failed, sourceUrl: 'https://example.com/master.m3u8?token=1' }), false);
     assert.equal(canSaveFailedAsFile({ ...failed, sourceUrl: 'https://example.com/manifest.mpd' }), false);
+    assert.equal(canSaveFailedAsFile({ ...failed, sourceUrl: 'https://example.com/movie.ism/Manifest?t=1' }), false);
     assert.equal(canSaveFailedAsFile({ ...failed, errorCode: 'DRM_PROTECTED' }), false);
     assert.equal(canSaveFailedAsFile({ ...failed, errorCode: 'NETWORK' }), false);
     assert.equal(canSaveFailedAsFile({ ...failed, status: 'COMPLETED' }), false);

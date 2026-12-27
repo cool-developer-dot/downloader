@@ -224,6 +224,9 @@ export async function runPreDownloadGate(
     requestContext: ctx,
     signal: input.signal,
     transportStreamFile: input.transportStreamFile,
+    // The person chose this source, and its bytes were read when it was offered: neither its path nor an odd
+    // Content-Type may refuse it now.
+    userRequested: true,
   });
 
   if (!verification.ok) {

@@ -3044,7 +3044,8 @@ real file), and each was tested two ways:
   "Video available" bar / "Download file" bar / PDF sheet / risky-file sheet answered as a user would, and the saved
   file checked in /sdcard/Download.
 
-Results sheet: `~/Downloads/VidoraX-Formats-Test-2026-12-17.xlsx` (255 PASS, 4 N/A (streaming protocols / WebRTC), 1 FAIL: Smooth Streaming).
+Results sheet: `~/Downloads/VidoraX-Formats-Test-2026-12-17.xlsx` (255 PASS, 4 N/A (streaming protocols / WebRTC), 1 FAIL: Smooth Streaming,
+which downloads since 2026-12-27, §4.60).
 
 Fixed:
 1. **A .ts link with no length was refused as a live stream** (`Probe`): a chunked MPEG-TS answer is now live only
@@ -3086,8 +3087,8 @@ only": that is how split streams expose their sound half), the browser saves the
 
 Left as they are (the user still gets the file through the "Download file" bar, which saves it untouched):
 AMR, AC-3/E-AC-3 raw, AIFF, APE, WavPack, TTA, DSF, Musepack, CAF, AU, RealAudio, MIDI, tracker modules, MXF, DV,
-RealMedia, raw H.264/H.265/IVF/Y4M, M2TS/AVCHD (`.mts` has a 4-byte prefix per packet), Smooth Streaming (only its
-Manifest file is saved: useless; should be refused with a message), SWF, Theora .ogv.
+RealMedia, raw H.264/H.265/IVF/Y4M, M2TS/AVCHD (`.mts` has a 4-byte prefix per packet), SWF, Theora .ogv.
+(Smooth Streaming was on this list; it downloads as MP4 since §4.60.)
 
 Tests: `tsc` 0 errors, `eslint src` 0, JS `node --test` 3,078/3,078; `:vidorax-media:testDebugUnitTest`
 1,330/1,330, `:vidorax-web:testDebugUnitTest` 190/190. While npm's `cli.js` is infected (see the security note in
@@ -3231,6 +3232,57 @@ Metaspace. Checked on the Galaxy A17 with that build:
 - **Gates:** tsc 0, eslint 0 errors, JS 3,321/3,321, Android unit tests 1,335 (vidorax-media) and 194 (vidorax-web).
 - **Not checked yet:** subtitles from a server that refuses non-browsers (the code sends the browser's name; no such public
   stream was at hand), and the forward swipe (#45), which needs Android's swipe navigation (the A17 uses three buttons).
+
+### 4.60 Smooth Streaming (.ism) and pasted links of every other format (branch `claude/priceless-diffie-a786db`, 2026-12-27)
+
+**Smooth Streaming downloads** as MP4, with quality and sound-language choice, resume, repair and live recording.
+
+- **How.** `plan/SmoothStreaming.kt` reads the manifest into Media3's own `DashManifest` (each quality a
+  `SmoothRepresentation`), so the DASH planner, transfer, live recorder, merge and the app's `dash` kind work unchanged.
+  Smooth has no header file: `plan/SmoothHeader.kt` builds one from the manifest (`HlsSegmentRef.inline`), and
+  `transfer/SmoothFragments.kt` rewrites each piece as it lands (track number, `tfdt` from the manifest's time, the
+  `uuid` boxes dropped, offsets corrected). `transfer/SegmentBytes.kt` is the one place a segment is decrypted or
+  rewritten; Repair uses it too, which also ended its false alarm on AES-128 streams (it compared encrypted bytes
+  with the decrypted file).
+- **Links.** `movie.ism`, `movie.ism/Manifest`, `live.isml/Manifest`; UTF-16 manifests; types `application/vnd.ms-sstr+xml`
+  and `text/xml`. In JS a Smooth manifest is a DASH source (`parsers/smooth.parser.ts`); its pieces
+  (`QualityLevels(…)/Fragments(…)`) are never offered on their own. The saved name is the `.ism` folder's, not "Manifest".
+- **Refused with the right message:** PlayReady/any `<Protection>` (`DRM_PROTECTED`), VC-1 and WMA sound (no phone can
+  play them in MP4). A refused DASH or Smooth manifest is never offered as "a file" (it would save a page of XML).
+- **Not offered:** playing before downloading (expo-video has no Smooth module), and Smooth captions.
+- Unified Streaming's first sound piece starts 42.67 ms before the picture; those two frames are dropped, which matches
+  the same film's HLS on the picture's clock.
+- **Real links** (`LiveCorpusDownloadHarness`, each file fully decoded with ffmpeg, no gaps): SuperSpeedway 720p H.264,
+  Tears of Steel H.264, HEVC and multi-language (734.000 s, 17,616 frames each), `live.isml` recorded for 20 s; two
+  PlayReady links refused in under 2 s.
+
+**Every link of the format sheet through Add Download** (257 links: the engine's real answers, then the app's own logic).
+Found and fixed; the browser's "Download file" bar was not affected:
+
+- Pictures, fonts, subtitles, scripts and drawings said "This stream was detected but can't be downloaded yet": the
+  verifier calls anything that is not a whole video a "segment resource" (`reasonForReadFile`). They are saved as files.
+- Real videos whose server names them by their extension (camcorder `.MOD` as `audio/x-mod`, `.asf` as
+  `application/vnd.ms-asf`, a `.ts` as `text/vnd.trolltech.linguist`) were saved as unknown files: a pasted link is now
+  judged by its bytes (`verifyMediaCandidate`, `userRequested`), and so is the check behind the Download button
+  (`runPreDownloadGate`).
+- After: 37 offered with qualities, 218 saved as files, 2 web pages, 0 refused by mistake.
+
+**On the Galaxy A17** (full Android build, each saved file pulled and fully decoded or compared with the website's):
+SuperSpeedway 332p pasted (cut off at 78% by reinstalling the app, resumed by itself, plays in the app's player), Tears of
+Steel from the browser ("Video available" on the manifest), `live.isml` recorded 48 s, the PlayReady link's "DRM
+protected" message, a pasted PNG, `.MOD` and `.asf`. Found there and fixed:
+
+- **The preview in the download sheet crashed the app on a Smooth link**: Media3 throws in the player's constructor when
+  it takes an address for Smooth Streaming and has no module for it. `isSmoothToPlayer` (`player/remote-stream.ts`, the
+  player's own rule) now guards the preview, Play and Network stream; the sheet says "This kind of stream plays after you
+  download it." Never hand expo-video a link without that check.
+- `clip.MOD` was saved as `clip.MOD.mpg` (`isMediaFilePage` in `download-title.ts`).
+- **Seen, not changed:** "Play" on a finished download's card (Downloads, and the browser's start page) opens Android's
+  "Open with" list, as it does in the released version; "Play" on the Details screen uses the app's player.
+
+- **Gates:** tsc 0, eslint 0, JS 3,335/3,335, Android unit tests 1,357 (vidorax-media) and 195 (vidorax-web).
+- **Unchanged:** RTMP, RTSP, SRT and WebRTC are not files; playing WMV, MPEG-1/2 and RealMedia inside the app needs an
+  FFmpeg decoder (owner's decision), they download and open in another app.
 
 ## 5. How to resume
 

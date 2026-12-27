@@ -8,12 +8,14 @@ import com.vidorax.media.net.MediaRequest
 import com.vidorax.media.plan.DashResolution
 import com.vidorax.media.plan.DashTrack
 import com.vidorax.media.plan.DashTrackSource
+import com.vidorax.media.plan.HlsKeys
 import com.vidorax.media.plan.HlsPlan
 import com.vidorax.media.plan.HlsPlanResult
 import com.vidorax.media.plan.HlsSegmentRef
 import com.vidorax.media.transfer.Fmp4Index
 import com.vidorax.media.transfer.HlsCheckpoint
 import com.vidorax.media.transfer.ResumeValidator
+import com.vidorax.media.transfer.SegmentBytes
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -231,7 +233,10 @@ internal class RealPartialChecks(private val http: HttpClient) : PartialChecks {
               out.write(buffer, 0, read)
             }
           }
-          if (tooLarge) null else written
+          if (tooLarge) return@use null
+          // Compared with the `.part`, which holds the segment decrypted or rewritten, and never as it was sent.
+          SegmentBytes.finish(ref, into) { url -> HlsKeys.fetchKey(http, url, context) }
+          into.length()
         } catch (e: IOException) {
           null
         }

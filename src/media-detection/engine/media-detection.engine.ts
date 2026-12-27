@@ -51,6 +51,8 @@ import { extractGeneralPageVideoId } from '../general-media/general-content-iden
 import { isSameGeneralContentNavigation } from '../general-media/general-content-navigation';
 import { isInitOrFragmentMediaPath } from '../general-media/general-network-resource';
 import { canonicalizeObservedMediaUrl } from '../general-media/playback-media-evidence';
+import { isDashMimeType } from '../parsers/dash.parser';
+import { isSmoothManifestUrl } from '../parsers/smooth.parser';
 import { isLikelyMediaSegment } from '../services/false-positive.filter';
 import { logGeneralNetworkTrace, logGeneralOwnerTrace, requestFrameClass } from '../general-media/general-media-diagnostics';
 import { recordPipelineOutcome } from '../pipeline/pipeline-outcome';
@@ -1442,7 +1444,7 @@ function fileResourceKey(url: string): string | null {
 
 function isManifestRequest(url: string, mimeType: string | null | undefined): boolean {
   const mime = (mimeType ?? '').toLowerCase();
-  return mime.includes('mpegurl') || mime.includes('dash+xml') || /\.(m3u8|mpd)(?:[?#]|$)/i.test(url);
+  return mime.includes('mpegurl') || isDashMimeType(mime) || /\.(m3u8|mpd)(?:[?#]|$)/i.test(url) || isSmoothManifestUrl(url);
 }
 
 function isSegmentOrFragmentUrl(url: string): boolean {

@@ -5,6 +5,7 @@ import com.vidorax.media.net.CookieSource
 import com.vidorax.media.net.SessionCookieInterceptor
 import com.vidorax.media.net.UrlPolicy
 import com.vidorax.media.net.WebViewCookieSource
+import com.vidorax.media.plan.MediaSniffer
 import com.vidorax.media.plan.Probe
 import java.io.IOException
 import java.io.InputStream
@@ -328,7 +329,7 @@ internal object ContentClassifier {
   )
   private val MANIFEST_TYPES = setOf(
     "application/vnd.apple.mpegurl", "application/x-mpegurl", "audio/mpegurl", "audio/x-mpegurl",
-    "application/dash+xml", "video/vnd.mpeg.dash.mpd",
+    "application/dash+xml", "video/vnd.mpeg.dash.mpd", "application/vnd.ms-sstr+xml",
   )
   private val GENERIC_TYPES = setOf("application/octet-stream", "binary/octet-stream", "application/binary")
 
@@ -350,7 +351,7 @@ internal object ContentClassifier {
   /** A playlist, an MPD, or a container's signature (ISO-BMFF, EBML, AVI, ASF, MPEG-TS, FLV). */
   fun isMediaBytes(prefix: ByteArray): Boolean {
     val text = String(prefix, 0, minOf(prefix.size, 512), Charsets.ISO_8859_1).trimStart('﻿', ' ', '\t', '\r', '\n')
-    if (text.startsWith("#EXTM3U")) return true
+    if (text.startsWith("#EXTM3U") || MediaSniffer.isSmoothManifest(prefix)) return true
     if (text.startsWith("<?xml") || text.startsWith("<MPD")) {
       return text.contains("<MPD") && text.contains("urn:mpeg:dash:schema:mpd", ignoreCase = true)
     }

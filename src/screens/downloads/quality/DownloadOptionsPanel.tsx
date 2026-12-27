@@ -17,6 +17,7 @@ import { applyFilenameTemplate, MAX_NAME_LENGTH, sanitizeFileName } from '@/down
 import { GuideGroups, GuideOther, type GuideBindings } from '@/guide';
 import { useTranslation } from '@/localization';
 import type { TranslationKey } from '@/localization/types';
+import { isSmoothToPlayer } from '@/player/remote-stream';
 import { useFoldersStore } from '@/store/organization/folders';
 import { selectFilenameTemplate, useSettingsStore } from '@/store/settings';
 
@@ -152,10 +153,16 @@ export const DownloadOptionsPanel = memo(function DownloadOptionsPanel({
     [live, notYet],
   );
 
+  const playsAfterDownload = isSmoothToPlayer(selectedOption?.sourceUrl);
   const bindings: GuideBindings<33> = {
     f296: { onPress: onRename, note: name, hint: t('lightVideoSheet.renameHint'), testID: 'quality-download-options-rename' },
     f297: { onPress: onSaveTo, value: folderLabel, hint: t('lightVideoSheet.saveToHint'), testID: 'quality-download-options-folder' },
-    f381: { onPress: onPreview, disabled: !selectedOption?.downloadable, testID: 'quality-download-options-preview' },
+    f381: {
+      onPress: onPreview,
+      disabled: !selectedOption?.downloadable || playsAfterDownload,
+      note: playsAfterDownload ? t('downloadOptions.previewAfterDownload') : undefined,
+      testID: 'quality-download-options-preview',
+    },
     f370: { onPress: onSubtitles, value: subtitlesOn ? t('common.on') : t('common.off'), testID: 'quality-chip-subtitles' },
   };
 

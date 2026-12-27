@@ -2,6 +2,7 @@ import type { MediaQualityVariant } from '../types';
 import { buildMediaId } from '../utils/media-id';
 import { isSafeMediaUrl, normalizeMediaUrl } from '../utils/url';
 import { parseUrl } from '../utils/parsed-url';
+import { isSmoothManifestUrl, isSmoothMimeType } from './smooth.parser';
 
 export type DashRepresentation = {
   id: string | null;
@@ -178,10 +179,11 @@ export function mapDashRepresentationsToQualities(
     .filter((q) => q.url.length > 0 || q.representationId != null);
 }
 
+/** A DASH manifest, or the Smooth Streaming manifest the engine reads as one. */
 export function isDashManifestUrl(url: string): boolean {
   try {
     const path = parseUrl(url).pathname.toLowerCase();
-    if (path.endsWith('.mpd') || path.includes('.mpd')) {
+    if (path.endsWith('.mpd') || path.includes('.mpd') || isSmoothManifestUrl(url)) {
       return true;
     }
     return /(?:^|\/)(?:dash|mpd)(?:[/._-]|$)/i.test(path);
@@ -195,7 +197,7 @@ export function isDashMimeType(mime: string | null | undefined): boolean {
     return false;
   }
   const base = mime.split(';')[0]?.trim().toLowerCase();
-  return base === 'application/dash+xml';
+  return base === 'application/dash+xml' || isSmoothMimeType(base);
 }
 
 function parseRepresentationBlock(

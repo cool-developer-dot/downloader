@@ -3,7 +3,10 @@ package com.vidorax.media.engine
 import com.vidorax.media.model.RequestContext
 import com.vidorax.media.net.HttpClient
 import com.vidorax.media.net.UrlPolicy
+import com.vidorax.media.plan.HlsKeyRef
 import com.vidorax.media.plan.HlsSegmentRef
+import com.vidorax.media.plan.SmoothFragment
+import com.vidorax.media.transfer.SmoothFragments
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -86,5 +89,32 @@ class RealPartialChecksTest {
 
     server.enqueue(MockResponse().setResponseCode(200).setBody(Buffer().write(file)))
     assertNull("too large to compare", checks.segment(HlsSegmentRef(server.url("/big.ts").toString()), context, tmp.newFile("big"), 100))
+  }
+
+  @Test fun aSegmentIsComparedAsTheDownloadKeptIt() = runBlocking {
+    // AES-128: the `.part` holds it decrypted.
+    val key = ByteArray(16) { it.toByte() }
+    val iv = ByteArray(16) { (it * 3).toByte() }
+    val clear = file.copyOfRange(0, 3_000)
+    val cipher = javax.crypto.Cipher.getInstance("AES/CBC/PKCS5Padding").apply {
+      init(javax.crypto.Cipher.ENCRYPT_MODE, javax.crypto.spec.SecretKeySpec(key, "AES"), javax.crypto.spec.IvParameterSpec(iv))
+    }
+    server.enqueue(MockResponse().setBody(Buffer().write(cipher.doFinal(clear))))
+    server.enqueue(MockResponse().setBody(Buffer().write(key)))
+    val encrypted = HlsSegmentRef(server.url("/s0.ts").toString(), key = HlsKeyRef(server.url("/k").toString(), iv))
+    val decrypted = tmp.newFile("decrypted")
+    assertEquals(3_000L, checks.segment(encrypted, context, decrypted, 1_000_000))
+    assertArrayEquals(clear, decrypted.readBytes())
+
+    // Smooth Streaming: the `.part` holds it rewritten.
+    val sent = checkNotNull(javaClass.getResourceAsStream("/media/smooth/video-10833333.frag")).use { it.readBytes() }
+    val smooth = SmoothFragment(10_000_000, 10_000_000, 10_000_000, video = true, first = false)
+    val source = tmp.newFile("sent").apply { writeBytes(sent) }
+    val kept = tmp.newFile("kept")
+    SmoothFragments.rewrite(source, kept, smooth)
+    server.enqueue(MockResponse().setBody(Buffer().write(sent)))
+    val fetched = tmp.newFile("fetched")
+    assertEquals(kept.length(), checks.segment(HlsSegmentRef(server.url("/f").toString(), smooth = smooth), context, fetched, 1_000_000))
+    assertArrayEquals(kept.readBytes(), fetched.readBytes())
   }
 }

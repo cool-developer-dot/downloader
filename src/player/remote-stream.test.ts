@@ -10,19 +10,20 @@ import {
   classifyStreamError,
   forgetRemoteStreamsForTests,
   isPlayableOffer,
+  isSmoothToPlayer,
   isStreamMediaId,
-  playsChosenQuality,
   knownRemoteStream,
   MAX_REMEMBERED_STREAMS,
+  playsChosenQuality,
   rememberRemoteStream,
   streamContentType,
   streamHeaders,
+  streamOpenWithHeaders,
+  streamOpenWithMimeType,
   streamTitle,
   streamUnavailableReason,
   streamUsesCookies,
   type StreamableOption,
-  streamOpenWithHeaders,
-  streamOpenWithMimeType,
 } from './remote-stream';
 import { resolvePlaybackSource, type ResolvePlaybackSourceDeps } from './resolve-playback-source';
 import { PlaybackError } from './errors';
@@ -88,6 +89,8 @@ test('an HLS variant or a file plays as chosen; a DASH manifest adapts, so it ge
   assert.equal(playsChosenQuality(option()), true);
   assert.equal(playsChosenQuality(option({ streamType: 'DASH', sourceUrl: 'https://cdn.example.com/a.mpd' })), false);
   assert.equal(isPlayableOffer(option({ streamType: 'DASH', sourceUrl: 'https://cdn.example.com/a.mpd' })), true);
+  // The player has no Smooth Streaming: such a video is downloaded, never offered to play online.
+  assert.equal(isPlayableOffer(option({ streamType: 'DASH', sourceUrl: 'https://cdn.example.com/a.ism/Manifest' })), false);
   assert.equal(playsChosenQuality(option({ audioSourceUrl: 'https://cdn.example.com/a.mp4' })), false);
 });
 
@@ -362,4 +365,27 @@ test('another player app is told what the stream is and gets the page headers, n
     }),
     { Referer: 'https://page.example/watch', 'user-agent': 'Mozilla/5.0', Origin: 'https://page.example' },
   );
+});
+
+test('an address the player would take for Smooth Streaming is never handed to it: it crashes on one', () => {
+  for (const url of [
+    'https://cdn.example/movie.ism',
+    'https://cdn.example/movie.ism/Manifest',
+    'https://cdn.example/movie.ism/manifest?token=1',
+    'https://cdn.example/live.isml/Manifest',
+    'https://cdn.example/movie.ism/Manifest(format=fmp4-v20)',
+  ]) {
+    assert.equal(isSmoothToPlayer(url), true, url);
+  }
+  for (const url of [
+    'https://cdn.example/movie.mpd',
+    'https://cdn.example/movie.ism/.mpd',
+    'https://cdn.example/movie.ism/.m3u8',
+    'https://cdn.example/movie.ism/Manifest(format=mpd-time-csf)',
+    'https://cdn.example/movie.ism/manifest(format=m3u8-aapl).m3u8',
+    'https://cdn.example/prism.mp4',
+    null,
+  ]) {
+    assert.equal(isSmoothToPlayer(url), false, String(url));
+  }
 });

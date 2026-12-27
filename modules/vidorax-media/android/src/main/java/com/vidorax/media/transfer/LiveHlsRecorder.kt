@@ -363,7 +363,8 @@ internal class LiveHlsRecorder(private val io: LiveSegmentIo) {
   private class Appended(val count: Int, val interrupted: Boolean, val stop: LiveStopReason?)
 
   private fun keyOf(ref: HlsSegmentRef): String {
-    val text = "${Redact.url(ref.url)}#${ref.byteRangeOffset}+${ref.byteRangeLength}"
+    val made = ref.inline?.let { "+${it.hashCode()}" }.orEmpty()
+    val text = "${Redact.url(ref.url)}#${ref.byteRangeOffset}+${ref.byteRangeLength}$made"
     return MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
   }
 

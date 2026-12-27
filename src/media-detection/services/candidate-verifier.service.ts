@@ -77,10 +77,13 @@ export async function verifyMediaCandidate(
     return reject(redirect.finalUrl, reason, redirect.redirectCount, probe.status);
   }
 
-  // Accept verified media MIME or generic octet-stream (signature handled upstream for social).
+  // Accept verified media MIME or generic octet-stream (signature handled upstream for social). A link the user pasted
+  // is judged by its bytes instead: servers name old video files by their extension alone (a camcorder's .MOD as tracker
+  // music, a .ts recording as a translation file).
   if (
     probe.mimeType && !isVerifiedMediaMime(probe.mimeType) &&
-    probe.mimeType !== 'application/octet-stream'
+    probe.mimeType !== 'application/octet-stream' &&
+    options?.userRequested !== true
   ) {
     logMediaDiagnostic('candidate_rejected', {
       url: redirect.finalUrl,

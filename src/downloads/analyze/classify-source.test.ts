@@ -56,6 +56,23 @@ describe('classifySource: the bytes decide, then the Content-Type, then the exte
     assert.equal(classifySource({ url: 'https://x.test/a.xml', prefix: text('<MPD xmlns="urn:mpeg:dash:schema:mpd:2011">') }).type, 'dash');
   });
 
+  test('a Smooth Streaming manifest is read as DASH, in UTF-8 or in the UTF-16 its encoder writes', () => {
+    const manifest = '<?xml version="1.0" encoding="utf-16"?>\n<!--Created with Expression Encoder-->\n<SmoothStreamingMedia MajorVersion="2" Duration="1209510000">';
+    const utf16 = (littleEndian: boolean) => new Uint8Array([...manifest].flatMap((c) => (littleEndian ? [c.charCodeAt(0), 0] : [0, c.charCodeAt(0)])));
+    for (const [name, prefix] of [
+      ['utf-8', text(manifest)],
+      ['utf-16le', utf16(true)],
+      ['utf-16le with its mark', new Uint8Array([0xff, 0xfe, ...utf16(true)])],
+      ['utf-16be with its mark', new Uint8Array([0xfe, 0xff, ...utf16(false)])],
+    ] as const) {
+      assert.deepEqual(classifySource({ url: 'https://x.test/play', contentType: 'text/xml', prefix }), { type: 'dash', evidence: 'bytes' }, name);
+    }
+    assert.equal(classifySource({ url: 'https://x.test/play', contentType: 'application/vnd.ms-sstr+xml' }).type, 'dash');
+    assert.equal(classifySource({ url: 'https://x.test/movie.ism/Manifest?t=1' }).type, 'dash');
+    // Any other UTF-16 XML stays a document.
+    assert.equal(classifySource({ url: 'https://x.test/a.xml', contentType: 'text/xml', prefix: new Uint8Array([0xff, 0xfe, ...[...'<rss version="2.0">'].flatMap((c) => [c.charCodeAt(0), 0])]) }).type, 'page');
+  });
+
   test('without bytes the Content-Type decides, then the extension (query string, fragment and case do not matter)', () => {
     assert.equal(classifySource({ url: 'https://x.test/m', contentType: 'application/dash+xml' }).type, 'dash');
     assert.equal(classifySource({ url: 'https://x.test/m', contentType: 'audio/x-mpegurl' }).type, 'hls');

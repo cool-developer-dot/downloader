@@ -10,7 +10,7 @@ export type LinkFilter = 'all' | Exclude<LinkKind, 'other'>;
 
 export const LINK_FILTERS: readonly LinkFilter[] = ['all', 'video', 'audio', 'docs', 'images'];
 
-const VIDEO = new Set(['mp4', 'm4v', 'f4v', 'mov', 'webm', 'mkv', '3gp', '3g2', 'avi', 'divx', 'wmv', 'flv', 'ogv', 'mpg', 'mpeg', 'vob', 'ts', 'm3u8', 'mpd']);
+const VIDEO = new Set(['mp4', 'm4v', 'f4v', 'mov', 'webm', 'mkv', '3gp', '3g2', 'avi', 'divx', 'wmv', 'flv', 'ogv', 'mpg', 'mpeg', 'vob', 'ts', 'm3u8', 'mpd', 'ism', 'isml']);
 const AUDIO = new Set(['mp3', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'wav', 'flac', 'wma']);
 const DOCS = new Set(['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'epub', 'zip', 'rar', '7z', 'apk']);
 const IMAGES = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'avif', 'heic']);

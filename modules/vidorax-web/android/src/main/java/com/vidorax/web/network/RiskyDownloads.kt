@@ -102,7 +102,7 @@ internal object RiskyDownloads {
     "application/x-mpegurl",
     "audio/mpegurl",
     "audio/x-mpegurl",
-    "application/dash+xml",
+    "application/dash+xml", "application/vnd.ms-sstr+xml",
   )
 
   private val EXTENDED_FILE_NAME = Regex("filename\\*\\s*=\\s*(?:[\\w-]+'[^']*')?(\"?)([^\";]+)\\1", RegexOption.IGNORE_CASE)

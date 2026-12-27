@@ -104,7 +104,7 @@ export function parsePlaylist(text: string, baseUrl: string): PlaylistParse {
   return extended || onlyLinks ? { kind: 'playlist', format: 'm3u', entries: unique(entries) } : { kind: 'none' };
 }
 
-const VIDEO_FILE = /\.(?:mp4|m4v|mov|webm|mkv|flv|ts|m3u8|mpd|avi|wmv|3gp)(?:$|[?#])/i;
+const VIDEO_FILE = /\.(?:mp4|m4v|mov|webm|mkv|flv|ts|m3u8|mpd|isml?(?:\/manifest)?|avi|wmv|3gp)(?:$|[?#])/i;
 
 function attribute(element: string, name: string): string | null {
   const match = new RegExp(`\\b${name}\\s*=\\s*(["'])(.*?)\\1`, 'i').exec(element);
@@ -114,7 +114,7 @@ function attribute(element: string, name: string): string | null {
 function isVideoEnclosure(url: string, type: string | null): boolean {
   const t = type?.toLowerCase() ?? null;
   if (t?.startsWith('audio')) return false;
-  if (t && (t.startsWith('video') || t.includes('mpegurl') || t.includes('dash+xml'))) return true;
+  if (t && (t.startsWith('video') || t.includes('mpegurl') || t.includes('dash+xml') || t.includes('ms-sstr+xml'))) return true;
   return VIDEO_FILE.test(url);
 }
 

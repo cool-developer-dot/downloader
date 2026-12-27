@@ -14,6 +14,8 @@ class NetworkMediaClassifierDownloadTest {
     assertEquals(NetworkMediaHint.MANIFEST_HLS, classify("https://cdn.example.com/v/master", "application/vnd.apple.mpegurl"))
     assertEquals(NetworkMediaHint.MANIFEST_HLS, classify("https://cdn.example.com/v/master", "application/x-mpegURL; charset=utf-8"))
     assertEquals(NetworkMediaHint.MANIFEST_DASH, classify("https://cdn.example.com/v/stream.mpd", "application/octet-stream"))
+    assertEquals(NetworkMediaHint.MANIFEST_DASH, classify("https://cdn.example.com/play", "application/vnd.ms-sstr+xml"))
+    assertEquals(NetworkMediaHint.MANIFEST_DASH, classify("https://cdn.example.com/v/movie.ism/Manifest", "text/xml"))
   }
 
   @Test

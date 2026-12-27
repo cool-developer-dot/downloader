@@ -161,7 +161,9 @@ export function isMediaMimeType(mimeType: string | null | undefined): boolean {
     base === 'application/vnd.apple.mpegurl' ||
     base === 'application/x-mpegurl' ||
     base === 'audio/mpegurl' ||
-    base === 'application/dash+xml'
+    base === 'application/dash+xml' ||
+    base === 'application/vnd.ms-sstr+xml' ||
+    base === 'application/vnd.ms-asf'
   ) {
     return true;
   }

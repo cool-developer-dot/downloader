@@ -56,7 +56,7 @@ export const PROGRESSIVE_AUDIO_EXTENSIONS = [
 ] as const satisfies readonly ProgressiveAudioContainer[];
 
 /** Streaming manifest extensions. */
-export const STREAM_EXTENSIONS = ['m3u8', 'mpd'] as const;
+export const STREAM_EXTENSIONS = ['m3u8', 'mpd', 'ism', 'isml'] as const;
 
 export const ALL_MEDIA_EXTENSIONS = [
   ...PROGRESSIVE_VIDEO_EXTENSIONS,
@@ -88,6 +88,8 @@ export const EXTENSION_TO_CONTAINER: Record<string, MediaContainer> = {
   ogg: 'ogg',
   m3u8: 'hls',
   mpd: 'dash',
+  ism: 'dash',
+  isml: 'dash',
 };
 
 export const EXTENSION_TO_MIME: Record<string, string> = {
@@ -114,6 +116,8 @@ export const EXTENSION_TO_MIME: Record<string, string> = {
   ogg: 'audio/ogg',
   m3u8: 'application/vnd.apple.mpegurl',
   mpd: 'application/dash+xml',
+  ism: 'application/vnd.ms-sstr+xml',
+  isml: 'application/vnd.ms-sstr+xml',
 };
 
 export const MIME_TO_EXTENSION: Record<string, string> = {
@@ -138,6 +142,8 @@ export const MIME_TO_EXTENSION: Record<string, string> = {
   'video/dvd': 'vob',
   'video/x-flv': 'flv',
   'video/x-ms-wmv': 'wmv',
+  'video/x-ms-asf': 'wmv',
+  'application/vnd.ms-asf': 'wmv',
   'audio/mpeg': 'mp3',
   'audio/mp3': 'mp3',
   'audio/mp4': 'm4a',
@@ -148,6 +154,7 @@ export const MIME_TO_EXTENSION: Record<string, string> = {
   'application/x-mpegurl': 'm3u8',
   'audio/mpegurl': 'm3u8',
   'application/dash+xml': 'mpd',
+  'application/vnd.ms-sstr+xml': 'ism',
 };
 
 /** Non-media MIME prefixes / exact types to reject early. */

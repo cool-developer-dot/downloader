@@ -91,6 +91,9 @@ class DownloadEngineLiveDashTest {
           val type = if (manifestReads.incrementAndGet() >= endAfterReads) "static" else "dynamic"
           return MockResponse().setHeader("Content-Type", "application/dash+xml").setBody(manifest(type))
         }
+        if (path == "/smooth/live.isml/Manifest") {
+          return MockResponse().setHeader("Content-Type", "text/xml").setBody(smooth(manifestReads.incrementAndGet() >= endAfterReads))
+        }
         return files[path]?.let { MockResponse().setBody(Buffer().write(it)) } ?: MockResponse().setResponseCode(404)
       }
     }
@@ -212,6 +215,46 @@ class DownloadEngineLiveDashTest {
       assertEquals("$name recorded once", 1, count("/dash/$name"))
     }
     assertFalse("parts and checkpoints cleaned", paths.workDir(record.id).exists())
+  }
+
+  /** A live Smooth Streaming channel, its fragments named by the channel's own clock. */
+  private fun smooth(ended: Boolean) = """
+    <?xml version="1.0" encoding="utf-8"?>
+    <SmoothStreamingMedia MajorVersion="2" MinorVersion="0" ${if (ended) "Duration=\"30833333\"" else "Duration=\"0\" IsLive=\"TRUE\" DVRWindowLength=\"300000000\""}>
+      <StreamIndex Type="video" Url="QualityLevels({bitrate})/Fragments(video={start time})">
+        <QualityLevel Index="0" Bitrate="50000" FourCC="H264" MaxWidth="96" MaxHeight="54" CodecPrivateData="0000000167640009acd94627e6c044000003000400000300c03c4896580000000168efbcb0" />
+        <c t="17983595270833333" d="10000000" /><c d="10000000" /><c d="10000000" />
+      </StreamIndex>
+      <StreamIndex Type="audio" Url="QualityLevels({bitrate})/Fragments(audio={start time})">
+        <QualityLevel Index="0" Bitrate="48000" FourCC="AACL" SamplingRate="44100" Channels="1" BitsPerSample="16" PacketSize="4" AudioTag="255" CodecPrivateData="120856e500" />
+        <c t="17983595270601133" d="9520182" /><c d="9984581" /><c d="10727437" />
+      </StreamIndex>
+    </SmoothStreamingMedia>
+  """.trim()
+
+  @Test fun aLiveSmoothStreamingChannelIsRecordedUntilItEndsIntoOneMp4() = runBlocking {
+    val clock = 17983595270000000L
+    for (time in listOf(833333L, 10833333L, 20833333L)) {
+      files["/smooth/live.isml/QualityLevels(50000)/Fragments(video=${clock + time})"] = fixture("/media/smooth/video-$time.frag")
+    }
+    for (time in listOf(601133L, 10121315L, 20105896L)) {
+      files["/smooth/live.isml/QualityLevels(48000)/Fragments(audio=${clock + time})"] = fixture("/media/smooth/audio-$time.frag")
+    }
+    endAfterReads = 4
+    val engine = engine()
+
+    val record = engine.enqueue(request().copy(url = server.url("/smooth/live.isml").toString()))
+    engine.awaitIdle()
+
+    val row = store.current(record.id)!!
+    assertEquals("${row.errorCode} ${row.errorMessage}", DownloadState.COMPLETED, row.state)
+    val info = checkNotNull(MediaFiles.read(library.items[record.id]!!.file, TrackContainer.MP4)) { "the finished file is readable" }
+    assertNotNull("picture", info.video)
+    assertNotNull("sound", info.audio)
+    assertFalse("a plain, seekable MP4", info.fragmented)
+    val seconds = checkNotNull(info.durationUs) / 1_000_000.0
+    assertTrue("the recording starts at zero, not at the channel's clock: $seconds s", seconds in 2.9..3.3)
+    for (path in files.keys.filter { it.startsWith("/smooth/") }) assertEquals("$path recorded once", 1, count(path))
   }
 
   @Test fun withTheSettingOffALiveDashStreamIsNotRecorded() = runBlocking {

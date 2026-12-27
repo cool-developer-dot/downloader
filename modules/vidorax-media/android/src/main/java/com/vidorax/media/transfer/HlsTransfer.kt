@@ -444,8 +444,12 @@ internal class HlsTransfer(private val http: HttpClient) {
     keys: KeyCache? = null,
     onBytes: (Long) -> Unit,
   ): Long {
-    if (ref.key != null) {
-      // CBC cannot be continued from the middle of a segment: it is fetched whole, decrypted, then appended.
+    ref.inline?.let { made ->
+      return copy(raf, writeAt, made.bytes.inputStream(), skip = 0, expected = made.bytes.size.toLong(), url = ref.url, stripId3 = false, onTimestamp = onTimestamp, onBytes = onBytes)
+    }
+    if (ref.key != null || ref.smooth != null) {
+      // CBC cannot be continued from the middle of a segment, and a Smooth Streaming fragment is rewritten as a whole:
+      // fetched whole, made what the file needs, then appended.
       val clear = File.createTempFile("hls-key-", ".seg")
       try {
         fetchToFile(ref, clear, context, tokens, throttle, keys) { }
@@ -562,16 +566,8 @@ internal class HlsTransfer(private val http: HttpClient) {
           onCancel.dispose()
         }
       }
-      ref.key?.let { key ->
-        // The ciphertext is whole (its length was checked above); what lands in [file] is the clear segment.
-        val clear = File(partial.path + ".clear")
-        try {
-          HlsKeys.decryptFile(partial, clear, checkNotNull(keys) { "a key cache" }.get(key.url), key.iv)
-          diskWrite { Files.move(clear.toPath(), partial.toPath(), StandardCopyOption.REPLACE_EXISTING) }
-        } finally {
-          clear.delete()
-        }
-      }
+      // The segment is whole (its length was checked above); what lands in [file] is what the download keeps of it.
+      SegmentBytes.finish(ref, partial) { url -> checkNotNull(keys) { "a key cache" }.get(url) }
       diskWrite {
         try {
           Files.move(partial.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)

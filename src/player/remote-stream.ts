@@ -7,6 +7,7 @@
 
 import { parseHlsPlaylist } from '@/downloads/engine/hls/playlist';
 import type { MediaRequestContext } from '@/downloads/types/request-context';
+import { isSmoothManifestUrl } from '@/media-detection/parsers/smooth.parser';
 
 /** What expo-video is told the source is (`VideoSource.contentType`). */
 export type StreamContentType = 'progressive' | 'hls' | 'dash';
@@ -59,8 +60,24 @@ function isHttpUrl(value: string | null | undefined): boolean {
   return trimmed.startsWith('https://') || trimmed.startsWith('http://');
 }
 
+/**
+ * Whether the player would take this address for Smooth Streaming, by the rule it goes by itself (Media3's
+ * `Util.inferContentType`). It has no Smooth part, and answers such an address by crashing the app, so nothing may hand
+ * it one: a Smooth video plays once it is downloaded.
+ */
+export function isSmoothToPlayer(url: string | null | undefined): boolean {
+  if (!url) {
+    return false;
+  }
+  if (isSmoothManifestUrl(url)) {
+    return true;
+  }
+  const manifest = /\.isml?\/manifest([^/?#]*)(?:[?#]|$)/i.exec(url);
+  return manifest != null && !/format=(?:mpd-time-csf|m3u8-aapl)/i.test(manifest[1] ?? '');
+}
+
 /** Why an offer has no Play button. */
-export type StreamUnavailableReason = 'split' | 'not_downloadable' | 'no_url' | 'live';
+export type StreamUnavailableReason = 'split' | 'not_downloadable' | 'no_url' | 'live' | 'smooth';
 
 /** Why an offer has no Play button, or null when it can be played. */
 export function streamUnavailableReason(option: StreamableOption | null | undefined): StreamUnavailableReason | null {
@@ -81,6 +98,9 @@ export function streamUnavailableReason(option: StreamableOption | null | undefi
   }
   if (!isHttpUrl(option.sourceUrl)) {
     return 'no_url';
+  }
+  if (isSmoothToPlayer(option.sourceUrl)) {
+    return 'smooth';
   }
   return null;
 }

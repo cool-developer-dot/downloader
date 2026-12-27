@@ -69,7 +69,7 @@ function stemOf(segment: string): string {
  * after leaving it), so the file name wins over both.
  */
 export function directMediaFileTitle(pageUrl: string | null | undefined): string | null {
-  if (!pageUrl || (classifyMediaUrl(pageUrl)?.strength !== 'strong' && !isTransportStreamPage(pageUrl) && !isAudioFilePage(pageUrl))) {
+  if (!pageUrl || (classifyMediaUrl(pageUrl)?.strength !== 'strong' && !isMediaFilePage(pageUrl))) {
     return null;
   }
   let segments: string[];
@@ -87,21 +87,17 @@ export function directMediaFileTitle(pageUrl: string | null | undefined): string
   return null;
 }
 
-/** A tab whose page is a `.ts` file: the user opened that file (a player's segments are never a tab's page). */
-function isTransportStreamPage(pageUrl: string): boolean {
-  try {
-    return /\.ts$/i.test(new URL(pageUrl).pathname);
-  } catch {
-    return false;
-  }
-}
-
-/** An audio file: the media classifier looks for videos only, so every song was called "Download". */
-function isAudioFilePage(pageUrl: string): boolean {
+/**
+ * An audio or video file by its extension. The media classifier names only the common video types: without this every
+ * song was called "Download", and a camcorder's `clip.MOD` was saved as "clip.MOD.mpg". (A `.ts` page is a file the user
+ * opened: a player's segments are never a tab's page.)
+ */
+function isMediaFilePage(pageUrl: string): boolean {
   try {
     const url = new URL(pageUrl);
     const extension = /\.([a-z0-9]{1,5})$/i.exec(url.pathname)?.[1];
-    return /^https?:$/.test(url.protocol) && extension != null && kindOfExtension(extension) === 'audio';
+    const kind = extension ? kindOfExtension(extension) : null;
+    return /^https?:$/.test(url.protocol) && (kind === 'audio' || kind === 'video');
   } catch {
     return false;
   }

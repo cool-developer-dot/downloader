@@ -17,6 +17,7 @@ import {
 import { isSafeHttpUrl } from '@/downloads/engine/resource-guard';
 import { buildDownloadHeaders } from '@/downloads/engine/download-headers';
 import type { MediaRequestContext } from '@/downloads/types/request-context';
+import { smoothManifestUrl } from '@/media-detection/parsers/smooth.parser';
 import { isSafeMediaUrl } from '@/media-detection/utils';
 
 import { LOCAL_ANALYZE } from './constants';
@@ -200,11 +201,18 @@ async function analyzeHls(
 }
 
 /**
- * The engine's reason for a link whose first bytes were just read: the server is there, so "unreachable" only means the
- * engine could not read this file as media (a PDF, an archive, a rare video type). It is a file, not a dead link.
+ * The engine's reason for a link whose first bytes were just read, and were no playlist or manifest: the server is
+ * there, so "unreachable" only means the engine could not read this file as media (a PDF, an archive, a rare video
+ * type), and "a stream that cannot be saved" only that it is not a whole video (a picture, a font, subtitles). It is a
+ * file, not a dead link. A DASH or Smooth Streaming manifest is the opposite: refused, it is a stream that cannot be
+ * saved, never "a file", which would be a page of XML. (A refused .m3u stays a file: it is often a music playlist.)
  */
 export function reasonForReadFile(cls: SourceClass['type'], reason: AnalysisUnsupportedReason): AnalysisUnsupportedReason {
-  return reason === 'NETWORK_ERROR' && (cls === 'unknown' || cls === 'media') ? 'UNSUPPORTED_FORMAT' : reason;
+  if (cls === 'dash') {
+    return reason === 'UNSUPPORTED_FORMAT' || reason === 'NO_MEDIA' || reason === 'ANALYSIS_FAILED' ? 'UNSUPPORTED_STREAM' : reason;
+  }
+  const isFile = cls === 'unknown' || cls === 'media';
+  return isFile && (reason === 'NETWORK_ERROR' || reason === 'UNSUPPORTED_STREAM') ? 'UNSUPPORTED_FORMAT' : reason;
 }
 
 /** The analysis of a source that is not a downloadable media file, keeping what is known about it. */
@@ -311,7 +319,8 @@ export async function analyzeMediaUrl(
   const allowsCleartext = options?.cleartextAllowed ?? buildAllowsCleartext();
   // A build that cannot open plain http reads the link's https address, as the browser does for a page.
   const upgraded = !allowsCleartext && isPlainHttp(sourceUrl) ? secureCounterpart(sourceUrl) : null;
-  const probeUrl = upgraded ?? sourceUrl;
+  // A Smooth Streaming presentation (`….ism`) answers with an error page: its manifest is what is read.
+  const probeUrl = smoothManifestUrl(upgraded ?? sourceUrl);
 
   try {
     let probe: HttpProbeResult;

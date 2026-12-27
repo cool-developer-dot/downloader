@@ -5,6 +5,7 @@
 
 import { isMediaMimeType, parseExtensionFromUrl } from '../parsers/extension.parser';
 import { isDashMimeType } from '../parsers/dash.parser';
+import { isSmoothFragmentUrl, isSmoothManifestUrl } from '../parsers/smooth.parser';
 import { isHlsMimeType } from '../parsers/hls.parser';
 import { VIDEO_FORMATS } from '../resource/video-resource';
 import {
@@ -161,7 +162,7 @@ function mimeClass(mime: string | null | undefined): string {
   if (base.includes('mpegurl')) {
     return 'mpegurl';
   }
-  if (base.includes('dash+xml')) {
+  if (base.includes('dash+xml') || base.includes('ms-sstr+xml')) {
     return 'dash';
   }
   if (base.startsWith('audio/')) {
@@ -190,7 +191,7 @@ function pathShapeOf(pathname: string): string {
   if (/\.m3u8(?:$|\/)/.test(lower) || lower.endsWith('.m3u8')) {
     return 'hls-ext';
   }
-  if (lower.endsWith('.mpd')) {
+  if (lower.endsWith('.mpd') || /\.isml?(?:\/manifest)?$/.test(lower)) {
     return 'dash-ext';
   }
   if (/\.(mp4|webm|mov|m4v)(?:$)/.test(lower)) {
@@ -247,7 +248,7 @@ export function looksLikeHlsPlaylistPath(url: string): boolean {
 export function isInitOrFragmentMediaPath(url: string): boolean {
   const parsed = safeUrl(url);
   const path = (parsed?.pathname ?? url).toLowerCase();
-  if (INIT_SEGMENT_NAME_RE.test(path)) {
+  if (INIT_SEGMENT_NAME_RE.test(path) || isSmoothFragmentUrl(url)) {
     return true;
   }
   const last = path.split('/').pop() ?? '';
@@ -296,7 +297,7 @@ export function looksLikeDashManifestPath(url: string): boolean {
     return false;
   }
   const path = parsed.pathname.toLowerCase();
-  if (path.endsWith('.mpd') || path.includes('.mpd')) {
+  if (path.endsWith('.mpd') || path.includes('.mpd') || isSmoothManifestUrl(url)) {
     return true;
   }
   return /(?:^|\/)(?:dash|mpd)(?:[/._-]|$)/i.test(path);
@@ -409,7 +410,8 @@ export function nativeNetworkPrefilter(input: {
   if (
     SEGMENT_PATH_RE.test(parsed?.pathname ?? url) &&
     !url.toLowerCase().includes('.m3u8') &&
-    !url.toLowerCase().includes('.mpd')
+    !url.toLowerCase().includes('.mpd') &&
+    !isSmoothManifestUrl(url)
   ) {
     return reject('SEGMENT');
   }
@@ -424,7 +426,7 @@ export function nativeNetworkPrefilter(input: {
   }
 
   const accept = acceptRaw.toLowerCase();
-  const acceptLooksMedia = /video\/|audio\/|mpegurl|dash\+xml/.test(accept);
+  const acceptLooksMedia = /video\/|audio\/|mpegurl|(?:dash|ms-sstr)\+xml/.test(accept);
   const pathLooksMedia = Boolean(ext && MEDIA_EXT.has(ext));
   const family = looksLikeMediaFamilyPath(url) || looksLikeHlsPlaylistPath(url) || looksLikeDashManifestPath(url);
   const playbackEvidence = urlHasPlaybackMediaEvidence(url);
@@ -569,7 +571,8 @@ export function classifyGeneralNetworkResource(input: {
     (ext && SEGMENT_EXT.has(ext)) ||
     (SEGMENT_PATH_RE.test(path) &&
       !input.url.toLowerCase().includes('.m3u8') &&
-      !input.url.toLowerCase().includes('.mpd'))
+      !input.url.toLowerCase().includes('.mpd') &&
+      !isSmoothManifestUrl(input.url))
   ) {
     return reject('segment', 'segment');
   }

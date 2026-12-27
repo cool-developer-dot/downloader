@@ -2,6 +2,8 @@ import type { EnqueueRequest, RequestContext, SiteId } from '@modules/vidorax-me
 
 import type { DownloadQualityOption } from '@/downloads/quality/types';
 import type { MediaRequestContext } from '@/downloads/types/request-context';
+import { isDashMimeType } from '@/media-detection/parsers/dash.parser';
+import { isSmoothManifestUrl } from '@/media-detection/parsers/smooth.parser';
 import { isLikelyMediaSegment } from '@/media-detection/services/false-positive.filter';
 import { incognitoCookieProfile } from '@/browser/incognito/incognito-state';
 
@@ -140,11 +142,15 @@ function isHlsOption(option: DownloadQualityOption, source: URL): boolean {
  * A DASH option: its URL is the manifest and the native classifier chose one of its representations as the file to
  * download. Recognised by the stream type the verifier gave it (the manifest may have no `.mpd` extension).
  */
+/** A DASH manifest by its name or type: `.mpd`, or a Smooth Streaming manifest, which the engine reads as one. */
+function isDashManifest(source: URL, mimeType: string | null | undefined): boolean {
+  return pathExtension(source) === 'mpd' || isSmoothManifestUrl(source.toString()) || isDashMimeType(mimeType);
+}
+
 function isDashOption(option: DownloadQualityOption, source: URL): boolean {
   return (
     option.streamType === 'DASH' ||
-    pathExtension(source) === 'mpd' ||
-    option.mimeType?.toLowerCase().includes('dash+xml') === true
+    isDashManifest(source, option.mimeType)
   );
 }
 
@@ -180,7 +186,7 @@ function isAudioFile(option: DownloadQualityOption): boolean {
 
 function classifyProgressive(option: DownloadQualityOption, source: URL): V2HandoffRejection | null {
   const ext = pathExtension(source);
-  if (ext === 'mpd' || option.mimeType?.toLowerCase().includes('dash')) {
+  if (isDashManifest(source, option.mimeType) || option.mimeType?.toLowerCase().includes('dash')) {
     return 'UNSUPPORTED_SOURCE';
   }
   // An audio file is a download of its own, not the audio half of a video: it is saved as it is.

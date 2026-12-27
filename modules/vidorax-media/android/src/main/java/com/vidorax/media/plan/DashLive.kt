@@ -104,9 +104,9 @@ internal object LivePlans {
     return result
   }
 
-  /** `….mpd`, or a `format=mpd` query/segment (Smooth/Unified Streaming style). */
+  /** `….mpd`, a `format=mpd` query/segment (Smooth/Unified Streaming style), or a Smooth Streaming manifest. */
   fun looksLikeDash(url: String): Boolean {
     val lower = url.lowercase()
-    return lower.substringBefore('#').substringBefore('?').endsWith(".mpd") || "format=mpd" in lower
+    return lower.substringBefore('#').substringBefore('?').endsWith(".mpd") || "format=mpd" in lower || SmoothStreaming.looksLikeManifest(url)
   }
 }
