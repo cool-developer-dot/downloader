@@ -63,6 +63,12 @@ describe('directMediaFileTitle', () => {
     );
   });
 
+  test('an audio file is named by its file, not "Download"', () => {
+    assert.equal(directMediaFileTitle('https://getsamplefiles.com/download/opus/sample-2.opus'), 'sample-2');
+    assert.equal(directMediaFileTitle('https://cdn.example.com/music/My%20Song.flac?sig=1'), 'My Song');
+    assert.equal(directMediaFileTitle('https://example.com/podcast/latest'), null);
+  });
+
   test('a generic manifest name takes its folder name', () => {
     assert.equal(directMediaFileTitle('https://example.com/shows/episode-7/master.m3u8'), 'episode-7');
     assert.equal(directMediaFileTitle('https://demo.example.com/k8s/live/stable/live.isml/.m3u8'), 'live');

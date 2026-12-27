@@ -93,6 +93,23 @@ describe('the downloads view mirrors the v2 engine', () => {
     assert.equal(state.transferById['dl-1']?.bytesWritten, 4_000_000);
   });
 
+  test('a stream whose size was estimated too small does not stay at 99%', () => {
+    let state = emptyState();
+    const event = { id: 'dl-1', phase: 'download' as const, fraction: null, speedBps: 900_000, etaSeconds: 1 };
+    state = { ...state, ...reduceEngineEntries(state, [projectV2Download(downloadRecord({ state: 'downloading', bytesDone: 0 }))]) };
+    state = { ...state, ...reduceEngineProgress(state, { ...event, bytesDone: 990_000, totalBytes: 1_000_000 }) };
+    assert.equal(state.itemsById['dl-1']?.progress, 99);
+
+    // The size settles: a fifth of the video is there, and that is what the bar says from now on.
+    state = { ...state, ...reduceEngineProgress(state, { ...event, bytesDone: 20_000_000, totalBytes: 100_000_000 }) };
+    assert.equal(state.itemsById['dl-1']?.progress, 20);
+    assert.equal(state.transferById['dl-1']?.progress, 20);
+
+    // A small correction does not move the bar back.
+    state = { ...state, ...reduceEngineProgress(state, { ...event, bytesDone: 20_100_000, totalBytes: 110_000_000 }) };
+    assert.equal(state.itemsById['dl-1']?.progress, 20);
+  });
+
   test('rows follow the status filter without being forgotten', () => {
     let state = emptyState({ statusFilter: 'completed' });
     state = { ...state, ...reduceEngineEntries(state, [projectV2Download(downloadRecord({ state: 'downloading' }))]) };

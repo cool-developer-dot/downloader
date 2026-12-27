@@ -3,6 +3,7 @@ package com.vidorax.web.display
 import android.webkit.WebSettings
 import android.webkit.WebView
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -38,8 +39,8 @@ class PageLayoutTest {
 
   @Test
   fun darkeningNeverThrowsWhereTheWebViewCannotDoIt() {
-    // Robolectric's WebView has no provider features: the call reports false instead of failing.
+    // Robolectric's WebView has no provider behind it, so darkening fails there: apply() says false instead of throwing.
     val webView = WebView(RuntimeEnvironment.getApplication())
-    assertEquals(PageLayout.canDarkenAlgorithmically(), PageLayout.apply(webView, false, 0, true))
+    assertFalse(PageLayout.apply(webView, textAutosizing = false, initialScale = 0, algorithmicDarkening = true))
   }
 }

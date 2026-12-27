@@ -811,6 +811,7 @@ class HlsPlannerTest {
     val plan = ready(planLive("/lm/master.m3u8"))
     assertEquals("one track to record is preferred", url("/lm/low.m3u8"), plan.mediaPlaylistUrl)
     assertNull(plan.audio)
+    assertTrue("no quality of a live stream has a size", plan.variants.isNotEmpty() && plan.variants.all { it.estimatedBytes == null })
     // The quality picked is recorded exactly: with its separate sound.
     val hi = VariantChoice(videoId = url("/lm/hi.m3u8"), audioId = null, maxHeight = null)
     val picked = ready(planLive("/lm/master.m3u8", hi))

@@ -124,6 +124,8 @@ export const WatchedLinksScreen = memo(function WatchedLinksScreen() {
     async (id: string) => {
       if (!port) return;
       await port.remove(id).catch(() => false);
+      // "Watching…" was about this link.
+      setMessage(null);
       await reload();
     },
     [port, reload],

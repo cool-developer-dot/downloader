@@ -22,6 +22,7 @@ export const guideNotesEn = {
   backToBookmarks: 'Back to bookmarks',
   sheetMore: 'Gallery and Wi-Fi for this download',
   videoDetected: 'Video detected',
+  audioDetected: 'Audio detected',
   allDay: 'All day',
   everyDay: 'Every day',
   daysCount: '{count} days',

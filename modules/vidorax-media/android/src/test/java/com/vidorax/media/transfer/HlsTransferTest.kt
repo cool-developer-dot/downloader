@@ -308,6 +308,28 @@ class HlsTransferTest {
     assertTrue("no fetched-ahead file is left", part.parentFile!!.listFiles()!!.none { it.name.contains(".seg") })
   }
 
+  /** A black opening: one tiny segment, large ones behind it already arriving. The first seconds read "99%". */
+  @Test fun aSmallFirstSegmentDoesNotReadAsAlmostDone() {
+    val large = TsJoin.of(*Array(12) { seg0 })
+    val bodies = listOf(seg0) + List(11) { large }
+    for (connections in listOf(1, 3)) {
+      part.delete()
+      checkpoint.delete()
+      bodies.forEachIndexed { i, body -> serve("/b/s$i.ts", body, throttle = i == 1) }
+      val samples = CopyOnWriteArrayList<Pair<Long, Long?>>()
+
+      runBlocking {
+        transfer.transfer(spec(plan(bodies.indices.map { seg("/b/s$it.ts") }), connections)) { bytes, total -> samples += bytes to total }
+      }
+
+      val early = samples.filter { (bytes, total) -> total != null && bytes <= seg0.size + 2L * large.size }
+      assertTrue("early progress was reported with $connections connections", early.isNotEmpty())
+      val highest = early.maxOf { (bytes, total) -> bytes.toDouble() / total!! }
+      assertTrue("two of twelve parts read ${(highest * 100).toInt()}% with $connections connections", highest < 0.6)
+      assertEquals(part.length(), samples.last().second)
+    }
+  }
+
   @Test fun pausedAndResumedThreeTimesInParallelIsByteIdenticalToAnUninterruptedDownload() = runBlocking {
     val (plan, _) = sixSegments()
     transfer.transfer(spec(plan, connections = 3))

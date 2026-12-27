@@ -251,10 +251,11 @@ internal class HlsTransfer(private val http: HttpClient) {
           var writeAt = offset
           // Extrapolated from whole segments only: a half-received segment would inflate bytes-per-second of media.
           val wholeSegmentsTotal = estimateTotal(offset, durations[completed], plan)
-          val estimate = { bytes: Long -> wholeSegmentsTotal?.let { maxOf(it, bytes + 1) } }
+          // Everything received so far belongs to the segments up to here: this one and those being fetched ahead.
+          val receivedUs = durations[minOf(completed + 1 + (prefetch?.window ?: 0), plan.segments.size)]
           val report = { bytes: Long ->
-            val ahead = prefetch?.bytesAhead ?: 0L
-            onProgress(bytes + ahead, estimate(bytes + ahead))
+            val received = bytes + (prefetch?.bytesAhead ?: 0L)
+            onProgress(received, atLeastFor(wholeSegmentsTotal, received, receivedUs, plan))
           }
           prefetch?.let { p ->
             p.assembled = offset
@@ -303,8 +304,13 @@ internal class HlsTransfer(private val http: HttpClient) {
             ),
           )
           prefetch?.assembled = offset
-          val total = if (completed == plan.segments.size) offset else estimateTotal(offset, durations[completed], plan)
-          onProgress(offset + (prefetch?.bytesAhead ?: 0L), total)
+          val received = offset + (prefetch?.bytesAhead ?: 0L)
+          val total = if (completed == plan.segments.size) {
+            offset
+          } else {
+            atLeastFor(estimateTotal(offset, durations[completed], plan), received, receivedUs, plan)
+          }
+          onProgress(received, total)
         }
         // Idempotent: a re-run after a crash rewrites the same index over the same reserved bytes.
         val at = indexOffset
@@ -338,7 +344,8 @@ internal class HlsTransfer(private val http: HttpClient) {
     private val tokens: TokenPropagation,
     private val keys: KeyCache,
   ) {
-    private val window = spec.connections.coerceIn(1, MAX_CONNECTIONS)
+    /** How many segments after the one being appended may have bytes already. */
+    val window = spec.connections.coerceIn(1, MAX_CONNECTIONS)
     private val pending = HashMap<Int, Deferred<Result<File>>>()
     private val ahead = AtomicLong(0)
 
@@ -702,6 +709,17 @@ internal class HlsTransfer(private val http: HttpClient) {
       else -> plan.estimatedBytes
     } ?: return null
     return maxOf(total, bytes + 1)
+  }
+
+  /**
+   * [total], but never less than what [received] means for the whole stream: those bytes belong to the first
+   * [receivedUs] of it, partly received segments included. Without this, a stream with a black or silent opening (a
+   * tiny first segment, large ones arriving behind it) read "99%" within seconds.
+   */
+  private fun atLeastFor(total: Long?, received: Long, receivedUs: Long, plan: HlsPlan): Long? {
+    if (total == null) return null
+    val implied = if (receivedUs > 0) (received.toDouble() * plan.durationUs / receivedUs).toLong() else 0L
+    return maxOf(total, implied, received + 1)
   }
 
   /** Remembers whether this stream's children need the playlist's query appended. */

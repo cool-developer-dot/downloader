@@ -24,6 +24,7 @@ export const guideNotesUr: CatalogStrings<typeof guideNotesEn> = {
   backToBookmarks: 'بُک مارکس پر واپس',
   sheetMore: 'اس ڈاؤن لوڈ کے لیے گیلری اور وائی فائی',
   videoDetected: 'ویڈیو مل گئی',
+  audioDetected: 'آڈیو مل گئی',
   allDay: 'سارا دن',
   everyDay: 'روزانہ',
   daysCount: '{count} دن',

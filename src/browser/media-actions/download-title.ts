@@ -1,3 +1,4 @@
+import { kindOfExtension } from '@/files/file-extensions';
 import { classifyMediaUrl } from '@/media-detection/direct-analyzer/media-url';
 
 /** The generic title `resolveDownloadTitle` falls back to when detection knew no name for the video. */
@@ -62,13 +63,13 @@ function stemOf(segment: string): string {
 }
 
 /**
- * A page that is itself a video file or stream (a link typed, pasted or opened directly — Chromium's own media view):
+ * A page that is itself a video, audio file or stream (a link typed, pasted or opened directly — Chromium's own media view):
  * its file name, or its folder's for a generic manifest name (`…/bbb_30fps/master.mpd` → "bbb_30fps"). Null for any
  * other page. Such a page has no title of its own, and the tab can still carry the previous page's title (or "Home"
  * after leaving it), so the file name wins over both.
  */
 export function directMediaFileTitle(pageUrl: string | null | undefined): string | null {
-  if (!pageUrl || (classifyMediaUrl(pageUrl)?.strength !== 'strong' && !isTransportStreamPage(pageUrl))) {
+  if (!pageUrl || (classifyMediaUrl(pageUrl)?.strength !== 'strong' && !isTransportStreamPage(pageUrl) && !isAudioFilePage(pageUrl))) {
     return null;
   }
   let segments: string[];
@@ -90,6 +91,17 @@ export function directMediaFileTitle(pageUrl: string | null | undefined): string
 function isTransportStreamPage(pageUrl: string): boolean {
   try {
     return /\.ts$/i.test(new URL(pageUrl).pathname);
+  } catch {
+    return false;
+  }
+}
+
+/** An audio file: the media classifier looks for videos only, so every song was called "Download". */
+function isAudioFilePage(pageUrl: string): boolean {
+  try {
+    const url = new URL(pageUrl);
+    const extension = /\.([a-z0-9]{1,5})$/i.exec(url.pathname)?.[1];
+    return /^https?:$/.test(url.protocol) && extension != null && kindOfExtension(extension) === 'audio';
   } catch {
     return false;
   }

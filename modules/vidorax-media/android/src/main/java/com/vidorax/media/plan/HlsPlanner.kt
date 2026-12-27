@@ -532,9 +532,11 @@ internal class HlsPlanner(
     }
     val playlist = media.playlist as? HlsMediaPlaylist
       ?: return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "variant is not a media playlist")
+    // A live playlist lists only its last minutes: a size worked out from them would be made up.
+    val sizedUs = playlist.durationUs.takeUnless { live }
     // Playable qualities first (the first is the one offered as "Best"), then the ones this phone cannot decode.
-    val variants = pool.sortedWith(compareBy<Candidate> { !it.decodable }.then(BEST_FIRST)).map { it.toProbeVariant(playlist.durationUs) }
-    val video = classify(sourceUrl, media.finalUrl, playlist, selected.toProbeVariant(playlist.durationUs), variants, live)
+    val variants = pool.sortedWith(compareBy<Candidate> { !it.decodable }.then(BEST_FIRST)).map { it.toProbeVariant(sizedUs) }
+    val video = classify(sourceUrl, media.finalUrl, playlist, selected.toProbeVariant(sizedUs), variants, live)
     if (audioStream && video is HlsPlanResult.Ready) {
       if (live) return refuse(ProbeFailure.UNSUPPORTED_FORMAT, "a live audio stream is not recorded")
       return HlsPlanResult.Ready(video.plan.copy(audioOnly = true))
@@ -734,7 +736,7 @@ internal class HlsPlanner(
      */
     val eligible: Boolean get() = !audioOnly || audioStream
 
-    fun toProbeVariant(durationUs: Long): ProbeVariant = ProbeVariant(
+    fun toProbeVariant(durationUs: Long?): ProbeVariant = ProbeVariant(
       id = url,
       width = width,
       height = height,
@@ -742,7 +744,7 @@ internal class HlsPlanner(
       frameRate = format.frameRate.takeIf { it > 0f }?.toDouble(),
       videoCodec = HlsCodecs.videoTokens(format.codecs).joinToString(",").ifBlank { null },
       needsAudioMux = needsAudioMux,
-      estimatedBytes = bitrate?.let { estimateBytes(it, durationUs) },
+      estimatedBytes = bitrate?.let { bits -> durationUs?.let { estimateBytes(bits, it) } },
       decodable = decodable && (!audioOnly || audioStream),
     )
   }

@@ -1,5 +1,6 @@
 package com.vidorax.web.offline
 
+import android.view.View
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -65,5 +66,20 @@ class OfflinePagesTest {
     assertEquals(1, reported)
     controller.destroy()
     assertEquals("only once", 1, reported)
+  }
+
+  @Test
+  fun theViewerShowsThePagesTitleUnderABackArrow() {
+    val context = RuntimeEnvironment.getApplication()
+    val file = OfflinePages.archiveFile(context.filesDir, "default", "bar")!!.apply { parentFile!!.mkdirs(); writeText("x") }
+    val activity =
+      Robolectric.buildActivity(OfflinePageActivity::class.java, OfflinePageActivity.intent(context, file, "My page")).setup().get()
+    val found = ArrayList<View>()
+    activity.window.decorView.findViewsWithText(found, "My page", View.FIND_VIEWS_WITH_TEXT)
+    assertEquals(1, found.size)
+    found.clear()
+    activity.window.decorView.findViewsWithText(found, "Back", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+    found.single().performClick()
+    assertTrue(activity.isFinishing)
   }
 }

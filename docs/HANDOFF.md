@@ -3131,8 +3131,8 @@ with the tabs and the browser's with the browser, as in Chrome.
 - ⋮ cut off "More tools" with the bar at the bottom; long links filled the Search list; a link pasted into a new
   shortcut became `https://https://…`.
 
-Gates: tsc 0, eslint 0 errors (4 old warnings in changed files), JS 3,089/3,089. **Still no Gradle build** (the owner declined the NDK/Gradle downloads), so not
-tested: #30 QR widget, #45 forward edge under gesture navigation, #53 finger scroll speed.
+Gates: tsc 0, eslint 0 errors (4 old warnings in changed files), JS 3,089/3,089. #30 (QR widget) and #53 (finger scroll
+speed) were checked with the full build of 2026-12-27 (§4.59); #45, forward edge under gesture navigation, is still open.
 
 ### 4.59 The client's 65-screen placement guide (branch `claude/priceless-diffie-a786db`, 2026-12-26)
 
@@ -3152,13 +3152,14 @@ the owner: **all features stay, none is hidden**, and the guide decides **placem
   lyrics, CUE, IPTV lists, music alarm, picture settings, fade, first-run pages for mode and permissions.
 
 **Phone run (Galaxy A17, Android 17, 2026-12-26).** December's format fixes are merged into this branch (`1f96c43e`). The
-JS was tested inside the 1.3.4 release APK under another package name, so **the native code on the phone was 1.3.4's**.
+JS was tested inside the 1.3.4 release APK under another package name, so the native code on the phone was 1.3.4's; the
+full build came on 2026-12-27 (end of this section).
 What the run found and fixed, by cause (the diff has the rest):
 
 - **Live since 1.3.x, worth a release:** pasted links used the old JS engine and big files failed the integrity check (now
   `enqueueVerifiedBrowserVariant`); Share / Save / Open / Watch History did nothing for edited copies (`itemsById` instead
   of `selectDownloadRow`); the Downloads badge said 50 for 28 (`catalogPageTotal`); watched links sent no browser name and
-  got 403 (Kotlin, not compiled yet).
+  got 403 (Kotlin).
 - **Also live in 1.3.x:** a backup held no bookmarks, history or browser settings (now a `browser` section, and lists
   refresh after a restore); Force dark did nothing on Android 13+ while the app is light (the WebView only darkens pages
   for a dark app: `page-dark-script.ts` does it then); a link from another app was lost, and the browser rebuilt, when a
@@ -3207,9 +3208,25 @@ the phone, and one of each kind opened. Found and fixed:
 - **Not the app's fault:** once, returning exactly 4 s after leaving, the Samsung firmware stopped drawing
   ("CoreRune … stop animation in background states"). Not seen again in more than 8 tries.
 
-Gates: tsc 0, eslint 0 errors, JS 3,319/3,319. **Still no Gradle build.** Not testable until there is one: the silent-video
-speed fix, `onSystemDownload`, the offline page's title bar, the WebView message fix, watched links and subtitles with the
-browser's name, December's native format fixes, and tester items #30, #45 and #53.
+**Full Android build (2026-12-27).** Built on this Mac with the installed NDK 28.2 (a test build only: releases keep the
+pinned NDK) and `-Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1536m"`; with the project's 512 MB Gradle runs out of
+Metaspace. Checked on the Galaxy A17 with that build:
+
+- **Work:** QR widget (#30), scroll speed (#53), Link grabber on Commons, watched links on a server that refuses
+  non-browsers, the offline page's title bar, the speed change of a video without sound (1.5 s; it used to hang).
+- **Formats, saved files checked with ffprobe/ffmpeg:** ProRes, MJPEG, `.ts`, AES-128 HLS, sound-only HLS, FLAC, OPUS,
+  M4A, H.266 (saved; this phone has no decoder and the player says so), multi-period DASH (594 s, plays across the join),
+  Dolby Vision with Dolby Atmos (both kept in the MP4), live DASH, live HLS, live HLS with separate sound (Dailymotion).
+- **Fixed:** *"99%" from the first seconds* of a stream with a black or quiet opening: bytes of segments still arriving
+  were held against a size extrapolated from the finished ones (`HlsTransfer.atLeastFor`), and the row never moved back
+  (`nextRunningPercent`). *Sound-only DASH* whose file has a general MP4 brand (`mp42`) was refused (`Probe.soundTrack`).
+  *Live HLS qualities* showed a size worked out from the playlist's last minutes. *Songs from a link* were all named
+  "Download" (`directMediaFileTitle`), and their sheet said "Video detected". Watched links kept "Watching…" after Stop.
+- **Known:** a live recording with separate sound can start with a few silent seconds (the two playlists' live edges
+  differ); picture and sound stay in step.
+- **Gates:** tsc 0, eslint 0 errors, JS 3,321/3,321, Android unit tests 1,335 (vidorax-media) and 194 (vidorax-web).
+- **Not checked yet:** `onSystemDownload`, subtitles fetched with the browser's name, and the forward swipe (#45), which
+  needs Android's swipe navigation (the A17 uses three buttons).
 
 ## 5. How to resume
 

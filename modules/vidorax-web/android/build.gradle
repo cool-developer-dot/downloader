@@ -12,6 +12,12 @@ android {
     versionCode 1
     versionName '1.0.0'
   }
+  testOptions {
+    unitTests {
+      // The offline page viewer reads its texts and icon from the module's resources.
+      includeAndroidResources = true
+    }
+  }
 }
 
 dependencies {

@@ -310,7 +310,7 @@ internal class Probe(
             if (result.container.isAudio && plan.audioOnly) DashResolution.Ready(plan, result)
             else if (result.container.isAudio) DashResolution.Refused(failure(ProbeFailure.UNSUPPORTED_FORMAT, null, "Audio only: the representation has no video track"))
             else DashResolution.Ready(plan, result)
-          is ProbeResult.Failure -> DashResolution.Refused(result)
+          is ProbeResult.Failure -> soundTrack(plan, context, result) ?: DashResolution.Refused(result)
         }
         FileProbe.HlsPlaylist, FileProbe.DashManifest ->
           DashResolution.Refused(failure(ProbeFailure.UNSUPPORTED_FORMAT, null, "DASH representation is not a media file"))
@@ -327,6 +327,17 @@ internal class Probe(
       }
     }
     return DashResolution.Tracks(plan, video, audio)
+  }
+
+  /**
+   * A sound-only stream's file under a general MP4 brand (`mp42`, `iso6`): on its own it is refused as "audio only",
+   * for only Apple's brand makes a song of an MP4; here the manifest already says it is one. Null when it is not.
+   */
+  private suspend fun soundTrack(plan: DashPlan, context: RequestContext, refusal: ProbeResult.Failure): DashResolution? {
+    if (!plan.audioOnly || refusal.reason != ProbeFailure.UNSUPPORTED_FORMAT) return null
+    val track = checkDashTrack(plan.video, TrackRole.AUDIO, context) as? TrackProbe ?: return null
+    val isSound = track.container == com.vidorax.media.process.TrackContainer.MP4 && track.summary.hasVideo == false
+    return if (isSound) DashResolution.Tracks(plan, track, null) else null
   }
 
   /** A [TrackProbe] for a single-file track, null for a segment track whose bytes agree, or a [ProbeResult.Failure]. */

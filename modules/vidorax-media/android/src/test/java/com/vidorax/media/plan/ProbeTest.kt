@@ -137,6 +137,38 @@ class ProbeTest {
     assertUnsupported(ProbeFailure.UNSUPPORTED_FORMAT, probe.probe(dashRequest("/d/muxed.mpd")))
   }
 
+  private fun soundOnlyMpd() = """
+    <?xml version="1.0" encoding="UTF-8"?>
+    <MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT10S" minBufferTime="PT2S">
+      <Period>
+        <AdaptationSet mimeType="audio/mp4" contentType="audio">
+          <Representation id="a-256" bandwidth="256000" codecs="mp4a.40.2"><BaseURL>sound.mp4</BaseURL></Representation>
+        </AdaptationSet>
+      </Period>
+    </MPD>
+  """.trimIndent()
+
+  /** Packagers mark a stream's sound with a general MP4 brand, not Apple's `M4A `. */
+  private fun generalBrandAudio() = fixture("/media/formats/audio.m4a").also { "mp42".toByteArray().copyInto(it, 8) }
+
+  @Test fun aSoundOnlyStreamUnderAGeneralMp4BrandIsAnAudioFile() = runBlocking {
+    server.enqueue(mpdResponse(soundOnlyMpd()))
+    repeat(2) { server.enqueue(fileResponse(generalBrandAudio())) }
+
+    val result = probe.probe(dashRequest("/d/sound.mpd"))
+
+    assertTrue("got $result", result is ProbeResult.Success)
+    assertEquals(Container.M4A, (result as ProbeResult.Success).container)
+    assertEquals("a-256", result.audioTracks.single().id)
+  }
+
+  @Test fun aSoundOnlyStreamWhoseFileHasAPictureIsStillAVideo() = runBlocking {
+    server.enqueue(mpdResponse(soundOnlyMpd()))
+    server.enqueue(fileResponse(fixture("/media/progressive/av.mp4")))
+    val result = probe.probe(dashRequest("/d/sound.mpd"))
+    assertEquals(Container.MP4, (result as ProbeResult.Success).container)
+  }
+
   @Test fun aRepresentationWithEncryptionBoxesIsProtected() = runBlocking {
     server.enqueue(mpdResponse(muxedMpd()))
     server.enqueue(fileResponse(fixture("/media/progressive/av.mp4") + mp4Box("pssh", ByteArray(24))))

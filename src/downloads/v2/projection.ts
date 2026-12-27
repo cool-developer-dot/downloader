@@ -79,7 +79,7 @@ function iso(ms: number | null | undefined): string {
   return new Date(typeof ms === 'number' && Number.isFinite(ms) ? ms : 0).toISOString();
 }
 
-function percent(bytes: number, total: number | null): number {
+export function percent(bytes: number, total: number | null): number {
   if (total == null || total <= 0) {
     return 0;
   }
@@ -217,6 +217,18 @@ export function projectV2LibraryItem(library: LibraryItem): V2DownloadEntry {
   };
 }
 
+/** A stream's size is an estimate that settles as it downloads: smaller corrections are not worth a bar moving back. */
+const CORRECTED_PERCENT = 5;
+
+/**
+ * The percentage a running row shows next. Small steps back are held (the bar never trembles); a larger one means the
+ * size turned out bigger than estimated, and a bar left at "99%" with most of the video to come would be wrong for
+ * the rest of the download.
+ */
+export function nextRunningPercent(shown: number, now: number): number {
+  return shown - now > CORRECTED_PERCENT ? now : Math.max(shown, now);
+}
+
 /** Progress events only move an active download forward; they never change its state. */
 export function applyV2Progress(
   entry: V2DownloadEntry,
@@ -238,7 +250,7 @@ export function applyV2Progress(
   }
   const total = event.totalBytes ?? entry.transfer.totalBytes;
   const bytes = Math.max(entry.transfer.bytesWritten, event.bytesDone);
-  const progress = Math.max(entry.item.progress, percent(bytes, total));
+  const progress = total != null && total > 0 ? nextRunningPercent(entry.item.progress, percent(bytes, total)) : entry.item.progress;
   return {
     item: {
       ...entry.item,

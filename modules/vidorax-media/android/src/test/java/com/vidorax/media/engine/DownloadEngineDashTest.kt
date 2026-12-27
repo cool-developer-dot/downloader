@@ -210,6 +210,25 @@ class DownloadEngineDashTest {
     assertTrue(!paths.workDir(record.id).exists())
   }
 
+  @Test fun aSoundOnlyStreamUnderAGeneralMp4BrandIsKeptAsAnAudioFile() = runBlocking {
+    val sound = fixture("/media/formats/audio.m4a").also { "mp42".toByteArray().copyInto(it, 8) }
+    routes["/s/sound.mpd"] = {
+      MockResponse().setHeader("Content-Type", "application/dash+xml").setBody(
+        """<?xml version="1.0"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT10S" minBufferTime="PT2S"><Period>$separateAudio</Period></MPD>""",
+      )
+    }
+    serveRanged("/s/a.m4a", sound)
+    val engine = engine()
+
+    val record = engine.enqueue(request("/s/sound.mpd"))
+    engine.awaitIdle()
+
+    assertEquals(DownloadState.COMPLETED, store.current(record.id)!!.state)
+    val item = library.items[record.id]!!
+    assertEquals(Container.M4A, item.container)
+    assertArrayEquals("the sound file, byte for byte", sound, item.file.readBytes())
+  }
+
   @Test fun theChosenRepresentationIsTheOneDownloadedAndIsRemembered() = runBlocking {
     manifest("/q/multi.mpd") {
       mpd(rep("av-360", 360, "avc1.42c01e,mp4a.40.2", "360.mp4"), rep("av-720", 720, "avc1.64001f,mp4a.40.2", "720.mov"))

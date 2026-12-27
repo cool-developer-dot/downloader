@@ -3,7 +3,7 @@ import type { DownloadProgressEvent } from '@modules/vidorax-media/src/VidoraMed
 import type { DownloadItem, DownloadStatus } from '@/api/types';
 import type { TransferProgressSnapshot } from '@/downloads/engine/types';
 
-import { applyV2Progress, type V2DownloadEntry } from './projection';
+import { applyV2Progress, nextRunningPercent, percent, type V2DownloadEntry } from './projection';
 
 /** The downloads-store fields the v2 mirror reads and writes. */
 export type EngineViewState = {
@@ -114,7 +114,9 @@ export function reduceEngineEntries(state: EngineViewState, entries: V2DownloadE
       previousTransfer?.executionState === transfer.executionState
     ) {
       const bytes = Math.max(previousTransfer.bytesWritten, transfer.bytesWritten);
-      const progress = Math.max(previous.progress, item.progress);
+      const total = transfer.totalBytes ?? previousTransfer.totalBytes;
+      const progress =
+        total != null && total > 0 ? nextRunningPercent(previous.progress, percent(bytes, total)) : previous.progress;
       item = { ...item, progress };
       transfer = {
         ...transfer,

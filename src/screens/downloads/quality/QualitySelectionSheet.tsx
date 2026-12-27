@@ -352,7 +352,7 @@ export const QualitySelectionSheet = memo(function QualitySelectionSheet({
               showsVerticalScrollIndicator={false}
               contentContainerStyle={{ paddingHorizontal: ds.space.screenX, paddingBottom: 8, gap: ds.space.stack }}>
               <DsHeader
-                title={showInput ? t('downloads.qualitySheetTitle') : phase === 'empty' && flowKind === 'direct' && selection?.options.length === 0 ? t('downloads.downloadFileAction') : t('guideNotes.videoDetected')}
+                title={showInput ? t('downloads.qualitySheetTitle') : phase === 'empty' && flowKind === 'direct' && selection?.options.length === 0 ? t('downloads.downloadFileAction') : t(audioOptions.length > 0 && videoOptions.length === 0 ? 'guideNotes.audioDetected' : 'guideNotes.videoDetected')}
                 subtitle={subtitle ?? t('downloads.qualitySheetSubtitle')}
                 action={{
                   icon: 'settings',
