@@ -1,0 +1,30 @@
+Changes for the privacy policy on the website (https://stalwart-elf-2d4d21.netlify.app/privacy-policy/)
+The words are the same as in the app: Settings -> About & help -> Privacy Policy.
+
+1) "Last updated": the date you publish it.
+
+2) Section "Analytics and Advertising": delete the sentence that begins "If VidoraX Labs introduces analytics,
+   advertising services..." and put this in its place:
+
+VidoraX shows ads from Google AdMob. To choose, show and measure ads and to prevent fraud, Google's ads library collects and shares: your IP address (from which a general location can be estimated), the advertising ID and other device or account identifiers, how you interact with the ads and when the app is opened, and diagnostic information about the app. It is encrypted in transit and handled under Google's own policy: https://policies.google.com/technologies/partner-sites. VidoraX does not give Google your downloads, files, browsing history, bookmarks, searches or anything in your Private folder for ads.
+
+Where the law requires it, you are asked for consent before any ad is loaded, and Settings › Ads › Ad privacy choices lets you change your answer later. On any phone you can delete or reset the advertising ID in Android's settings under Google › Ads. VidoraX puts no ads into web pages or over a playing video, and shows none in the Private folder or in Kids mode.
+
+   The sentence "VidoraX does not use locally stored browser or download information for advertising or behavioral
+   profiling" is still true. Keep it.
+
+3) Section "Sharing of Information": add
+
+VidoraX shows ads through Google AdMob, which help to keep VidoraX free (see Analytics and Advertising).
+
+To offer Cast to TV, the player includes Google's Cast library: while the player is open it looks for Cast devices on your Wi-Fi, and Google's library sends Google anonymous logs of those Cast interactions (no account, no identifiers, encrypted in transit; see Google's Cast SDK data disclosure). VidoraX itself sends nothing.
+
+Copy text from image reads the picture on your phone. The picture and its words are not sent anywhere. The reading is done by Google’s ML Kit library, which sends Google usage and performance logs, encrypted in transit: the phone’s model and Android version, the app’s version, how long the reading took, and a number made for this installation that is not meant to identify you.
+
+4) Section "Local Data Storage": add
+
+The FTP server (off until you turn it on) shows the files of VidoraX to a computer on your own Wi-Fi that types the name and password on your phone’s screen. The computer can look and copy, not change. Private, locked and hidden files are never shown.
+
+Intruder Selfie (off until you turn it on) uses the front camera for one photo when a wrong PIN is typed. The last 30 photos stay in VidoraX’s own storage on your phone, are sent nowhere, open only with your PIN, and you can delete them at any time. VidoraX does not use the camera for anything else.
+
+Logins for password-protected downloads are saved only when you choose to. They are kept encrypted on your phone, are sent only to their own site, are never part of a backup, and you can delete them at any time.

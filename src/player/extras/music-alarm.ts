@@ -8,6 +8,7 @@ import { mmkvKeys } from '@/storage/constants';
 import { mmkvGetObject, mmkvSetObject } from '@/storage/mmkv';
 import { createStore } from '@/store/shared/create-store';
 import { translate } from '@/localization/translate';
+import { withExpectedSystemScreen } from '@/security/app-lock/expected-system-screen';
 
 import { MUSIC_ALARM_TYPE } from './music-alarm-type';
 
@@ -51,7 +52,9 @@ function keep(alarm: MusicAlarm | null): void {
 /** False when notifications are not allowed: without them nothing could ring. */
 export async function setMusicAlarm(alarm: MusicAlarm): Promise<boolean> {
   const Notifications = await import('expo-notifications');
-  const allowed = (await Notifications.getPermissionsAsync()).granted || (await Notifications.requestPermissionsAsync()).granted;
+  const allowed =
+    (await Notifications.getPermissionsAsync()).granted ||
+    (await withExpectedSystemScreen(() => Notifications.requestPermissionsAsync())).granted;
   if (!allowed) return false;
   await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
     name: translate('playerGuide.alarmChannel'),

@@ -6,6 +6,7 @@
  */
 
 import { MUSIC_ALARM_TYPE } from '@/player/extras/music-alarm-type';
+import { withExpectedSystemScreen } from '@/security/app-lock/expected-system-screen';
 import { mmkvKeys } from '@/storage/constants/mmkv-keys';
 
 import {
@@ -804,7 +805,7 @@ async function createExpoGoPermissionAdapter(): Promise<NotificationPermissionAd
         return { status: 'granted' as const, canAskAgain: true };
       }
       try {
-        const result = await PermissionsAndroid.request(postNotifications);
+        const result = await withExpectedSystemScreen(() => PermissionsAndroid.request(postNotifications));
         if (result === PermissionsAndroid.RESULTS.GRANTED) {
           return { status: 'granted' as const, canAskAgain: true };
         }
@@ -857,7 +858,7 @@ async function createExpoPermissionAdapter(): Promise<NotificationPermissionAdap
       };
     },
     async requestPermissionsAsync() {
-      const result = await Notifications.requestPermissionsAsync();
+      const result = await withExpectedSystemScreen(() => Notifications.requestPermissionsAsync());
       return {
         status: mapExpoPermissionStatus(result.status),
         canAskAgain: result.canAskAgain !== false,

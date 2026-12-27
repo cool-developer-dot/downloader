@@ -1,0 +1,73 @@
+VidoraX 1.4.0 (versionCode 11): steps before and in Play Console
+================================================================
+
+Play still shows 1.0.3. Upload 1.4.0 only; skip every 1.3.x build.
+This is the first version with ads, so steps 1 to 6 must be done BEFORE the release is sent for review: Google rejects an
+app whose privacy policy, "Ads" answer or Data safety does not match what the app does.
+
+1) Privacy policy website
+   Make the changes in privacy-policy-changes.txt (same folder).
+
+2) AdMob console
+   a) Privacy & messaging: publish a message for "European regulations" and one for "US states". Without it Google
+      shows no ads in those countries. (Checked on a phone on 27 December 2026: none is published for this app yet.)
+   b) Put app-ads.txt (same folder) on the website, so that this address opens it:
+      https://stalwart-elf-2d4d21.netlify.app/app-ads.txt
+   c) Apps -> VidoraX -> App settings: link the app to its Google Play listing, then wait for "Ready".
+   d) Banner and rewarded video have no ad unit ID yet, so both are off. Full-screen ads and the ad on coming back
+      are on. Send the two IDs if they are wanted in a later version.
+   Risk to know: Google's rules refuse ads in apps that help download streaming videos where the site forbids it.
+   https://support.google.com/admob/answer/10502938   AdMob may refuse or limit VidoraX because of it.
+
+3) App content -> Ads: Yes.   App content -> Advertising ID: Yes, for
+   Advertising or marketing; Analytics; Fraud prevention, security, and compliance.
+
+4) App content -> Data safety
+   - Collects or shares data: Yes.  Encrypted in transit: Yes.  A way to ask for deletion: No.
+   - Tick these types. Each one: Collected and Shared, not ephemeral, Required, for
+     Advertising or marketing + Analytics + Fraud prevention, security, and compliance:
+       Location -> Approximate location
+       App activity -> App interactions
+       App info and performance -> Crash logs
+       App info and performance -> Diagnostics
+       Device or other IDs
+   - Everything else: not collected.
+
+5) App content -> Foreground service permissions
+   Two new foreground service types since 1.0.3. Declare both. Each needs a short screen recording
+   (upload it as an unlisted YouTube video or a Drive link and paste the link).
+
+   a) FOREGROUND_SERVICE_MEDIA_PLAYBACK
+      Task type: Media playback -> Media playback (audio or video)
+      Description:
+      VidoraX has an optional setting, "Keep playing in background" (off by default). When the user turns it on and plays a video in the app's player, the mediaPlayback foreground service keeps the audio playing after the user leaves the app or locks the screen, with a media notification and lock-screen controls (play/pause, seek). It runs only while that user-started playback is active and stops when the user pauses and dismisses it, closes the player, or the video ends.
+      Impact if deferred or interrupted:
+      Playback the user started and asked to continue in the background would stop as soon as they leave the app or the screen turns off. Media playback is immediate and continuous, so it cannot be deferred.
+      Video to record: Settings -> Player -> turn on "Keep playing in background"; open the Player tab and play a
+      video; press Home (the media notification appears and the sound continues); pull down the shade and use
+      play/pause and seek; lock the screen and show the lock-screen controls; unlock, open VidoraX and close the
+      player (the notification disappears).
+
+   b) FOREGROUND_SERVICE_MEDIA_PROCESSING
+      Task type: Media processing -> Processing media files (transcoding / editing)
+      Description:
+      VidoraX lets the user trim or convert a video they already saved (for example, keep only part of it or save just the audio). After the user taps Trim or Convert, the mediaProcessing foreground service keeps that on-device edit running while the app is in the background, with an ongoing notification that shows progress and Cancel. It runs only while a user-started edit is active and stops as soon as the edit finishes, fails or is cancelled.
+      Impact if deferred or interrupted:
+      The edit the user started would stop part-way when they leave the app, the partial output would be deleted, and the new file they asked for would not be created until they start the edit again. The user expects the result right away, so it cannot be deferred.
+      Video to record: open a downloaded video's Download details -> Edit -> Trim, set a range, tap Save; press Home
+      and pull down the shade to show the progress notification with Cancel; open VidoraX again and show the new
+      trimmed video in the Player tab.
+
+   The other foreground service (dataSync, for downloads) was already declared for 1.0.3 - keep it.
+   CHANGE_NETWORK_STATE is also new but needs no form.
+
+6) Main store listing (English and Urdu)
+   - Description: replace the line "No account, no ads, no tracking" with "No account needed"
+     (Urdu: "اکاؤنٹ کی ضرورت نہیں"). The full text is in STORE_LISTING_v2.md.
+   - Phone screenshot 7: replace with store-pictures/en/07-private.png and store-pictures/ur/07-private.png.
+
+7) Production -> Create new release
+   - Upload VidoraX-1.4.0-vc11.aab, release name "1.4.0 (11)", paste release-notes.txt.
+   - Start at 20%, watch Android vitals for a few days, then 100%.
+
+Never tap a real ad in your own app: Google closes AdMob accounts for that.

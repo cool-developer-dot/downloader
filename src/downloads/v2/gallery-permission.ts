@@ -6,6 +6,7 @@
 
 import * as ReactNative from 'react-native';
 
+import { withExpectedSystemScreen } from '@/security/app-lock/expected-system-screen';
 import { logV2Download } from './diagnostics';
 
 export type GalleryPermissionDecision = 'not-required' | 'granted' | 'ask' | 'denied';
@@ -59,7 +60,7 @@ export async function ensureGalleryPermission(): Promise<GalleryPermissionDecisi
       return decision;
     }
     asked = true;
-    const result = await permissions.request(name);
+    const result = await withExpectedSystemScreen(() => permissions.request(name));
     const outcome: GalleryPermissionDecision = result === permissions.RESULTS.GRANTED ? 'granted' : 'denied';
     logV2Download('gallery_permission', { state: outcome });
     return outcome;

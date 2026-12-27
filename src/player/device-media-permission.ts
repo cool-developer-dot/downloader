@@ -5,6 +5,8 @@
 
 import * as ReactNative from 'react-native';
 
+import { withExpectedSystemScreen } from '@/security/app-lock/expected-system-screen';
+
 let asked = false;
 
 export function resetDeviceVideoPermissionForTests(): void {
@@ -37,7 +39,7 @@ export async function ensureDeviceVideoPermission(options: { force?: boolean } =
       return false;
     }
     asked = true;
-    const result = await permissions.request(name);
+    const result = await withExpectedSystemScreen(() => permissions.request(name));
     return result === permissions.RESULTS.GRANTED || (await hasPartial());
   } catch {
     return false;

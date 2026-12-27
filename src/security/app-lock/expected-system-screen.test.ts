@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { globSync, readFileSync } from 'node:fs';
 import { afterEach, describe, test } from 'node:test';
 
 import {
@@ -179,4 +180,18 @@ describe('a screen that stays longer than a picker (an ad)', () => {
     controller.onChange('active', 'background');
     assert.equal(locks, 1, 'any other trip locks at once again');
   });
+});
+
+test("Android's permission questions that VidoraX asks itself do not lock the app behind them", () => {
+  const asks = /(?:[pP]ermissions(?:Android)?\.request(?:Multiple)?|Notifications\.requestPermissionsAsync)\(/;
+  // The first setup comes before there is a PIN.
+  const files = globSync('src/**/*.{ts,tsx}').filter((file) => !/\.test\.|screens\/onboarding/.test(file));
+  const lines = files.flatMap((file) =>
+    readFileSync(file, 'utf8')
+      .split('\n')
+      .filter((line) => asks.test(line))
+      .map((line) => ({ file, line: line.trim() })),
+  );
+  assert.ok(lines.length >= 5, 'the search itself still finds them');
+  assert.deepEqual(lines.filter(({ line }) => !line.includes('withExpectedSystemScreen(')), []);
 });

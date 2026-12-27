@@ -1,0 +1,20 @@
+<en-US>
+New in VidoraX 1.4.0
+• Fresh design with 6 themes, in English and Urdu
+• Browser: tab groups, reader mode, translate, copy text from a picture
+• Downloads: many more formats, FTP, zip, subtitles, live recording
+• Player: speed, repeat, screen lock, picture-in-picture, cast to TV
+• Files: a full file manager with a Private folder
+• Safer App Lock: nothing shows before the PIN
+• VidoraX now shows a few ads: never over a video, at most 3 full-screen ads a day
+</en-US>
+<ur>
+VidoraX 1.4.0 میں نیا
+• نیا ڈیزائن، 6 تھیمز، انگریزی اور اردو میں
+• براؤزر: ٹیب گروپس، ریڈر موڈ، ترجمہ، تصویر سے متن کاپی کریں
+• ڈاؤن لوڈز: مزید فارمیٹس، FTP، زپ، سب ٹائٹلز، لائیو ریکارڈنگ
+• پلیئر: رفتار، دہرائیں، اسکرین لاک، ٹی وی پر کاسٹ
+• فائلز: مکمل فائل مینیجر اور پرائیویٹ فولڈر
+• محفوظ تر ایپ لاک: PIN سے پہلے کچھ نظر نہیں آتا
+• اب چند اشتہارات: ویڈیو کے اوپر کبھی نہیں، دن میں زیادہ سے زیادہ 3 پوری اسکرین والے
+</ur>

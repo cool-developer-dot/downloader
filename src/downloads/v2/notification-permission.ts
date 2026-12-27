@@ -6,6 +6,8 @@
 
 import * as ReactNative from 'react-native';
 
+import { withExpectedSystemScreen } from '@/security/app-lock/expected-system-screen';
+
 import { logV2Download } from './diagnostics';
 
 export type NotificationPermissionDecision = 'not-required' | 'granted' | 'ask' | 'denied';
@@ -58,7 +60,7 @@ export async function ensureDownloadNotificationPermission(): Promise<Notificati
       return decision;
     }
     asked = true;
-    const result = await permissions.request(name);
+    const result = await withExpectedSystemScreen(() => permissions.request(name));
     const outcome: NotificationPermissionDecision =
       result === permissions.RESULTS.GRANTED ? 'granted' : 'denied';
     logV2Download('notification_permission', { state: outcome });

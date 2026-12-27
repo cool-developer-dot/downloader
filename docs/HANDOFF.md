@@ -3446,7 +3446,25 @@ Google AdMob through `react-native-google-mobile-ads` 17.6.1 (native: rebuild ne
 
 Read and found in order: no keys in git, HTTPS checks untouched, the browser's file access and mixed content, page messages, the
 file providers, remote control (PIN, tokens, host and origin checks), the FTP server, automation (off by default), the PDF viewer.
-Not done: an outside penetration test, or a try on a phone.
+Not done: an outside penetration test.
+
+### 4.65 1.4.0 (versionCode 11): everything together (2026-12-27)
+
+§4.56 to §4.64 joined, version raised to 1.4.0 (11). **Play still shows 1.0.3 (28 October 2026):** no 1.3.x build went live, so
+"live in 1.3.4" in the sections above means "in the 1.3.4 build". Release texts and steps: `play-console/1.4.0/`.
+
+- **Ads tried on the Galaxy A17** (Google's test ads; a second build with only the waits shortened): no ad and no Ads row for a
+  new user; after the player none, ad, none, ad; none after a video that failed; on coming back only after a longer absence and
+  not over an open web page; after three in a day no more; with App Lock on, no PIN after closing an ad. Only by unit test: the
+  real waits (24 h, 15 min, 30 min), an ad open for over 90 s, a tapped ad.
+- **AdMob account:** the consent library reports "no form(s) configured" for the app ID: the message is not published yet.
+- **App Lock no longer locks behind Android's own permission questions** (notifications, gallery, phone videos): the first
+  download asked for the PIN. `expected-system-screen.test.ts` now fails for any new question that forgets it. Still locks: a
+  website asking for the camera, microphone or location.
+- Outside links: `vidorax://downloads` opens, `remote-control` and `settings?…` do nothing. Download, playback, Copy text from
+  image and the sheets above the PIN checked again on the joined build. No crash.
+- Gates: 3,405 JS tests, tsc and ESLint clean, 218 + 1,399 Android tests, `check-mac.sh`.
+- **To build for Play:** NDK 27.1.12297006 (r27b) is no longer on the Mac; the test builds used 28.2.
 
 ## 5. How to resume
 
