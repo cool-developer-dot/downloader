@@ -7,7 +7,6 @@ import type { VaultItem } from '../private-vault/vault-index.ts';
 
 import {
   canMoveMediaToPrivate,
-  isPrivateFolderItemId,
   isPrivatePlaybackUri,
   moveOutOfPrivate,
   privateFolderItemActions,
@@ -192,9 +191,7 @@ describe('P11 Private Folder: actions and “is private”', () => {
     assert.deepEqual(privateFolderItemActions({ unreadable: true }), ['delete']);
   });
 
-  test('private: a vault item id or a vault playback file; never a library id or another file', () => {
-    assert.equal(isPrivateFolderItemId(VAULT_ID), true);
-    assert.equal(isPrivateFolderItemId('download-1'), false);
+  test('private: a vault playback file, never another file', () => {
     assert.equal(isPrivatePlaybackUri(`file:///data/user/0/app/cache/vault-play/${VAULT_ID}.mp4`), true);
     assert.equal(isPrivatePlaybackUri('file:///data/user/0/app/files/library/web/clip.mp4'), false);
     assert.equal(isPrivatePlaybackUri(null), false);

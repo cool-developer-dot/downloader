@@ -59,7 +59,7 @@
       <data android:scheme="mailto"/>
     </intent>
     <!-- B22 #255: a page's camera upload (accept="image/*" capture) opens the system camera through this intent;
-         without it Android 11+ finds no camera app and the page's file field never answers. No CAMERA permission. -->
+         without it Android 11+ finds no camera app and the page's file field never answers. -->
     <intent>
       <action android:name="android.media.action.IMAGE_CAPTURE"/>
     </intent>

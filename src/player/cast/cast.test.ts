@@ -91,20 +91,21 @@ describe('WebVTT for the TV', () => {
   });
 });
 
+const LIBRARY_ID = '123e4567-e89b-42d3-a456-426614174000';
+
 describe('what may be cast', () => {
   beforeEach(() => {
     __resetPrivateMediaGuardForTests();
   });
 
   test('library, phone and incoming files can be cast', () => {
-    assert.equal(castBlockReason({ mediaId: 'lib-1', uri: 'file:///data/user/0/x/files/library/web/a.mp4' }), null);
+    // The library's own ids are random UUIDs, like the vault's.
+    assert.equal(castBlockReason({ mediaId: LIBRARY_ID, uri: 'file:///data/user/0/x/files/library/web/a.mp4' }), null);
     assert.equal(castBlockReason({ mediaId: 'device:42', uri: 'content://media/external/video/media/42' }), null);
     assert.equal(castNeedsLocalServer('content://media/external/video/media/42'), true);
   });
 
   test('a Private Folder video is never cast', () => {
-    // A vault item's own id (the vault never keeps the library id).
-    assert.equal(castBlockReason({ mediaId: '123e4567-e89b-42d3-a456-426614174000', uri: 'file:///x/a.mp4' }), 'private');
     // The vault's decrypted playback copy, whatever id it plays under.
     assert.equal(
       castBlockReason({ mediaId: 'lib-1', uri: 'file:///data/user/0/x/cache/vault-play/123e4567-e89b-12d3-a456-426614174000.mp4' }),
@@ -116,7 +117,7 @@ describe('what may be cast', () => {
 
   test('a download still being written waits', () => {
     assert.equal(
-      castBlockReason({ mediaId: 'lib-3', uri: `content://com.vidorax.fast.videodownloader.vidorax.growing/v/${'0f'.repeat(16)}` }),
+      castBlockReason({ mediaId: LIBRARY_ID, uri: `content://com.vidorax.fast.videodownloader.vidorax.growing/v/${'0f'.repeat(16)}` }),
       'still_downloading',
     );
   });
@@ -139,10 +140,10 @@ describe('what may be cast', () => {
 
 describe('a Private Folder video is refused before anything else', () => {
   test('even when it is also a stream or a growing file', () => {
-    const vaultId = '123e4567-e89b-42d3-a456-426614174000';
-    assert.equal(castBlockReason({ mediaId: vaultId, uri: 'https://cdn.example.com/a.mp4' }), 'private');
-    assert.equal(castBlockReason({ mediaId: vaultId, uri: 'content://x.vidorax.growing/v/1' }), 'private');
-    assert.equal(castBlockReason({ mediaId: vaultId, uri: null }), 'private');
+    markMovedToPrivate(LIBRARY_ID);
+    assert.equal(castBlockReason({ mediaId: LIBRARY_ID, uri: 'https://cdn.example.com/a.mp4' }), 'private');
+    assert.equal(castBlockReason({ mediaId: LIBRARY_ID, uri: 'content://x.vidorax.growing/v/1' }), 'private');
+    assert.equal(castBlockReason({ mediaId: LIBRARY_ID, uri: null }), 'private');
   });
 });
 

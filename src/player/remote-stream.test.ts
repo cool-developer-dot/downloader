@@ -16,6 +16,7 @@ import {
   MAX_REMEMBERED_STREAMS,
   playsChosenQuality,
   rememberRemoteStream,
+  streamSongType,
   streamContentType,
   streamHeaders,
   streamOpenWithHeaders,
@@ -388,4 +389,18 @@ test('an address the player would take for Smooth Streaming is never handed to i
   ]) {
     assert.equal(isSmoothToPlayer(url), false, String(url));
   }
+});
+
+test('a stream that is a song says so, by the server’s type or the file’s name', async () => {
+  const song = (uri: string, mimeType?: string | null, contentType: 'progressive' | 'hls' = 'progressive') => streamSongType({ uri, contentType, mimeType });
+  assert.equal(song('content://app.homemedia/1', 'audio/mpeg'), 'audio/mpeg');
+  assert.equal(song('content://app.homemedia/1', 'video/mp4'), null);
+  assert.equal(song('content://app.homemedia/song.mp3', 'video/mp4'), null);
+  assert.equal(song('https://a.example.com/music/Song.MP3?token=1.mp4'), 'audio/mpeg');
+  assert.equal(song('https://a.example.com/a.flac#t=1'), 'audio/flac');
+  assert.equal(song('https://a.example.com/a.mp4'), null);
+  assert.equal(song('https://a.example.com/watch?file=a.mp3'), null);
+  assert.equal(song('https://a.example.com/a.aac', null, 'hls'), null);
+  const id = rememberRemoteStream({ uri: 'content://app.homemedia/1', headers: {}, contentType: 'progressive', title: 'Song', thumbnailUrl: null, mimeType: 'audio/flac' });
+  assert.equal((await resolvePlaybackSource(id, deps())).mimeType, 'audio/flac');
 });

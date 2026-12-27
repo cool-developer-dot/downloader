@@ -8,6 +8,7 @@ export const lightNotificationsUr: CatalogStrings<typeof lightNotificationsEn> =
   addLink: 'لنک شامل کریں',
   music: 'موسیقی',
   addWidgetFromLauncher: 'ویجٹ اپنے لانچر سے شامل کریں',
+  musicWidgetFromLauncher: 'ہوم اسکرین دبا کر رکھیں، Widgets پر ٹیپ کریں، پھر VidoraX موسیقی چنیں',
   floatingWidget: 'فلوٹنگ ویجٹ',
   sound: 'آواز',
   floatingWidgetTitle: 'تیرتا ویجیٹ',

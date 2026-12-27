@@ -15,6 +15,8 @@ import {
   withdrawLiveSession,
 } from './player-session-store';
 import { takeSessionAutoAdvance } from './session-end-of-playback';
+import { useGapless } from './use-gapless';
+import { useMusicWidget, useMusicWidgetCleanUp } from './use-music-widget';
 import { useSessionEndOfPlayback } from './use-session-end-of-playback';
 import { useSessionQueueCommands } from './use-session-queue-commands';
 
@@ -25,6 +27,8 @@ import { useSessionQueueCommands } from './use-session-queue-commands';
 export const PlayerSessionHost = memo(function PlayerSessionHost() {
   const request = usePlayerSessionHostStore((s) => s.request);
   const closeFailed = usePlayerSessionHostStore((s) => shouldCloseFailedSession(selectVisibilityInput(s)));
+
+  useMusicWidgetCleanUp();
 
   useEffect(() => {
     if (closeFailed) {
@@ -49,7 +53,7 @@ function PlayerSessionRunner({ sessionKey, mediaId }: RunnerProps) {
   // behind it.
   useResumePrompt({
     mediaId,
-    isReady: session.isReady,
+    isReady: session.isReady && !result.handedOver,
     resolveGeneration,
     controller,
     activeMediaId,
@@ -96,6 +100,9 @@ function PlayerSessionRunner({ sessionKey, mediaId }: RunnerProps) {
     isCompleted: session.isCompleted,
     pause: controller.pause,
   });
+
+  useGapless({ result, sessionKey, mediaId });
+  useMusicWidget({ player: result.player, mediaId, session });
 
   // The placement guide's extras (screen on, buffer, fade, ReplayGain) follow the session the same way.
   usePlaybackExtrasSession({ player: result.player, mediaId: activeMediaId, session });

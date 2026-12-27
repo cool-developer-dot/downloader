@@ -86,16 +86,25 @@ const SETTLE_MS = 2_000;
 let timer: ReturnType<typeof setTimeout> | null = null;
 const LISTENER_KEY = '__vidoraxAutoOrganizeListener';
 
-/** Listens for finished downloads (idempotent: a Fast Refresh replaces the earlier listener) and tidies up at start. */
+/** Listens for finished downloads and imports (idempotent: a Fast Refresh replaces the earlier listener) and tidies up at start. */
 export function ensureAutoOrganize(): void {
   const engine = getV2Engine();
   if (!engine) return;
   const store = globalThis as unknown as Record<string, { remove(): void } | undefined>;
   store[LISTENER_KEY]?.remove();
-  store[LISTENER_KEY] = engine.addListener('onDownloadStateChange', ({ record }) => {
-    if (record.state !== 'completed' || !useSettingsStore.getState().autoOrganizeFiles) return;
+  const soon = () => {
+    if (!useSettingsStore.getState().autoOrganizeFiles) return;
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => void runAutoOrganize(), SETTLE_MS);
-  });
+  };
+  const downloads = engine.addListener('onDownloadStateChange', ({ record }) => record.state === 'completed' && soon());
+  // Files that came in another way: opened from another app, or found in the watched folder (#944).
+  const library = engine.addListener('onLibraryChange', ({ reason }) => reason === 'imported' && soon());
+  store[LISTENER_KEY] = {
+    remove: () => {
+      downloads.remove();
+      library.remove();
+    },
+  };
   void runAutoOrganize();
 }

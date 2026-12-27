@@ -18,6 +18,13 @@
     android:name="android.permission.READ_EXTERNAL_STORAGE"
     android:maxSdkVersion="32" />
 
+  <!-- #913 Intruder Selfie (off by default): one photo with the front camera after a wrong PIN, kept in VidoraX's own
+       folder. Asked for only when the user turns it on. Web pages never get the camera (patch-react-native-webview.js). -->
+  <uses-permission android:name="android.permission.CAMERA" />
+  <uses-feature android:name="android.hardware.camera" android:required="false" />
+  <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+  <uses-feature android:name="android.hardware.camera.front" android:required="false" />
+
   <!-- Android 11+ package visibility for "Open with": FileActions checks that some app can view the file. -->
   <queries>
     <intent>
@@ -50,6 +57,11 @@
     <!-- #362/#504/#363: the hourly check of watched links and feeds (JobScheduler, persisted). -->
     <service
       android:name="com.vidorax.media.watch.WatchJobService"
+      android:exported="false"
+      android:permission="android.permission.BIND_JOB_SERVICE" />
+    <!-- #944: the looks at the watched folder while the app is closed (JobScheduler). -->
+    <service
+      android:name="com.vidorax.media.watch.FolderWatchJobService"
       android:exported="false"
       android:permission="android.permission.BIND_JOB_SERVICE" />
 
@@ -96,6 +108,19 @@
         android:resource="@xml/vidorax_downloads_widget_info" />
     </receiver>
 
+    <!-- Music widget (#660): the song that plays, with Previous / Play / Next. Its buttons come back here. -->
+    <receiver
+      android:name="com.vidorax.media.widget.MusicWidgetProvider"
+      android:exported="false"
+      android:label="@string/vidorax_music_label">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+      </intent-filter>
+      <meta-data
+        android:name="android.appwidget.provider"
+        android:resource="@xml/vidorax_music_widget_info" />
+    </receiver>
+
     <!-- Open with / share for library files. -->
     <provider
       android:name="com.vidorax.media.files.VidoraFileProvider"
@@ -111,6 +136,12 @@
     <provider
       android:name="com.vidorax.media.files.GrowingFileProvider"
       android:authorities="${applicationId}.vidorax.growing"
+      android:exported="false" />
+
+    <!-- #665 DLNA: the in-app player reads a home media server's file through this; not exported. -->
+    <provider
+      android:name="com.vidorax.media.dlna.HomeMediaProvider"
+      android:authorities="${applicationId}.vidorax.home"
       android:exported="false" />
 
     <!-- P13 #667 Chromecast: the Cast SDK reads its options (Default Media Receiver, no Cast notification) here. -->

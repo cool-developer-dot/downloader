@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Music widget (#660). No periodic updates: the player redraws it when the song, or play / pause, changes. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+  android:description="@string/vidorax_music_description"
+  android:initialLayout="@layout/vidorax_widget_music"
+  android:minWidth="250dp"
+  android:minHeight="40dp"
+  android:minResizeWidth="220dp"
+  android:minResizeHeight="40dp"
+  android:previewLayout="@layout/vidorax_widget_music"
+  android:resizeMode="horizontal"
+  android:targetCellWidth="4"
+  android:targetCellHeight="1"
+  android:updatePeriodMillis="0"
+  android:widgetCategory="home_screen" />

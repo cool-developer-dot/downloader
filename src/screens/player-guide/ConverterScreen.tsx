@@ -13,6 +13,7 @@ export const ConverterScreen = memo(function ConverterScreen() {
     f680: { onPress: run('f680', 'p10.compress'), note: t('playerGuide.compressNote') },
     f678: { onPress: run('f678', 'p10.extractAudio'), note: t('playerGuide.extractNote') },
     f684: { onPress: run('f684', 'p12.changeSpeed'), note: t('playerGuide.changeSpeedNote') },
+    f683: { onPress: run('f683', 'p12.watermark'), note: t('playerGuide.watermarkNote') },
   };
   return (
     <GuideScreen screen={54} bindings={bindings} testID="player-converter-screen">

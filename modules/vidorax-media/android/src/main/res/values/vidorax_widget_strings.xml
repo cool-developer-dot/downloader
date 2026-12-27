@@ -17,4 +17,17 @@
   <string name="vidorax_widget_status_paused">Paused</string>
   <!-- %1$d: whole percent; %2$s: one of the statuses above. -->
   <string name="vidorax_widget_row_status">%1$d%% · %2$s</string>
+  <!-- Music widget (#660). -->
+  <string name="vidorax_music_label">VidoraX music</string>
+  <string name="vidorax_music_description">The song that plays, with Previous, Play and Next</string>
+  <string name="vidorax_music_none">No song yet</string>
+  <string name="vidorax_music_open">Open VidoraX</string>
+  <string name="vidorax_music_previous">Previous</string>
+  <string name="vidorax_music_play">Play</string>
+  <string name="vidorax_music_pause">Pause</string>
+  <string name="vidorax_music_next">Next</string>
+  <!-- Watch Folder (#944): the notification. %1$d: how many. -->
+  <string name="vidorax_watch_folder">Watched folder</string>
+  <string name="vidorax_watch_added_one">1 new file added to VidoraX</string>
+  <string name="vidorax_watch_added">%1$d new files added to VidoraX</string>
 </resources>

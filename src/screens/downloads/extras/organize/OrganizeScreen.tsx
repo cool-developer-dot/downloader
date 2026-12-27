@@ -1,3 +1,4 @@
+import { useFocusEffect } from 'expo-router';
 import { memo, useCallback, useMemo, useState } from 'react';
 
 import { DUPLICATE_ACTIONS, type DuplicateAction } from '@/downloads/v2/duplicate-action';
@@ -8,6 +9,7 @@ import { DOWNLOAD_RULES_ROUTE } from '@/screens/download-rules/route';
 import { navigation, routePaths } from '@/navigation';
 import { GuideScreen, useGuideSwitches, type GuideBindings } from '@/guide';
 import { ORGANIZE_BY, type OrganizeBy } from '@/files/organize/auto-organize';
+import { followWatchedFolder, stopWatching, useWatchedFolder, watchDownloads, watchPickedFolder, type WatchResult } from '@/files/folder-watch/folder-watch';
 import { useTranslation } from '@/localization';
 import type { TranslationKey } from '@/localization/types';
 import { runAutoOrganize } from '@/screens/files/utils/auto-organize-runner';
@@ -96,6 +98,33 @@ export const OrganizeScreen = memo(function OrganizeScreen() {
   }, [t]);
   const ruleOptions = useMemo(() => ORGANIZE_BY.map((value) => ({ value, label: t(ORGANIZE_LABELS[value]) })), [t]);
 
+  // #944 Watch Folder: turning it on asks which folder.
+  const watched = useWatchedFolder((state) => state.folder);
+  const [watchOpen, setWatchOpen] = useState(false);
+  useFocusEffect(useCallback(() => followWatchedFolder(), []));
+  const startWatching = useCallback(
+    (which: 'downloads' | 'other') => {
+      const answer = (result: WatchResult) => {
+        if (result === 'no_permission') toast(t('lightOrganize.watchNoPermission'));
+        if (result === 'failed') toast(t('lightOrganize.watchFailed'));
+      };
+      void (which === 'downloads' ? watchDownloads(t('lightOrganize.watchDownloads')) : watchPickedFolder()).then(answer);
+    },
+    [t],
+  );
+  const watchOptions = useMemo(
+    () => [
+      { value: 'downloads' as const, label: t('lightOrganize.watchDownloads'), description: t('lightOrganize.watchDownloadsHint') },
+      { value: 'other' as const, label: t('lightOrganize.watchOther'), description: t('lightOrganize.watchOtherHint') },
+    ],
+    [t],
+  );
+  const watchNote = !watched
+    ? t('lightOrganize.watchNote')
+    : watched.problem
+      ? t(watched.problem === 'no_space' ? 'lightOrganize.watchNoSpace' : 'lightOrganize.watchNoAccess', { name: watched.label })
+      : t('lightOrganize.watchOn', { name: watched.label, count: watched.added });
+
   const switches = useGuideSwitches({
     f383: { value: byType, onChange: setByType, text: t('lightOrganize.perTypeFolderHint') },
     f384: { value: bySite, onChange: setBySite, text: t('guideInfo.perSiteFolder') },
@@ -121,6 +150,12 @@ export const OrganizeScreen = memo(function OrganizeScreen() {
       onChange: (value) => setAuto(value || autoOrganize, value ? 'month' : 'type'),
       note: t('guideNotes.autoDateFolders'),
       testID: 'organize-date-folders',
+    },
+    f944: {
+      value: watched != null,
+      onChange: (value) => (value ? setWatchOpen(true) : void stopWatching()),
+      note: watchNote,
+      testID: 'organize-watch-folder',
     },
   };
 
@@ -153,6 +188,16 @@ export const OrganizeScreen = memo(function OrganizeScreen() {
         onSelect={(value) => setAuto(autoOrganize, value)}
         onClose={() => setRulesOpen(false)}
         testID="organize-rules-sheet"
+      />
+      <ChoiceSheet
+        visible={watchOpen}
+        title={t('guide.f944')}
+        subtitle={t('lightOrganize.watchSubtitle')}
+        options={watchOptions}
+        value={'' as 'downloads' | 'other'}
+        onSelect={startWatching}
+        onClose={() => setWatchOpen(false)}
+        testID="organize-watch-sheet"
       />
       {switches.sheet}
     </GuideScreen>

@@ -2,13 +2,14 @@
  * #304: an FTP link the user pasted, typed, shared or put in Batch Add — classified by the engine (its size and first
  * bytes must be a video: plan/FtpProbe) and enqueued as `kind: 'ftp'`, with the engine's atomic duplicate check. A
  * user name and password in the link become the download's sign-in in native memory; JavaScript never stores the link
- * with them (the engine drops them from the row too).
+ * with them (the engine drops them from the row too). A link without them uses the login saved for that server (#487).
  */
 
 import type { EnqueueRequest, ProbeResult } from '@modules/vidorax-media/src/VidoraMedia.types';
 
 import type { V2EnginePort } from './engine-port';
-import { classifyFtpLink, ftpLinkTitle } from './sources';
+import { savedLoginFor } from './saved-logins';
+import { classifyFtpLink, ftpLinkTitle, ftpLinkWithLogin, parseFtpLink } from './sources';
 
 export type FtpRefusal =
   | 'invalid'
@@ -57,7 +58,7 @@ export function ftpRefusalFor(result: Extract<ProbeResult, { ok: false }>): FtpR
 
 /** Probes and enqueues one FTP link. Never throws: every way it can end is an outcome. */
 export async function startFtpDownload(engine: V2EnginePort | null, url: string): Promise<FtpStartOutcome> {
-  const link = url.trim();
+  let link = url.trim();
   const verdict = classifyFtpLink(link);
   if (verdict !== 'ok') {
     return { kind: 'refused', reason: verdict };
@@ -67,7 +68,15 @@ export async function startFtpDownload(engine: V2EnginePort | null, url: string)
   }
   let probe: ProbeResult;
   try {
-    probe = await engine.probe({ url: link, kind: 'ftp', request: { useCookies: false } });
+    const look = (address: string) => engine.probe({ url: address, kind: 'ftp', request: { useCookies: false } });
+    probe = await look(link);
+    if (!probe.ok && ftpRefusalFor(probe) === 'sign-in') {
+      const saved = await savedLoginFor(link);
+      if (saved && !parseFtpLink(link)?.hasCredentials) {
+        link = ftpLinkWithLogin(link, saved);
+        probe = await look(link);
+      }
+    }
   } catch {
     // An older native build without FTP rejects the kind.
     return { kind: 'refused', reason: 'unavailable' };

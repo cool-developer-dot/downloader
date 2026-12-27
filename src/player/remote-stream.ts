@@ -20,6 +20,8 @@ export type RemoteStream = {
   title: string;
   /** The offer's thumbnail (http/https), shown by the media notification when background play is on. */
   thumbnailUrl: string | null;
+  /** What the server or the page calls the file, when it says; see `streamSongType`. */
+  mimeType?: string | null;
 };
 
 /** The part of a quality option a stream needs (structurally a `DownloadQualityOption`). */
@@ -242,6 +244,7 @@ export function buildRemoteStream(
       headers,
       contentType: streamContentType(input.option),
       title: streamTitle({ offerTitle: input.offerTitle, pageUrl: input.pageUrl, mediaUrl: uri }),
+      ...(SONG_TYPES[input.option.container] ? { mimeType: SONG_TYPES[input.option.container] } : null),
       thumbnailUrl: thumbnail && isHttpUrl(thumbnail) ? thumbnail : null,
     },
   };
@@ -334,6 +337,36 @@ function newToken(random: () => number): string {
       .padStart(8, '0');
   }
   return token.slice(0, 32);
+}
+
+const SONG_TYPES: Record<string, string> = {
+  mp3: 'audio/mpeg',
+  m4a: 'audio/mp4',
+  aac: 'audio/aac',
+  ogg: 'audio/ogg',
+  oga: 'audio/ogg',
+  opus: 'audio/ogg',
+  flac: 'audio/flac',
+  wav: 'audio/wav',
+};
+
+/**
+ * The audio type of a stream that is a song, else null. A song never has a first picture, so the player must know it
+ * is one: it would keep "Preparing video" over a song that already plays. Told by the server, else by the file's name.
+ */
+export function streamSongType(stream: Pick<RemoteStream, 'uri' | 'contentType' | 'mimeType'> | null | undefined): string | null {
+  if (!stream || stream.contentType !== 'progressive') {
+    return null;
+  }
+  const type = (stream.mimeType ?? '').trim().toLowerCase();
+  if (type.startsWith('audio/') || type === 'application/ogg') {
+    return type;
+  }
+  if (type) {
+    return null;
+  }
+  const extension = /\.([a-z0-9]{3,4})$/i.exec(stream.uri.replace(/[?#].*$/, ''))?.[1]?.toLowerCase();
+  return (extension && SONG_TYPES[extension]) || null;
 }
 
 const streams = new Map<string, RemoteStream>();

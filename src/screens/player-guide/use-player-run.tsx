@@ -16,7 +16,7 @@ type Kind = LibraryKind | 'any';
 type Asked = { title: string; kind: Kind; ownOnly: boolean; then: (item: PlayableItem) => void };
 
 /** The Player's options that make a new file: they work on VidoraX's own library only. */
-const EDIT_OPTIONS = new Set(['p10.compress', 'p10.converter', 'p10.extractAudio', 'p12.changeSpeed', 'p12.createGif', 'p12.mergeVideos']);
+const EDIT_OPTIONS = new Set(['p10.compress', 'p10.converter', 'p10.extractAudio', 'p12.changeSpeed', 'p12.createGif', 'p12.mergeVideos', 'p12.watermark']);
 
 async function playingItem(kind: Kind, ownOnly: boolean): Promise<string | null> {
   const { live } = usePlayerSessionHostStore.getState();

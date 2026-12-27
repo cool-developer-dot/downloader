@@ -27,6 +27,8 @@ type PlayerSessionHostState = {
   live: LivePlayerSession | null;
   fullPlayerCount: number;
   pictureInPictureActive: boolean;
+  /** #642: the session went on to its next song by itself; the full Player's address follows (PlayerScreen). */
+  advanced: { key: number; from: string | null; to: string } | null;
 };
 
 export const usePlayerSessionHostStore = createStore<PlayerSessionHostState>()(() => ({
@@ -34,6 +36,7 @@ export const usePlayerSessionHostStore = createStore<PlayerSessionHostState>()((
   live: null,
   fullPlayerCount: 0,
   pictureInPictureActive: false,
+  advanced: null,
 }));
 
 let nextSessionKey = 1;
@@ -50,6 +53,18 @@ export function openPlayerSession(mediaId: string | null): number {
   const key = nextSessionKey++;
   usePlayerSessionHostStore.setState({ request: { key, mediaId }, live: null, pictureInPictureActive: false });
   return key;
+}
+
+/**
+ * #642 Gapless Playback: the running session's player already plays `mediaId`, so the session keeps its key (and its
+ * player) and only its media changes. Ignored once another session was opened.
+ */
+export function advancePlayerSession(key: number, mediaId: string): void {
+  const { request } = usePlayerSessionHostStore.getState();
+  if (request?.key !== key) {
+    return;
+  }
+  usePlayerSessionHostStore.setState({ request: { key, mediaId }, advanced: { key, from: request.mediaId, to: mediaId } });
 }
 
 /** Ends the session: the host unmounts its runner, which pauses, reports the exit position and releases the player. */
@@ -119,5 +134,5 @@ export function selectVisibilityInput(state: PlayerSessionHostState): MiniPlayer
 /** Tests only. */
 export function __resetPlayerSessionHostForTests(): void {
   nextSessionKey = 1;
-  usePlayerSessionHostStore.setState({ request: null, live: null, fullPlayerCount: 0, pictureInPictureActive: false });
+  usePlayerSessionHostStore.setState({ request: null, live: null, fullPlayerCount: 0, pictureInPictureActive: false, advanced: null });
 }

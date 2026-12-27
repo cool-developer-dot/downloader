@@ -51,6 +51,17 @@ export const P12_PLAYER_OPTIONS: readonly PlayerOptionDefinition[] = [
     visible: (ctx) => ctx.exportExtras?.canSpeed === true,
     onPress: (ctx) => ctx.exportExtras?.openSpeed(),
   },
+  {
+    id: 'p12.watermark',
+    section: 'tools',
+    order: 78,
+    label: 'videoPlayer.watermark',
+    subtitle: 'videoPlayer.watermarkHint',
+    icon: 'type',
+    value: running,
+    visible: (ctx) => ctx.exportExtras?.canWatermark === true,
+    onPress: (ctx) => ctx.exportExtras?.openWatermark?.(),
+  },
 ];
 
 playerOptions.register(P12_OWNER, P12_PLAYER_OPTIONS);

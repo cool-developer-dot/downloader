@@ -134,7 +134,7 @@ export const filesGuideEn = {
   itemCountText: 'Shows how many files and folders are in a folder, under its name.',
   typeIconsHint: 'Shows an icon for the type instead of a small picture',
   defaultAppText: 'To open videos and music with VidoraX every time, open its page in Android’s settings and turn on “Open by default”.',
-  openAndroidSettings: 'Open Android’s settings',
+  openAndroidSettings: 'Open settings',
   mouseText: 'Connect a mouse by Bluetooth or USB: a click opens, holding the button selects, and the wheel scrolls. Nothing to turn on.',
   noMediaText: 'Files inside VidoraX never show in the gallery. For another folder of the phone, choose it here: a .nomedia file is added so the gallery skips it, or removed if it is already there.',
   chooseFolder: 'Choose a folder',
@@ -333,4 +333,14 @@ export const filesGuideEn = {
   moveTo: 'Move to {folder}',
   chooseOther: 'Choose another folder',
   folderEmpty: 'Nothing in this folder',
+  selfieNote: 'A photo when someone types a wrong PIN',
+  selfieText: 'Takes a photo with the front camera when someone types a wrong PIN. The photos stay on this phone and open only with your PIN.',
+  selfieAsk: 'VidoraX will use the front camera for one photo each time a wrong PIN is typed, and never at another time. The last 30 photos stay on this phone, are sent nowhere, and open only with your PIN. Android asks for the camera next.',
+  selfieRefused: 'VidoraX may not use the camera. Allow the camera for VidoraX in Android’s settings, then turn this on again.',
+  selfieNone: 'No photos yet',
+  selfieA11y: 'Photo of {time}',
+  selfieDeleteAll: 'Delete all photos',
+  selfieDeleteAllText: '{count} photos will be deleted for good.',
+  selfiePrivacy:
+    'Intruder Selfie (off until you turn it on) uses the front camera for one photo when a wrong PIN is typed. The last 30 photos stay in VidoraX’s own storage on your phone, are sent nowhere, open only with your PIN, and you can delete them at any time. VidoraX does not use the camera for anything else.',
 } as const;

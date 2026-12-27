@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, test } from 'node:test';
 import { plainLinkOutcome } from '@/downloads/quality/format';
 import { setV2EngineForTests, type V2EnginePort } from '@/downloads/v2/engine-port';
 
-import { analyzeMediaUrl, reasonForHttpStatus } from './analyze-url';
+import { analyzeMediaUrl, linkAsksForLogin, reasonForHttpStatus } from './analyze-url';
 
 type Call = { url: string; method: string; headers: Record<string, string> };
 
@@ -88,6 +88,13 @@ describe('analyzeMediaUrl: what a probe answer means', () => {
     const result = await analyzeMediaUrl('https://manifest.prod.boltdns.net/m/master.m3u8?fastly_token=abc');
     assert.equal(result.downloadable, false);
     assert.equal(result.unsupportedReason, 'ACCESS_DENIED');
+  });
+
+  test('only a 401 asks for a login (the Add screen then shows the sign-in)', async () => {
+    install(() => reply('', 401, null));
+    assert.equal(linkAsksForLogin(await analyzeMediaUrl('https://nas.example/film.mp4')), true);
+    install(() => reply('', 403, null));
+    assert.equal(linkAsksForLogin(await analyzeMediaUrl('https://nas.example/film.mp4')), false);
   });
 
   test('a removed file says not found', async () => {

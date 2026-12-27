@@ -15,6 +15,8 @@ const CLIENT = 'RNCWebViewClient.java';
 const MANAGER = 'RNCWebViewManagerImpl.kt';
 const VIEW = 'RNCWebView.java';
 const HOOKS = 'RNCWebViewHooks.java';
+const CHROME = 'RNCWebChromeClient.java';
+const PICKER = 'RNCWebViewModuleImpl.java';
 
 // Excerpts of react-native-webview 13.16.1 around the patch anchors, verbatim; "// …" marks omitted code.
 
@@ -200,6 +202,29 @@ const SPEC_SOURCE = `  allowFileAccessFromFileURLs?: boolean;
   basicAuthCredential?: Readonly<{
 `;
 
+// #913: excerpts of react-native-webview 13.16.1 around the camera anchors.
+const CHROME_SOURCE = `            if (requestedResource.equals(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) {
+                androidPermission = Manifest.permission.RECORD_AUDIO;
+            } else if (requestedResource.equals(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) {
+                androidPermission = Manifest.permission.CAMERA;
+            } else if(requestedResource.equals(PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID)) {
+`;
+const PICKER_SOURCE = `    public static final int FILE_DOWNLOAD_PERMISSION_REQUEST = 1;
+
+    public boolean startPhotoPickerIntent(final String[] acceptTypes, final boolean allowMultiple, final ValueCallback<Uri[]> callback, final boolean isCaptureEnabled) {
+        mFilePathCallback = callback;
+        Activity activity = mContext.getCurrentActivity();
+
+        ArrayList<Parcelable> extraIntents = new ArrayList<>();
+        Intent photoIntent = null;
+        if (!needsCameraPermission()) {
+        // …
+        Intent chooserIntent = new Intent(Intent.ACTION_CHOOSER);
+        if (isCaptureEnabled) {
+            chooserIntent = photoIntent;
+        } else {
+`;
+
 function createPackage(t, { client, manager, view = VIEW_SOURCE, newarch = null, spec = SPEC_SOURCE }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rnwv-patch-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -208,6 +233,8 @@ function createPackage(t, { client, manager, view = VIEW_SOURCE, newarch = null,
   fs.writeFileSync(path.join(dir, SOURCE_DIR, CLIENT), client);
   fs.writeFileSync(path.join(dir, SOURCE_DIR, MANAGER), manager);
   fs.writeFileSync(path.join(dir, SOURCE_DIR, VIEW), view);
+  fs.writeFileSync(path.join(dir, SOURCE_DIR, CHROME), CHROME_SOURCE);
+  fs.writeFileSync(path.join(dir, SOURCE_DIR, PICKER), PICKER_SOURCE);
   if (newarch != null) {
     fs.mkdirSync(path.join(dir, NEWARCH_DIR), { recursive: true });
     fs.writeFileSync(path.join(dir, NEWARCH_DIR, NEWARCH_MANAGER), newarch);
@@ -240,7 +267,7 @@ const occurrences = (text, part) => text.split(part).length - 1;
 test('patches a pristine install', (t) => {
   const dir = createPackage(t, { client: PRISTINE_CLIENT, manager: MANAGER_SOURCE });
 
-  assert.deepEqual(patchReactNativeWebView(dir), [CLIENT, MANAGER, VIEW, HOOKS]);
+  assert.deepEqual(patchReactNativeWebView(dir), [CLIENT, MANAGER, VIEW, CHROME, PICKER, HOOKS]);
 
   const { client, manager, view, hooks } = readSources(dir);
   assert.equal(occurrences(client, 'RNCWebViewHooks.observeRequest(view, request);'), 1);
@@ -293,6 +320,18 @@ test('migrates the v1 patch to the same sources as a pristine install', (t) => {
   assert.deepEqual(migrated, readSources(pristine));
   assert.ok(!migrated.client.includes('Class.forName'));
   assert.ok(!migrated.client.includes('MediaNetworkBridge'));
+});
+
+test('#913: a page never gets the camera, and its file field asks before it offers the camera app', (t) => {
+  const dir = createPackage(t, { client: PRISTINE_CLIENT, manager: MANAGER_SOURCE });
+  patchReactNativeWebView(dir);
+  const read = (name) => fs.readFileSync(path.join(dir, SOURCE_DIR, name), 'utf8');
+  assert.ok(!read(CHROME).includes('Manifest.permission.CAMERA'));
+  assert.match(read(CHROME), /RESOURCE_VIDEO_CAPTURE\)\) \{\n[^\n]*\n\s+continue;\n/);
+  assert.match(read(PICKER), /wantsCamera && !mCameraAsked && needsCameraPermission\(\)/);
+  // Refused: the files are offered, so the page's field always gets an answer.
+  assert.match(read(PICKER), /if \(isCaptureEnabled && photoIntent != null\)/);
+  assert.deepEqual(patchReactNativeWebView(dir), []);
 });
 
 test('applying twice is a no-op', (t) => {
@@ -383,7 +422,7 @@ test('B16: sources patched before the interceptRequest hook end up the same as a
 test('B11: the new-architecture manager hands the initial webProfile prop to beforeWebViewSetup', (t) => {
   const dir = createPackage(t, { client: PRISTINE_CLIENT, manager: MANAGER_SOURCE, newarch: NEWARCH_MANAGER_SOURCE });
 
-  assert.deepEqual(patchReactNativeWebView(dir), [CLIENT, MANAGER, VIEW, NEWARCH_MANAGER, SPEC, HOOKS]);
+  assert.deepEqual(patchReactNativeWebView(dir), [CLIENT, MANAGER, VIEW, CHROME, PICKER, NEWARCH_MANAGER, SPEC, HOOKS]);
   const manager = readNewarch(dir);
   const spec = readSpec(dir);
   const { hooks } = readSources(dir);

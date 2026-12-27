@@ -74,7 +74,7 @@ export const privacyDocument: LegalDocument = {
       // P6: the phone's own LAN-only web page (Remote control) and the Automation API for other apps.
       id: 'remote-control',
       headingKey: 'remoteControl.privacyHeading',
-      bodyKeys: ['remoteControl.privacyP1', 'remoteControl.privacyP2', 'remoteControl.privacyP3'],
+      bodyKeys: ['remoteControl.privacyP1', 'remoteControl.privacyP2', 'remoteControl.privacyP3', 'remoteControl.privacyP4'],
     },
     {
       id: 'retention',
@@ -90,6 +90,10 @@ export const privacyDocument: LegalDocument = {
       bodyKeys: [
         'privacy.sections.security.p1',
         'privacy.sections.security.p2',
+        // #913 Intruder Selfie.
+        'filesGuide.selfiePrivacy',
+        // #487 Saved Credentials.
+        'downloadSignIn.policy',
       ],
     },
     {

@@ -331,11 +331,19 @@ export async function verifyRecoveryCode(
   }
 }
 
+let wrongPinListener: (() => void) | null = null;
+
+/** #913: told after every wrong PIN, wherever it was typed. */
+export function onWrongPin(listener: (() => void) | null): void {
+  wrongPinListener = listener;
+}
+
 async function recordPinFailure(
   store: SecureStoreLike,
   record: AppLockCommittedRecord,
   now: number,
 ): Promise<AppLockCommittedRecord> {
+  wrongPinListener?.();
   const next = nextFailureThrottle({
     channel: 'pin',
     previousAttempts: record.pinFailedAttempts,

@@ -44,6 +44,10 @@ export type PlaybackExtras = {
   replayGain: boolean;
   /** #654: audio skips in 30 second steps and keeps its place and speed. */
   audiobookMode: boolean;
+  /** #642: the next song of the queue starts without a pause. */
+  gapless: boolean;
+  /** The guide's Visualizer: bars that move with a song. */
+  visualizer: boolean;
 };
 
 export const DEFAULT_PLAYBACK_EXTRAS: PlaybackExtras = {
@@ -61,6 +65,8 @@ export const DEFAULT_PLAYBACK_EXTRAS: PlaybackExtras = {
   fadeSeconds: 0,
   replayGain: false,
   audiobookMode: false,
+  gapless: false,
+  visualizer: false,
 };
 
 export function normalizePlaybackExtras(value: unknown): PlaybackExtras {
@@ -88,6 +94,8 @@ export function normalizePlaybackExtras(value: unknown): PlaybackExtras {
     fadeSeconds: oneOf<number>('fadeSeconds', FADE_SECONDS),
     replayGain: flag('replayGain'),
     audiobookMode: flag('audiobookMode'),
+    gapless: flag('gapless'),
+    visualizer: flag('visualizer'),
   };
 }
 

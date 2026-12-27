@@ -24,6 +24,7 @@ export const MusicScreen = memo(function MusicScreen() {
     f736: { value: speed.rememberPerVideo, onChange: (rememberPerVideo) => setSpeedSettings({ rememberPerVideo }), text: t('playerGuide.perBookSpeed') },
   });
   const bindings: GuideBindings<23> = {
+    f642: { value: extras.gapless, onChange: (gapless) => setPlaybackExtras({ gapless }) },
     f654: switches.row('f654'),
     f655: { onPress: run('f655', 'p9.bookmarks', 'audio') },
     f736: switches.row('f736'),

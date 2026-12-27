@@ -12,10 +12,12 @@ import { navigation, routePaths } from '@/navigation';
 import { PrivatePinGate } from '@/screens/private/PrivatePinGate';
 import { useAppLockStore } from '@/security/app-lock';
 import { useBiometricSwitch } from '@/security/app-lock/use-biometric-switch';
+import { cameraAllowed, turnOffWrongPinPhotos, useWrongPinPhotoPrefs } from '@/security/app-lock/wrong-pin-photos';
 
 import { announce } from '../announce';
 import { openPrivateFolder } from '../confirm-sensitive';
 import { listAllFilesAndFolders } from '../hooks/use-files-data';
+import { WrongPinPhotosView } from './WrongPinPhotosView';
 
 /**
  * Guide screen 28 "Lock" (`/files/lock`): the ways to keep files from other people. Private (encrypted) opens with its
@@ -30,6 +32,9 @@ export const FilesLockScreen = memo(function FilesLockScreen() {
   const [folders, setFolders] = useState<FolderEntry[]>([]);
   const [list, setList] = useState<'lock' | 'unlock' | null>(null);
   const [unlocking, setUnlocking] = useState<FolderEntry | null>(null);
+  const selfie = useWrongPinPhotoPrefs((state) => state.enabled);
+  // Behind the PIN: someone who typed it wrong must not find and delete their own photo.
+  const [photos, setPhotos] = useState<'pin' | 'open' | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -37,6 +42,8 @@ export const FilesLockScreen = memo(function FilesLockScreen() {
       void listAllFilesAndFolders()
         .then((all) => live && setFolders(all.folders))
         .catch(() => undefined);
+      // Taken back in Android's settings: the row must not say On.
+      void cameraAllowed().then((allowed) => !allowed && turnOffWrongPinPhotos());
       return () => {
         live = false;
       };
@@ -56,6 +63,7 @@ export const FilesLockScreen = memo(function FilesLockScreen() {
     f908: { onPress: () => void openPrivateFolder(), note: t('filesGuide.vaultNote') },
     f910: { onPress: appLock ? () => setList('lock') : needsPin('f910'), value: lockedFolders.length > 0 ? String(lockedFolders.length) : undefined, note: t('filesGuide.lockFolderNote') },
     f912: appLock && biometric.offered ? switches.row('f912') : { onPress: appLock ? info('f912', 'filesGuide.biometricNone') : needsPin('f912'), value: t('common.off') },
+    f913: { onPress: appLock ? () => setPhotos('pin') : needsPin('f913'), value: t(appLock && selfie ? 'common.on' : 'common.off'), note: t('filesGuide.selfieNote') },
     f984: { onPress: () => setList('unlock'), disabled: lockedFolders.length === 0, note: lockedFolders.length === 0 ? t('filesGuide.noneLocked') : undefined },
   };
 
@@ -91,6 +99,15 @@ export const FilesLockScreen = memo(function FilesLockScreen() {
           <DsText variant="body">{t('filesGuide.noFolders')}</DsText>
         )}
       </SheetFrame>
+      <Modal visible={photos !== null} animationType="slide" onRequestClose={() => setPhotos(null)}>
+        <DsScreen scroll={photos === 'open'} edges={['top', 'bottom']} testID="files-lock-photos" fixedHeader={<DsHeader title={t('guide.f913')} onBack={() => setPhotos(null)} />}>
+          {photos === 'open' ? (
+            <WrongPinPhotosView />
+          ) : (
+            <PrivatePinGate title={t('guide.f913')} subtitle={t('privateVault.pinTitle')} showDataLossNotice={false} onVerified={() => setPhotos('open')} />
+          )}
+        </DsScreen>
+      </Modal>
       <Modal visible={unlocking !== null} animationType="slide" onRequestClose={() => setUnlocking(null)}>
         <DsScreen scroll={false} edges={['top', 'bottom']} testID="files-lock-remove" fixedHeader={<DsHeader title={t('guide.f984')} onBack={() => setUnlocking(null)} />}>
           {unlocking ? (

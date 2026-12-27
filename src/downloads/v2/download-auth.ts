@@ -4,8 +4,8 @@
  *
  * - The probe reports the challenge (`ProbeResult.authChallenge`); only an `https://` origin may be sent anything.
  * - The credentials live in the sign-in dialog's own state and in the call that starts the download (enqueue, or
- *   `setDownloadCredentials` before Resume/Retry), never in a store, a log or storage. Native code keeps them in
- *   memory only, pinned to the download's origin, and never sends them back.
+ *   `setDownloadCredentials` before Resume/Retry), never in a log. Native code keeps them in memory only, pinned to the
+ *   download's origin, and never sends them back. Only a login the user chose to save is kept (#487, `saved-logins.ts`).
  * - After a process death (or a failure) a download started with sign-in asks again before Resume/Retry
  *   (`downloadNeedsCredentials`).
  *
@@ -19,11 +19,12 @@ import type {
 } from '@modules/vidorax-media/src/VidoraMedia.types';
 
 import type { V2EnginePort } from './engine-port';
+import { savedLoginFor } from './saved-logins';
 
 export const MAX_CREDENTIAL_LENGTH = 256;
 
 /** Where the user signs in, as the dialog shows it. */
-export type SignInRequest = { origin: string; realm: string | null };
+export type SignInRequest = { origin: string; realm: string | null; username?: string };
 
 /** Shows the sign-in dialog; resolves with what the user typed, or null for Cancel. */
 export type SignInPrompt = (request: SignInRequest) => Promise<DownloadCredentials | null>;
@@ -58,12 +59,11 @@ export function isSecureOrigin(originOrUrl: string | null | undefined): boolean 
 
 /** `https://media.example.com:443` → `media.example.com` (what the dialog names). */
 export function signInHost(origin: string): string {
-  try {
-    return new URL(origin).hostname || origin;
-  } catch {
-    return origin;
-  }
+  return /^[a-z]+:\/\/(\[[^\]]+\]|[^:/?#]+)/i.exec(origin)?.[1] ?? origin;
 }
+
+/** An FTP download signs in at its own server only, however the link gave the password (#304). */
+const isFtpOrigin = (origin: string) => /^ftps?:\/\//i.test(origin);
 
 export type CredentialsProblem = 'USERNAME_REQUIRED' | 'USERNAME_COLON' | 'TOO_LONG' | 'CONTROL_CHARACTERS';
 
@@ -87,13 +87,30 @@ export function credentialsProblem(username: string, password: string): Credenti
   return null;
 }
 
-/** Shows the dialog for [request]; null when no dialog is registered or the user cancelled. */
-export async function askForSignIn(request: SignInRequest): Promise<DownloadCredentials | null> {
-  if (!prompt || !isSecureOrigin(request.origin)) {
+/** The downloads of this run of the app that already had a login: asked again, it was the wrong one. */
+const signedIn = new Set<string>();
+
+export function markSignedIn(id: string): void {
+  signedIn.add(id);
+}
+
+/**
+ * The saved login of the site (#487), unless the download [id] already failed with one; else the dialog's answer. Null
+ * when no dialog is registered or the user cancelled.
+ */
+export async function askForSignIn(request: SignInRequest, id?: string): Promise<DownloadCredentials | null> {
+  if (!isSecureOrigin(request.origin) && !isFtpOrigin(request.origin)) {
+    return null;
+  }
+  const saved = await savedLoginFor(request.origin);
+  if (saved && !(id && signedIn.has(id))) {
+    return saved;
+  }
+  if (!prompt) {
     return null;
   }
   try {
-    const answer = await prompt(request);
+    const answer = await prompt(saved ? { ...request, username: saved.username } : request);
     if (!answer || credentialsProblem(answer.username, answer.password) != null) {
       return null;
     }
@@ -121,12 +138,13 @@ export async function ensureDownloadSignIn(engine: V2EnginePort | null, id: stri
   if (!needed) {
     return 'ready';
   }
-  const credentials = await askForSignIn(needed);
+  const credentials = await askForSignIn(needed, id);
   if (!credentials) {
     return 'cancelled';
   }
   try {
     await engine.setDownloadCredentials(id, credentials);
+    markSignedIn(id);
   } catch {
     // Refused (invalid values): the action runs and fails with AUTH_REQUIRED, so Retry asks again.
   }

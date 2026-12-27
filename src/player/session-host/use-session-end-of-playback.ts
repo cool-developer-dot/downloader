@@ -7,11 +7,15 @@ import { useEventListener } from 'expo';
 import type { VideoPlayer } from 'expo-video';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 
+import { useDownloadsStore } from '@/store/downloads';
+
 import { getAutoPlayNext } from '../auto-next-preference';
 import { isRealPlayToEnd, readPlayerDuration } from '../end-of-playback';
 import { isSleepAtEndOfVideo } from '../engine/sleep-limits';
+import { isAudioIn } from '../extras/audiobook';
 import { getPlaybackExtras } from '../extras/playback-extras';
 import { markQueueMove, movingBack, nextAfterBroken } from '../extras/skip-broken';
+import { queueRunsOn } from '../gapless';
 import { setPlayQueueCurrent, usePlayQueueStore } from '../play-queue';
 import { loadQueueMediaIndex, nextInFolder } from '../queue-media';
 import { getEndOfPlaybackAction } from '../repeat-preference';
@@ -24,6 +28,10 @@ function openNext(mediaId: string, back = false): void {
   markQueueMove(mediaId, back);
   setPlayQueueCurrent(mediaId);
   openPlayerSession(mediaId);
+}
+
+function gaplessQueueRunsOn(mediaId: string | null): boolean {
+  return queueRunsOn(getPlaybackExtras().gapless && isAudioIn(useDownloadsStore.getState(), mediaId), usePlayQueueStore.getState().ids, mediaId);
 }
 
 export function useSessionEndOfPlayback(input: {
@@ -50,7 +58,7 @@ export function useSessionEndOfPlayback(input: {
         fullPlayerCount: () => usePlayerSessionHostStore.getState().fullPlayerCount,
         endAction: getEndOfPlaybackAction,
         queue: () => usePlayQueueStore.getState().ids,
-        autoPlayNext: getAutoPlayNext,
+        autoPlayNext: () => getAutoPlayNext() || gaplessQueueRunsOn(latest.current.mediaId),
         folderNextId: async (mediaId) => nextInFolder(await loadQueueMediaIndex(), mediaId),
         sleepAtEnd: isSleepAtEndOfVideo,
         replay: () => latest.current.replay(),

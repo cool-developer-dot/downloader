@@ -8,8 +8,9 @@ import {
   type AnalyzeFlowKind,
   type AnalyzePhase,
 } from '@/downloads/analyze/analyze-state-machine';
-import { analyzeMediaUrl, LocalAnalyzeNetworkError, requestContextOfAnalysis } from '@/downloads/analyze';
+import { analyzeMediaUrl, linkAsksForLogin, LocalAnalyzeNetworkError, requestContextOfAnalysis } from '@/downloads/analyze';
 import { getV2Engine } from '@/downloads/v2/engine-port';
+import { downloadWithSignIn } from '@/downloads/v2/sign-in-link';
 import { isWebPageAnalysis } from '@/downloads/analyze/format';
 import {
   classifyPasteInput,
@@ -24,6 +25,7 @@ import {
 } from '@/media-detection/services/page-flow-diagnostics.service';
 import { resolvePastePlatformKind } from '@/media-detection/services/platform-page-url';
 import { directOfferIdentity } from '@/media-detection/direct-analyzer/direct-offer-policy';
+import { buildBrowserUserAgent } from '@/browser/constants/user-agent';
 import { pendingNavigationService } from '@/browser/services';
 import { openLinkFromClipboard } from '@/browser/services/paste-clipboard-link';
 import { useBrowserStore } from '@/browser/stores';
@@ -519,6 +521,20 @@ export function useQualitySelection(
         // What the link answered to (a guarded CDN's Referer): its download and its preview ask the same way.
         requestContextRef.current = requestContextOfAnalysis(analysis) ?? requestContextRef.current;
 
+        // A password-protected file server (#299): the saved login or the sign-in dialog, and the file downloads.
+        if (linkAsksForLogin(analysis)) {
+          const { outcome, downloadId } = await downloadWithSignIn(trimmed, { userAgent: buildBrowserUserAgent({ desktop: false }) });
+          if (!mountedRef.current || requestId !== requestIdRef.current) {
+            return;
+          }
+          if (outcome === 'started' || outcome === 'already_downloading' || outcome === 'already_downloaded') {
+            const duplicate = outcome === 'started' ? null : outcome === 'already_downloading' ? 'ALREADY_DOWNLOADING' : 'ALREADY_DOWNLOADED';
+            onDownloadCreated?.({ downloadId, duplicate, pasted: true });
+            close({ consumed: true });
+            return;
+          }
+        }
+
         // Dead, refused or unreachable: say so, instead of offering the server's error page as a file.
         if (!analysis.variants?.length && plainLinkOutcome(analysis.unsupportedReason) === 'failed') {
           setPhase('failed');
@@ -544,7 +560,7 @@ export function useQualitySelection(
         }
       }
     },
-    [applyAnalysis, onPageResolutionHandoff],
+    [applyAnalysis, close, onDownloadCreated, onPageResolutionHandoff],
   );
 
   const openWithAnalysis = useCallback(

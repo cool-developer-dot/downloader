@@ -87,6 +87,8 @@ export type PlayerRepeatInput = {
 
 export type PlayerRepeat = {
   points: AbPoints;
+  /** An A-B loop is on. */
+  looping: boolean;
   /** A and B on the timeline as fractions (null where not set). */
   markers: { a: number | null; b: number | null };
   abLabel: string;
@@ -304,6 +306,7 @@ export function usePlayerRepeat(input: PlayerRepeatInput): PlayerRepeat {
 
   return {
     points,
+    looping: loop != null,
     markers,
     abLabel: abPointsLabel(t, points, durationSeconds),
     endAction,

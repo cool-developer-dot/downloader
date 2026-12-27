@@ -15,7 +15,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { router as appRouter, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { router as appRouter, useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import type { VideoView } from 'expo-video';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -126,6 +126,8 @@ import type { NavigationTarget } from '@/navigation';
 import { isBrowserMediaId, openBrowserMediaWith } from '@/player/extras/browser-media';
 import { AUDIOBOOK_JUMP_SECONDS, useIsAudiobook, useIsSong } from '@/player/extras/audiobook';
 import { usePlaybackExtras } from '@/player/extras/playback-extras';
+import { queueRunsOn, setGaplessHeld } from '@/player/gapless';
+import { usePlayerSessionHostStore } from '@/player/session-host/player-session-store';
 import { markQueueMove, movingBack, nextAfterBroken } from '@/player/extras/skip-broken';
 
 import { PlayerControls } from './components/PlayerControls';
@@ -224,6 +226,15 @@ export const PlayerScreen = memo(function PlayerScreen() {
       openPlayerSession(mediaId);
     }, [mediaId]),
   );
+
+  // #642: the session played on into the queue's next song without a pause; this screen's address follows it.
+  const navigation = useNavigation();
+  const movedOnTo = usePlayerSessionHostStore((s) => (s.advanced && s.advanced.key === s.request?.key && s.advanced.from === mediaId ? s.advanced.to : null));
+  useEffect(() => {
+    if (movedOnTo) {
+      navigation.setParams({ id: movedOnTo } as never);
+    }
+  }, [movedOnTo, navigation]);
 
   if (!live) {
     return <PlayerOpeningShell isFullscreen={fullscreen.isFullscreen} />;
@@ -1076,6 +1087,7 @@ const PlayerSessionView = memo(function PlayerSessionView({
 
   // ── P5 Repeat & loops ──────────────────────────────────────────────────────────────────────────────────────────
   // The A-B loop of this video, saved loops, and what the end of the video does (src/player/end-of-playback.ts).
+  const extras = usePlaybackExtras();
   // P6: the queue, Shuffle, Auto Play Next (with its folder fallback) and the Next Episode card's Cancel feed it.
   const queueCtx = usePlayerQueueContext(activeMediaId);
   const repeat = usePlayerRepeat({
@@ -1091,11 +1103,16 @@ const PlayerSessionView = memo(function PlayerSessionView({
     seekExact,
     queue: queueCtx.queue,
     goToMedia,
-    autoPlayNext: queueCtx.autoPlayNext,
+    autoPlayNext: queueCtx.autoPlayNext || queueRunsOn(extras.gapless && isSong, queueCtx.queue, activeMediaId),
     folderNextId: queueCtx.folderNextId,
     // Not while a tool's sheet for this video is open (Merge, GIF, Speed, Convert…): moving on would close it and lose the choices.
     advanceCancelled: queueCtx.advanceCancelled || p10EditTools.sheetOpen || p12Export.sheetOpen,
   });
+  const gaplessHeld = repeat.looping || queueCtx.advanceCancelled || p10EditTools.sheetOpen || p12Export.sheetOpen;
+  useEffect(() => {
+    setGaplessHeld(gaplessHeld);
+    return () => setGaplessHeld(false);
+  }, [gaplessHeld]);
   useContinueAfterAutoAdvance({
     controller,
     mediaId: activeMediaId,
@@ -1550,7 +1567,6 @@ const PlayerSessionView = memo(function PlayerSessionView({
     [openTabScreen],
   );
 
-  const extras = usePlaybackExtras();
   const title = session.displayName ?? t('player.untitled');
   // Edit after download: the artist VidoraX keeps for this item (app-level tag), shown next to the title.
   const artist = useMediaArtist(activeMediaId);
@@ -1878,7 +1894,7 @@ const PlayerSessionView = memo(function PlayerSessionView({
           viewRef={videoViewRef}
         />
         {/* Faran's P17 #574: Audio only — no picture is decoded; its place shows the title. */}
-        <AudioOnlyCover visible={(engine.audioOnly || isSong) && !pipActive} title={title} songId={isSong ? activeMediaId : null} quiet={pageLayout && overlayVisible} />
+        <AudioOnlyCover visible={(engine.audioOnly || isSong) && !pipActive} title={title} songId={isSong ? activeMediaId : null} quiet={pageLayout && overlayVisible} bars={extras.visualizer && isSong ? { player, playing: session.isPlaying, faint: overlayVisible } : null} />
         {/* P13 #667: the TV plays this video — "Casting to <device>" in place of the paused picture. */}
         <CastingOverlay
           visible={(castOn || cast.connecting) && !pipActive}

@@ -15,6 +15,7 @@ import { streamCapLabel } from '@/player/engine/use-player-engine';
 import { BUFFER_SIZES, setPlaybackExtras, usePlaybackExtras, type BufferSize } from '@/player/extras/playback-extras';
 import { EngineChoiceSheet, type EngineChoice } from '@/screens/player/engine/EngineChoiceSheet';
 
+import { HomeServersPanel } from './HomeServersPanel';
 import { IptvPanel } from './IptvPanel';
 
 type LinkError = Exclude<NetworkStreamLink, { ok: true }>['reason'] | NetworkStreamRefusal;
@@ -41,7 +42,7 @@ const BUFFER_LABELS: Record<BufferSize, TranslationKey> = {
 
 /**
  * Guide screen 52 "Network stream" (P14): play a video link from the web without downloading it (#663), or a channel of
- * the user's own IPTV list (#674); then the stream quality cap (#670), the buffer (#669), and handing the link to the
+ * the user's own IPTV list (#674), or a file of the home network's media servers (#665); then the stream quality cap (#670), the buffer (#669), and handing the link to the
  * downloader instead (#672). The link is never saved: it lives in this screen and, once playing, in memory for the
  * Player (no history, no library row).
  */
@@ -54,7 +55,7 @@ export const NetworkStreamScreen = memo(function NetworkStreamScreen() {
   const [error, setError] = useState<{ url: string; reason: LinkError } | null>(null);
   const round = useRef(0);
   const [open, setOpen] = useState<'quality' | 'buffer' | null>(null);
-  const [source, setSource] = useState<'link' | 'iptv'>('link');
+  const [source, setSource] = useState<'link' | 'iptv' | 'home'>('link');
   const { buffer } = usePlaybackExtras();
   const { info, sheet: infoSheet } = useGuideInfo();
 
@@ -155,6 +156,7 @@ export const NetworkStreamScreen = memo(function NetworkStreamScreen() {
     f663: { onPress: () => setSource('link'), selected: source === 'link' },
     f674: { onPress: () => setSource('iptv'), selected: source === 'iptv' },
     f666: { onPress: info('f666', 'playerGuide.networkAccess', { label: 'playerGuide.openAdd', run: () => navigation.navigate(routePaths.downloadsAdd) }) },
+    xDlna: { onPress: () => setSource('home'), selected: source === 'home', testID: 'network-stream-dlna' },
     f670: { onPress: () => setOpen('quality'), value: streamCapLabel(t, quality), testID: 'network-stream-quality' },
     f669: { onPress: () => setOpen('buffer'), value: t(BUFFER_LABELS[buffer]) },
     f672: { onPress: downloadInstead, note: t('playerEngine.streamDownloadInsteadSub'), testID: 'network-stream-download' },
@@ -216,6 +218,8 @@ export const NetworkStreamScreen = memo(function NetworkStreamScreen() {
         hOpen:
           source === 'link' ? (
             linkPanel
+          ) : source === 'home' ? (
+            <HomeServersPanel />
           ) : (
             <IptvPanel
               checking={checking}

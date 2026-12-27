@@ -9,6 +9,7 @@ import { useTranslation } from '@/localization';
 import { AppLockScreen } from './AppLockScreen';
 import { useAppLockStore } from './app-lock.store';
 import { useAppLockLifecycle } from './use-app-lock-lifecycle';
+import { ensureWrongPinPhotos } from './wrong-pin-photos';
 
 /**
  * Root private-app gate: bootstrap → lock screen / integrity error / children.
@@ -72,6 +73,7 @@ export const AppLockGate = memo(function AppLockGate({ children }: PropsWithChil
 
   useEffect(() => {
     if (!isBootstrapped) {
+      ensureWrongPinPhotos();
       void bootstrap();
     }
   }, [bootstrap, isBootstrapped]);

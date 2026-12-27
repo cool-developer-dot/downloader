@@ -6,6 +6,7 @@ import { Box } from '@/components/base/Box';
 import { Text } from '@/components/base/Text';
 import { Button } from '@/components/buttons/Button';
 import { PasswordField } from '@/components/inputs/PasswordField';
+import { Switch } from '@/components/inputs/Switch';
 import { TextField } from '@/components/inputs/TextField';
 import { AppModal } from '@/components/modals/AppModal';
 import {
@@ -15,6 +16,7 @@ import {
   type CredentialsProblem,
   type SignInRequest,
 } from '@/downloads/v2/download-auth';
+import { saveLogin } from '@/downloads/v2/saved-logins';
 import { useTranslation, type TranslationKey } from '@/localization';
 
 type Pending = SignInRequest & { resolve: (answer: DownloadCredentials | null) => void };
@@ -28,13 +30,15 @@ const PROBLEM_KEYS: Record<CredentialsProblem, TranslationKey> = {
 
 /**
  * Authentication Support (#299): the app-wide "Sign in to download" dialog. What the user types stays in this
- * component's state only; it is handed to the one waiting call and cleared as soon as the dialog closes.
+ * component's state only; it is handed to the one waiting call and cleared as soon as the dialog closes. With "Save this
+ * login" on it also goes to the phone's secure store (#487).
  */
 export const DownloadSignInHost = memo(function DownloadSignInHost() {
   const { t } = useTranslation();
   const [pending, setPending] = useState<Pending | null>(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [save, setSave] = useState(false);
   const [problem, setProblem] = useState<CredentialsProblem | null>(null);
   const pendingRef = useRef<Pending | null>(null);
 
@@ -44,6 +48,7 @@ export const DownloadSignInHost = memo(function DownloadSignInHost() {
     setPending(null);
     setUsername('');
     setPassword('');
+    setSave(false);
     setProblem(null);
     current?.resolve(answer);
   }, []);
@@ -59,6 +64,9 @@ export const DownloadSignInHost = memo(function DownloadSignInHost() {
           }
           const next: Pending = { ...request, resolve };
           pendingRef.current = next;
+          // Asked again: the saved password was wrong, so the new one takes its place.
+          setUsername(request.username ?? '');
+          setSave(request.username != null);
           setPending(next);
         }),
     );
@@ -75,8 +83,9 @@ export const DownloadSignInHost = memo(function DownloadSignInHost() {
       setProblem(found);
       return;
     }
+    if (save && pendingRef.current) void saveLogin(pendingRef.current.origin, { username, password });
     close({ username, password });
-  }, [close, password, username]);
+  }, [close, password, save, username]);
 
   if (!pending) {
     return null;
@@ -123,8 +132,14 @@ export const DownloadSignInHost = memo(function DownloadSignInHost() {
           onSubmitEditing={submit}
           testID="download-sign-in-password"
         />
+        <Box row rtlRow center gap={12}>
+          <Text variant="bodySmall" style={{ flex: 1 }}>
+            {t('downloadSignIn.save')}
+          </Text>
+          <Switch value={save} onValueChange={setSave} accessibilityLabel={t('downloadSignIn.save')} testID="download-sign-in-save" />
+        </Box>
         <Text variant="caption" color="textSecondary">
-          {t('downloadSignIn.privacy')}
+          {t(/^ftp:/.test(pending.origin) ? 'downloadSignIn.ftpNote' : save ? 'downloadSignIn.privacySaved' : 'downloadSignIn.privacy')}
         </Text>
         <Box row rtlRow gap={12}>
           <Box flex={1}>

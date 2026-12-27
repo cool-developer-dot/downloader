@@ -9,10 +9,12 @@ import { formatFileSize } from '@/media-detection/utils';
 import { navigation, routePaths } from '@/navigation';
 import { batchAddPrefill, pickLinksFile } from '@/screens/batch-add';
 import { HeadersModal } from '@/screens/downloads/extras/network/HeadersModal';
+import { readSavedLogins, useSavedLogins } from '@/downloads/v2/saved-logins';
 import { registerQualitySelectionDownloadListener, useQualitySelectionContext } from '@/screens/downloads/quality';
 import { selectClipboardMonitor, selectConfirmBeforeStart, useSettingsStore } from '@/store/settings';
 
 import { announce, scanLinkFromQr } from './add-download-actions';
+import { SavedLoginsSheet } from './SavedLoginsSheet';
 
 /**
  * Guide screen 11 "Add": one link (checked, then offered in the Video detected sheet), the other ways to add a
@@ -25,6 +27,9 @@ export const AddDownloadScreen = memo(function AddDownloadScreen() {
   const clipboardMonitor = useSettingsStore(selectClipboardMonitor);
   const [link, setLink] = useState('');
   const [headersOpen, setHeadersOpen] = useState(false);
+  const [loginsOpen, setLoginsOpen] = useState(false);
+  const logins = useSavedLogins((state) => state.logins.length);
+  useEffect(() => void readSavedLogins(), []);
   const { info, sheet } = useGuideInfo();
 
   // Its download has started (or is already there): the field is ready for the next link.
@@ -101,6 +106,7 @@ export const AddDownloadScreen = memo(function AddDownloadScreen() {
       testID: 'add-download-ftp',
     },
     f299: { onPress: () => setHeadersOpen(true), note: t('lightAddDownload.authSub'), testID: 'add-download-auth' },
+    f487: { onPress: () => setLoginsOpen(true), value: logins > 0 ? String(logins) : undefined, note: t('downloadSignIn.savedNote'), testID: 'add-download-logins' },
     f515: { onPress: info('f515', 'guideInfo.quickAdd'), testID: 'add-download-quick-add' },
     f479: {
       value: confirmBeforeStart,
@@ -176,6 +182,7 @@ export const AddDownloadScreen = memo(function AddDownloadScreen() {
         },
       ]}>
       <HeadersModal visible={headersOpen} initialName="Authorization" onClose={() => setHeadersOpen(false)} />
+      <SavedLoginsSheet visible={loginsOpen} onClose={() => setLoginsOpen(false)} />
       {sheet}
     </GuideScreen>
   );

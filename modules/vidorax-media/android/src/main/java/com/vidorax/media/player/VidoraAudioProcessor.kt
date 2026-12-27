@@ -39,6 +39,9 @@ class VidoraAudioProcessor : BaseAudioProcessor() {
   val shaper = SoundShaper()
   private var scratch = FloatArray(0)
 
+  /** The guide's Visualizer reads the sound here, as it goes to the speaker. */
+  val spectrum = SpectrumTap()
+
   /** P17 #554: the sound later (+) or earlier (−) than the picture, in ms, at this playback speed. */
   fun setDelay(delayMs: Int, speed: Float) {
     this.delayMs = delayMs.coerceIn(MIN_DELAY_MS, MAX_DELAY_MS)
@@ -48,6 +51,7 @@ class VidoraAudioProcessor : BaseAudioProcessor() {
   override fun onConfigure(inputAudioFormat: AudioFormat): AudioFormat =
     if (inputAudioFormat.encoding == C.ENCODING_PCM_16BIT || inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT) {
       shaper.configure(inputAudioFormat.sampleRate)
+      spectrum.configure(inputAudioFormat.sampleRate)
       inputAudioFormat
     } else {
       AudioFormat.NOT_SET
@@ -93,6 +97,18 @@ class VidoraAudioProcessor : BaseAudioProcessor() {
       }
     }
     output.flip()
+    if (spectrum.enabled) copyToSpectrum(output, format.channelCount, format.encoding)
+  }
+
+  /** The first channel is enough for bars, and leaves the sound path nearly nothing to do. `output` is not moved. */
+  private fun copyToSpectrum(output: ByteBuffer, channels: Int, encoding: Int) {
+    val sampleSize = if (encoding == C.ENCODING_PCM_FLOAT) 4 else 2
+    var at = output.position()
+    val last = output.limit() - sampleSize
+    while (at <= last) {
+      spectrum.write(if (sampleSize == 4) output.getFloat(at) else output.getShort(at) / 32768f)
+      at += sampleSize * channels
+    }
   }
 
   /** P19: the kept frames through the SoundShaper, from `input` into `output` in the same encoding. */
@@ -118,11 +134,13 @@ class VidoraAudioProcessor : BaseAudioProcessor() {
     // A seek or a new stream: the sink starts its clock again, so the whole delay is applied again.
     applied = 0
     shaper.reset()
+    spectrum.reset()
   }
 
   override fun onReset() {
     applied = 0
     shaper.reset()
+    spectrum.reset()
   }
 
   companion object {

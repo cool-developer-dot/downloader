@@ -68,8 +68,8 @@ class CompressPlanTest {
 
   @Test
   fun theEditorListsCompressAmongItsKinds() {
-    // P12 lists Merge and Change speed after them.
-    assertEquals(listOf("trim", "mp4", "audio", "compress", "merge", "speed"), MediaEditor.kinds())
+    // P12 lists Merge and Change speed after them, then Watermark (#683).
+    assertEquals(listOf("trim", "mp4", "audio", "compress", "merge", "speed", "watermark"), MediaEditor.kinds())
   }
 
   @Test

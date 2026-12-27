@@ -31,5 +31,5 @@ export const browserSitePermissionsEn = {
   resetAll: 'Reset all sites',
   resetAllDone: 'All site permissions reset',
   alwaysBlockedNote:
-    'VidoraX has no location, camera or microphone access, and Android doesn’t let web pages show notifications, so these stay blocked.',
+    'VidoraX never lets a page use your location, camera or microphone, and Android doesn’t let web pages show notifications, so these stay blocked.',
 } as const;

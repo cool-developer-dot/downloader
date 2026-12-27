@@ -1,6 +1,8 @@
 package com.vidorax.media.remote
 
 import android.content.Context
+import com.vidorax.media.ftp.FtpControl
+import com.vidorax.media.ftp.FtpEntry
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
@@ -74,6 +76,21 @@ class VidoraRemoteModule : Module() {
     AsyncFunction("removeSentToComputer") { id: String -> RemoteControl.components(context).sent.remove(id) }
 
     AsyncFunction("clearSentToComputer") { RemoteControl.components(context).sent.clear() }
+
+    // #887 FTP Server and #889 Transfer Speed.
+    AsyncFunction("getFtpStatus") { FtpControl.status() }
+
+    AsyncFunction("showOnFtp") { files: List<FtpEntry>, folders: List<String> -> FtpControl.show(context, files, folders) }
+
+    AsyncFunction("startFtpServer") {
+      FtpControl.start(context)
+      FtpControl.status()
+    }
+
+    AsyncFunction("stopFtpServer") {
+      FtpControl.stop(RemoteStopReason.USER)
+      FtpControl.status()
+    }
 
     AsyncFunction("getAllowOtherApps") { AutomationSettings.allowed(context) }
 

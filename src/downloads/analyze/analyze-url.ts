@@ -66,6 +66,13 @@ export function requestContextOfAnalysis(analysis: MediaAnalysisResult): MediaRe
   return answeredWith.get(analysis) ?? null;
 }
 
+const askedForLogin = new WeakSet<MediaAnalysisResult>();
+
+/** True when the link's server answered `401`: it wants a user name and password (#299). */
+export function linkAsksForLogin(analysis: MediaAnalysisResult): boolean {
+  return askedForLogin.has(analysis);
+}
+
 function withRequest(analysis: MediaAnalysisResult, context: MediaRequestContext): MediaAnalysisResult {
   answeredWith.set(analysis, context);
   return analysis;
@@ -371,11 +378,13 @@ export async function analyzeMediaUrl(
 
     const statusReason = reasonForHttpStatus(probe.status);
     if (statusReason) {
-      return emptyAnalysis(sourceUrl, {
+      const refused = emptyAnalysis(sourceUrl, {
         finalUrl,
         mimeType: parseContentType(probe.headers.contentType),
         unsupportedReason: statusReason,
       });
+      if (probe.status === 401) askedForLogin.add(refused);
+      return refused;
     }
 
     const headerMime = parseContentType(probe.headers.contentType);

@@ -5,6 +5,7 @@ import { GifSheet } from './GifSheet';
 import { MergeVideosSheet } from './MergeVideosSheet';
 import { SpeedExportSheet } from './SpeedExportSheet';
 import type { PlayerExportExtrasSheetsState } from './use-player-export-extras';
+import { WatermarkSheet } from './WatermarkSheet';
 
 /**
  * P12: Create GIF, Merge videos, Change speed and the running export's progress (one at a time). The three choice
@@ -36,6 +37,7 @@ export const PlayerExportExtrasSheets = memo(function PlayerExportExtrasSheets({
           onClose={state.onClose}
         />
       ) : null}
+      {state.sheet === 'watermark' && item ? <WatermarkSheet key={`watermark-${item.id}`} source={item} onSave={state.onWatermark} onClose={state.onClose} /> : null}
       <EditProgressSheet
         visible={state.sheet === 'progress'}
         sourceId={item?.id ?? null}

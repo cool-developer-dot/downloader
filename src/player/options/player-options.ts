@@ -178,10 +178,12 @@ export type PlayerOptionContext = {
     canGif: boolean;
     canMerge: boolean;
     canSpeed: boolean;
+    canWatermark?: boolean;
     running: string | null;
     openGif: () => void;
     openMerge: () => void;
     openSpeed: () => void;
+    openWatermark?: () => void;
   };
   /**
    * Faran's sound and engine packages (P14–P19): streams, keys, speed, audio, timers, effects. Optional, so the other

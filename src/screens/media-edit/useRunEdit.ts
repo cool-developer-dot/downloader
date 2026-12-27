@@ -51,6 +51,7 @@ const LABEL_KEYS: Record<EditKind, TranslationKey> = {
   // P12: the Player's Merge, Change speed and Create GIF run through src/media-edit/player-export-run.ts.
   merge: 'videoPlayer.mergedLabel',
   speed: 'videoPlayer.speedChangedLabel',
+  watermark: 'videoPlayer.watermarkedLabel',
   gif: 'videoPlayer.createGif',
 };
 

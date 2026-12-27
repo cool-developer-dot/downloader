@@ -24,6 +24,7 @@ internal object MediaTypes {
   private val AAC = MediaType("audio/aac", Container.UNKNOWN, "aac")
   private val WAV = MediaType("audio/wav", Container.UNKNOWN, "wav")
   private val OGG = MediaType("audio/ogg", Container.UNKNOWN, "ogg")
+  private val FLAC = MediaType("audio/flac", Container.UNKNOWN, "flac")
 
   /** The audio files a download can save: each with its own container (the imports above keep UNKNOWN). */
   private val AUDIO_DOWNLOADS = listOf(
@@ -36,13 +37,13 @@ internal object MediaTypes {
     MediaType("audio/wav", Container.WAV, "wav"),
   ).associateBy { it.container }
 
-  private val ALL = listOf(MP4, WEBM, MOV, AVI, WMV, MKV, TS, FLV, THREE_GP, THREE_G2, MPEG_PS, M4A, MP3, AAC, WAV, OGG)
+  private val ALL = listOf(MP4, WEBM, MOV, AVI, WMV, MKV, TS, FLV, THREE_GP, THREE_G2, MPEG_PS, M4A, MP3, AAC, WAV, OGG, FLAC)
 
   private val byExtension: Map<String, MediaType> =
     // F4V is ISO-BMFF (Flash's MP4 profile) and DivX/XviD files are AVI: both are named by the container they hold.
     // MPEG program streams are `.mpg`, `.mpeg` or a DVD's `.vob` (F4).
     ALL.associateBy { it.extension } +
-      mapOf("m4v" to MP4, "f4v" to MP4, "divx" to AVI, "mpeg" to MPEG_PS, "vob" to MPEG_PS, "opus" to OGG)
+      mapOf("m4v" to MP4, "f4v" to MP4, "divx" to AVI, "mpeg" to MPEG_PS, "vob" to MPEG_PS, "opus" to OGG, "oga" to OGG)
 
   // First video type per container; the engine uses this to name and label a finished progressive file.
   private val byContainer: Map<Container, MediaType> =
@@ -64,6 +65,8 @@ internal object MediaTypes {
         "video/matroska" to MKV,
         "audio/x-m4a" to M4A,
         "audio/x-wav" to WAV,
+        "audio/x-flac" to FLAC,
+        "audio/opus" to OGG,
         "audio/webm" to WEBM,
       )
 

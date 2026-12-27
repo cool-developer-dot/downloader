@@ -33,7 +33,7 @@ export function setGifPortForTests(port: GifPort | null | undefined): void {
 }
 
 /** P12: what this build can do — Create GIF (`startGifExport`), Merge and Change speed (`getEditKinds`). */
-export function exportExtrasInBuild(): { gif: boolean; merge: boolean; speed: boolean } {
+export function exportExtrasInBuild(): { gif: boolean; merge: boolean; speed: boolean; watermark: boolean } {
   const kinds = nativeEditKinds();
-  return { gif: getGifPort() != null, merge: kinds.includes('merge'), speed: kinds.includes('speed') };
+  return { gif: getGifPort() != null, merge: kinds.includes('merge'), speed: kinds.includes('speed'), watermark: kinds.includes('watermark') };
 }

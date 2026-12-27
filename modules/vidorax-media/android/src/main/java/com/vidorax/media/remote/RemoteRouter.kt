@@ -250,14 +250,14 @@ class RemoteRouter(
     )
     val range = request.header("range")
     if (range == null) {
-      return RemoteResponse(200, found.mimeType, RemoteBody.FileRange(found.file, 0, size), headers)
+      return RemoteResponse(200, found.mimeType, RemoteBody.FileRange(found.file, found.name, 0, size), headers)
     }
     val parsed = parseRange(range, size)
       ?: return RemoteResponse.empty(416, headers + mapOf("Content-Range" to "bytes */$size"))
     return RemoteResponse(
       206,
       found.mimeType,
-      RemoteBody.FileRange(found.file, parsed.first, parsed.last - parsed.first + 1),
+      RemoteBody.FileRange(found.file, found.name, parsed.first, parsed.last - parsed.first + 1),
       headers + mapOf("Content-Range" to "bytes ${parsed.first}-${parsed.last}/$size"),
     )
   }

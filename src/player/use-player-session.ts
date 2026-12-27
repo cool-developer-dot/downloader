@@ -16,8 +16,6 @@ import {
 } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 
-import { translate } from '@/localization';
-import { useDownloadsStore } from '@/store/downloads';
 import { selectBackgroundPlayback, useSettingsStore } from '@/store/settings';
 
 import { invalidateLibraryAvailability, reconcileAvailability } from '@/library';
@@ -28,6 +26,7 @@ import {
 } from './app-lifecycle-policy';
 import { subscribeActivityStopped } from './picture-in-picture';
 import { playerLog } from './diagnostics';
+import { nowPlayingMetadata } from './now-playing';
 import {
   classifyNativePlayerError,
   normalizePlayerError,
@@ -109,6 +108,13 @@ export type UsePlayerSessionResult = {
   stop: () => void;
   /** Explicit user retry for recoverable errors. */
   retry: () => void;
+  /**
+   * #642 Gapless Playback: the native player already plays `source`, the song after this one. Called right before the
+   * session's media id changes to it: the song that ended counts as finished, and nothing is paused or loaded again.
+   */
+  handOver: (source: PlaybackSource) => void;
+  /** The song playing began that way: it starts at its beginning, whatever position was saved for it. */
+  handedOver: boolean;
   /** The screen says whether leaving the app now opens a PiP window (keeps playback going instead of pausing). */
   setPictureInPictureArmed: (armed: boolean) => void;
   onPictureInPictureStart: () => void;
@@ -153,6 +159,9 @@ export function usePlayerSession(
   const loadArmedRef = useRef(false);
   const revealCancelRef = useRef<(() => void) | null>(null);
   const firstFrameAcceptedGenRef = useRef(0);
+  /** #642: set between `handOver` and the load effect of the song it hands over to. */
+  const handOverRef = useRef<{ source: PlaybackSource; leftId: string | null } | null>(null);
+  const [handedOverGeneration, setHandedOverGeneration] = useState<number | null>(null);
 
   const cancelPendingReveal = useCallback(() => {
     revealCancelRef.current?.();
@@ -364,11 +373,64 @@ export function usePlayerSession(
       },
     });
 
+    const handed = handOverRef.current;
+    handOverRef.current = null;
     if (!mediaId) {
       applyTerminalError('MEDIA_NOT_FOUND');
       return () => {
         watchdogRef.current?.dispose();
       };
+    }
+
+    const leave = () => {
+      loadArmedRef.current = false;
+      armedGenerationRef.current = 0;
+      cancelPendingReveal();
+      watchdogRef.current?.dispose();
+      watchdogRef.current = null;
+      if (handOverRef.current) {
+        return;
+      }
+      try {
+        player.pause();
+      } catch {
+        // ignore
+      }
+    };
+
+    if (handed && handed.source.mediaId === mediaId) {
+      // #642: the player is in the middle of this song's first moments. Only what the app knows about it changes.
+      sourceRef.current = handed.source;
+      lastAssignedUriRef.current = handed.source.uri;
+      lastAssignedGenerationRef.current = gen;
+      loadArmedRef.current = true;
+      armedGenerationRef.current = gen;
+      firstFrameAcceptedGenRef.current = gen;
+      volumeRef.current = { ...volumeRef.current, volume: sessionRef.current.volume, isMuted: sessionRef.current.isMuted };
+      setHandedOverGeneration(gen);
+      const playing = player.playing;
+      wasPlayingRef.current = playing;
+      startedEmittedRef.current = playing;
+      if (playing) {
+        emitPlaybackEvent({ type: 'playbackStarted', mediaId, at: Date.now() });
+      }
+      playerLog('player.gapless', { mediaId });
+      safeSetSession((prev) => ({
+        ...initialPlayerSessionState,
+        mediaId,
+        displayName: handed.source.displayName,
+        phase: 'ready',
+        isLoading: false,
+        isReady: true,
+        hasFirstFrame: true,
+        isSurfaceRevealed: true,
+        isPlaying: playing,
+        durationSeconds: player.duration > 0 ? player.duration : null,
+        playbackRate: prev.playbackRate,
+        volume: prev.volume,
+        isMuted: prev.isMuted,
+      }));
+      return leave;
     }
 
     playerLog('player.resolve_started', { mediaId });
@@ -483,16 +545,7 @@ export function usePlayerSession(
 
     return () => {
       cancelled = true;
-      loadArmedRef.current = false;
-      armedGenerationRef.current = 0;
-      cancelPendingReveal();
-      watchdogRef.current?.dispose();
-      watchdogRef.current = null;
-      try {
-        player.pause();
-      } catch {
-        // ignore
-      }
+      leave();
     };
   }, [
     mediaId,
@@ -511,7 +564,8 @@ export function usePlayerSession(
   useEffect(() => {
     return () => {
       cancelPendingReveal();
-      const id = sourceRef.current?.mediaId ?? mediaId;
+      const handed = handOverRef.current;
+      const id = handed ? handed.leftId : (sourceRef.current?.mediaId ?? mediaId);
       const position = lastKnownPositionRef.current;
       if (id) {
         emitPlaybackEvent({
@@ -522,6 +576,9 @@ export function usePlayerSession(
         });
       }
       playerLog('player.disposed', { mediaId: id ?? undefined });
+      if (handed) {
+        return;
+      }
       try {
         player.pause();
       } catch {
@@ -778,6 +835,7 @@ export function usePlayerSession(
 
   useEventListener(player, 'playingChange', ({ isPlaying }) => {
     if (
+      handOverRef.current != null ||
       !isCurrentPlayerSession({
         mounted: mountedRef.current,
         loadArmed: loadArmedRef.current,
@@ -827,7 +885,8 @@ export function usePlayerSession(
         currentGeneration: resolveGenRef.current,
         activeMediaId: sourceRef.current?.mediaId ?? null,
       }) ||
-      seekingRef.current
+      seekingRef.current ||
+      handOverRef.current != null
     ) {
       return;
     }
@@ -991,6 +1050,17 @@ export function usePlayerSession(
     setLoadNonce((n) => n + 1);
   }, [mediaId]);
 
+  const handOver = useCallback((source: PlaybackSource) => {
+    const id = sourceRef.current?.mediaId ?? null;
+    if (id && !completionEmittedRef.current) {
+      completionEmittedRef.current = true;
+      playerLog('player.completed', { mediaId: id });
+      emitPlaybackEvent({ type: 'completed', mediaId: id, at: Date.now() });
+    }
+    lastKnownPositionRef.current = sessionRef.current.durationSeconds ?? lastKnownPositionRef.current;
+    handOverRef.current = { source, leftId: id };
+  }, []);
+
   const beginSeekPreview = useCallback(
     (seconds: number) => {
       seekingRef.current = true;
@@ -1070,6 +1140,8 @@ export function usePlayerSession(
     replay,
     stop,
     retry,
+    handOver,
+    handedOver: handedOverGeneration === resolveGeneration,
     setPictureInPictureArmed,
     onPictureInPictureStart,
     onPictureInPictureStop,
@@ -1090,25 +1162,3 @@ function applyBackgroundPlayback(player: { staysActiveInBackground: boolean; sho
 
 /** A stop this soon after the PiP window closed is that window being dismissed (which pauses). */
 const PIP_DISMISS_STOP_WINDOW_MS = 2_000;
-
-/** Title, "Playing in VidoraX" and the library thumbnail (when there is one) for the media notification. */
-function nowPlayingMetadata(
-  mediaId: string,
-  displayName: string,
-  artworkUrl?: string | null,
-): { title: string; artist: string; artwork?: string } {
-  const state = useDownloadsStore.getState();
-  const thumbnail = (state.engineRowsById[mediaId] ?? state.itemsById[mediaId])?.thumbnailUrl;
-  // A library video's own thumbnail file; an online stream's offer thumbnail (F17).
-  const artwork =
-    typeof thumbnail === 'string' && thumbnail.startsWith('file://')
-      ? thumbnail
-      : typeof artworkUrl === 'string' && /^https?:\/\//i.test(artworkUrl)
-        ? artworkUrl
-        : null;
-  return {
-    title: displayName,
-    artist: translate('player.nowPlayingSubtitle'),
-    ...(artwork ? { artwork } : null),
-  };
-}

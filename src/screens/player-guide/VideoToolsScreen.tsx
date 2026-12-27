@@ -18,6 +18,7 @@ export const VideoToolsScreen = memo(function VideoToolsScreen() {
     xConvert: { onPress: run('xConvert', 'p10.converter') },
     xExtractAudio: { onPress: run('xExtractAudio', 'p10.extractAudio') },
     xChangeSpeed: { onPress: run('xChangeSpeed', 'p12.changeSpeed') },
+    xWatermark: { onPress: run('xWatermark', 'p12.watermark') },
     xScreenshot: { onPress: run('xScreenshot', 'p10.screenshot') },
     xScreenRec: { onPress: info('xScreenRec', 'playerGuide.screenRecorder') },
     xGif: { onPress: run('xGif', 'p12.createGif') },

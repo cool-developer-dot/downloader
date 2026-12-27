@@ -17,7 +17,7 @@ import { formatPlaybackTime } from '@/player/format-time';
  * through the same one-at-a-time job, not a `startEdit` request). Each has its own plan file; they don't go through
  * `trackPlan` / `editRequest`.
  */
-export type EditKind = 'trim' | 'mp4' | 'audio' | 'compress' | 'merge' | 'speed' | 'gif';
+export type EditKind = 'trim' | 'mp4' | 'audio' | 'compress' | 'merge' | 'speed' | 'watermark' | 'gif';
 export type VideoPlan = EditRequest['video'];
 export type AudioPlan = EditRequest['audio'];
 export type TrackPlan = { video: VideoPlan; audio: AudioPlan };
@@ -127,7 +127,7 @@ export function editAvailability(kind: EditKind, source: EditSource): EditAvaila
       : 'no-duration';
   }
   // P12: the length is all these need here; their own plans (gif-plan.ts, merge-plan.ts, speed-plan.ts) decide the rest.
-  if (kind === 'merge' || kind === 'speed' || kind === 'gif') {
+  if (kind === 'merge' || kind === 'speed' || kind === 'watermark' || kind === 'gif') {
     return typeof source.durationMs === 'number' && Number.isFinite(source.durationMs) && source.durationMs > 0
       ? 'ok'
       : 'no-duration';

@@ -3143,7 +3143,7 @@ the owner: **all features stay, none is hidden**, and the guide decides **placem
 - **The guide is data:** `src/guide/placement.ts` (65 screens, 609 numbered features and 79 without a number, checked by
   `placement.test.ts`). `GuideScreen` draws a screen from it. `GuideBindings<N>` makes TypeScript refuse a screen that
   leaves a feature out, adds one or uses the wrong control. Change a placement there, never in a screen.
-- **Not built** features are in `src/guide/not-built.ts` with the reason (15, most need native code). They have no control
+- **Not built** features are in `src/guide/not-built.ts` with the reason (15 then; see §4.61). They have no control
   on their screen. Features the guide does not place stay under "Other options" of the screen they belong to.
 - **Routes:** Files, Player and Settings pages are nested in their tab (`(tabs)/files|library|settings/…`), so the bottom
   bar stays. Screens over the tabs (Player, Private, Kids mode, …) open a tab's page in the tabs below them:
@@ -3285,6 +3285,59 @@ protected" message, a pasted PNG, `.MOD` and `.asf`. Found there and fixed:
 - **Gates:** tsc 0, eslint 0, JS 3,335/3,335, Android unit tests 1,357 (vidorax-media) and 195 (vidorax-web).
 - **Unchanged:** RTMP, RTSP, SRT and WebRTC are not files; playing WMV, MPEG-1/2 and RealMedia inside the app needs an
   FFmpeg decoder (owner's decision), they download and open in another app.
+
+### 4.61 The features the guide had and the app did not (branch `claude/priceless-diffie-a786db`, 2026-12-27)
+
+Ten of the twelve are built and tested on the Galaxy A17 (Android 16). **Left out by the owner's decision (2026-12-27):**
+Extract RAR (#838, would need the junrar library) and Copy Text from Image (#281, would need Google's text recognition).
+They are all that is in `src/guide/not-built.ts`; don't build them unasked. Not released: main and Play still have 1.3.4.
+
+| Feature | Where | How |
+| --- | --- | --- |
+| Gapless (#642) | Music (23) | `player/GaplessNext.kt` puts the next song into the same ExoPlayer; `src/player/gapless.ts` says when |
+| Waveform (#650), Visualizer | Lyrics & tags (50) | `player/Waveform.kt` (decoded once, cached), `SpectrumTap.kt` + `VisualizerView.kt` (no microphone permission) |
+| Watermark (#683) | Video tools (24), Converter (54) | text or a picture, `library/WatermarkPlan.kt`, Media3 Transformer |
+| Music widget (#660) | Notifications (47) | `widget/MusicWidget.kt`; never shows a Private Folder item |
+| Home network, DLNA (#665) | Network stream (52) | own SSDP and ContentDirectory client (`dlna/`), home addresses only; played through a `content://` provider because release builds allow no plain http |
+| Watch folder (#944) | Organize (42) | `watch/`; one folder the user picks |
+| FTP server (#887), transfer speed (#889) | Backup (62) | own read-only server (`ftp/`), off until turned on, new 6-digit password each start, Wi-Fi address only, passive mode only, pauses after 5 wrong passwords; leaves out private, locked and hidden files |
+| Intruder selfie (#913) | Files lock (28) | `security/WrongPinPhotos.kt` (Camera2, no preview), 30 newest photos in `noBackupFilesDir`, seen only after the PIN |
+| Saved logins (#487) | Add download (11) | `src/downloads/v2/saved-logins.ts`, in Android's secure store, pinned to scheme + host + port |
+
+- **`CAMERA` is now in the manifest** (only #913 uses it). Two consequences, both handled in
+  `scripts/patch-react-native-webview.js`: web pages are never given the camera even when the app has it (CHROME), and a
+  page's picture or video field asks for the permission first, because Android refuses `ACTION_IMAGE_CAPTURE` to an app that
+  declares `CAMERA` and does not hold it (PICKER). Refused: the field offers files only.
+- **Saved logins.** The dialog has "Save this login". A site with a saved login is not asked for; a download that failed with
+  it asks again with the user name filled in. FTP links without a login use it too, and only after the server asked.
+  FTP downloads that need a login after a restart ask for it (before, they just failed: the mark was kept for https only).
+  The Add screen asks too (`linkAsksForLogin`, `signInToLink`), and Batch Add uses a saved login without ever asking.
+
+**Found and fixed in the phone run (2026-12-27).** All with the full release build:
+
+- **Live in 1.3.4: Cast refused every downloaded or imported video as "private".** Library ids and Private Folder ids are both
+  random UUIDs, and `isPrivateFolderItemId` judged by the shape. Private is now told by the vault's play file
+  (`isPrivatePlaybackUri`) and `isMovedToPrivate`; native `CastSources.kt` still refuses vault files. The music widget had
+  the same fault. A real Chromecast has still never been tried.
+- FLAC was not importable (Watch Folder and every other import): `library/MediaTypes.kt`.
+- Watch Folder on "Downloads" never saw other apps' files: since Android 14 a MediaStore query that names
+  `owner_package_name` returns only the asking app's own rows, so own files are asked for separately and subtracted.
+- A song streamed from the home network stayed on "Preparing video": a song never has a first frame, so the stream now
+  carries its audio type (`streamSongType`).
+- FTP showed 0 files after a fresh start: the library's own list knows a file's address only once a library screen was open;
+  `filePathsOf` asks the engine too (Files > Details > Full path had the same gap).
+- FTP numbers same-named files oldest first, so a new download doesn't rename what a computer is copying. Transfer Speed said
+  "Nothing is being sent now" between small files; the last one now stands for 1.5 s.
+- The intruder photo prefers a 4:3 size; a song in the Recycle bin leaves the music widget.
+
+Not tested on the phone: a whole download behind a password (the engine refuses home addresses, and no password was typed
+into an outside site): the dialog, saving, listing and deleting were; sending the login is covered by unit tests only.
+`ParallelTransferTest.aKilledDownloadResumesEveryPartFromItsCheckpoint` failed once while an APK was being packed on the same
+Mac, then passed alone and in four full runs; the code was not touched.
+
+Gates: 3,364 JS tests, tsc and eslint clean, 1,399 Kotlin tests, release build. Before a release: the website's privacy
+policy needs the same three sentences as the app's (`docs/play-console/PLAY_SUBMISSION.md`), and Play's Data safety must
+cover the camera.
 
 ## 5. How to resume
 

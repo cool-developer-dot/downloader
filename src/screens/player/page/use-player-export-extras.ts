@@ -6,8 +6,9 @@
  *   made by the app's own encoder and saved in Pictures/VidoraX; then offered to the share sheet (as a screenshot is).
  * - Merge videos: this video and others from the Library, in an order the user sets, joined into a new Library item.
  * - Change speed: the whole video or a part at 0.25×–4×, as a new Library item.
+ * - Watermark (#683): the user's own words on the video, as a new Library item.
  *
- * All three take library videos only (P10's rule: `canEdit` from use-player-edit-tools.ts, which also loads the item),
+ * All of them take library videos only (P10's rule: `canEdit` from use-player-edit-tools.ts, which also loads the item),
  * run through the app's one edit job with progress and Cancel, check free space first, pause the video, and keep it
  * paused while they run (P10's hold, through the edit origin). The originals are never changed.
  */
@@ -35,6 +36,7 @@ import {
 } from '@/media-edit/player-export-run';
 import { clearPlayerEditOrigin, setPlayerEditOrigin } from '@/media-edit/player-tools-port';
 import { formatExportSpeed } from '@/media-edit/speed-plan';
+import type { WatermarkChoice } from '@/media-edit/watermark-plan';
 import type { PlayerOptionContext } from '@/player/options';
 import type { PlayerController } from '@/player/types';
 import { formatUsagePercent } from '@/storage-manager/utils/format-bytes';
@@ -42,7 +44,7 @@ import type { GifResult, LibraryItem } from '@modules/vidorax-media/src/VidoraMe
 
 import { announcePlayer } from './use-player-not-yet';
 
-export type PlayerExportSheet = 'gif' | 'merge' | 'speed' | 'progress' | null;
+export type PlayerExportSheet = 'gif' | 'merge' | 'speed' | 'watermark' | 'progress' | null;
 
 export type PlayerExportExtrasInput = {
   /** The library item playing (P10's hook loads it); null for anything else. */
@@ -143,7 +145,9 @@ export function usePlayerExportExtras(input: PlayerExportExtrasInput) {
               ? t('videoPlayer.mergedLabel')
               : entry.kind === 'speed'
                 ? t('videoPlayer.speedLabel', { speed: formatExportSpeed(entry.speed) })
-                : t('videoPlayer.createGif'),
+                : entry.kind === 'watermark'
+                  ? t('videoPlayer.watermarkedLabel')
+                  : t('videoPlayer.createGif'),
           gifFallbackTitle: t('videoPlayer.gifFallbackName'),
         },
         exportInput,
@@ -167,7 +171,7 @@ export function usePlayerExportExtras(input: PlayerExportExtrasInput) {
 
   /** Opens a sheet when the tool applies to this video; otherwise says why. */
   const open = useCallback(
-    (next: 'gif' | 'merge' | 'speed') => {
+    (next: 'gif' | 'merge' | 'speed' | 'watermark') => {
       endLongPress();
       if (!item || showRunning()) {
         return;
@@ -223,6 +227,16 @@ export function usePlayerExportExtras(input: PlayerExportExtrasInput) {
     [item, run],
   );
 
+  const onWatermark = useCallback(
+    (choice: WatermarkChoice) => {
+      setSheet(null);
+      if (item) {
+        void run({ kind: 'watermark', id: item.id, choice });
+      }
+    },
+    [item, run],
+  );
+
   const closeSheets = useCallback(() => setSheet(null), []);
 
   const option = useMemo<NonNullable<PlayerOptionContext['exportExtras']>>(
@@ -230,17 +244,19 @@ export function usePlayerExportExtras(input: PlayerExportExtrasInput) {
       canGif: canEdit && inBuild.gif,
       canMerge: canEdit && inBuild.merge,
       canSpeed: canEdit && inBuild.speed,
+      canWatermark: canEdit && inBuild.watermark,
       running: runningValue,
       openGif: () => open('gif'),
       openMerge: () => open('merge'),
       openSpeed: () => open('speed'),
+      openWatermark: () => open('watermark'),
     }),
     [canEdit, inBuild, open, runningValue],
   );
 
   // The progress sheet only while that edit runs; it closes by itself when it ends.
   const progressVisible = sheet === 'progress' && runningHere;
-  const sheetOpen = sheet === 'gif' || sheet === 'merge' || sheet === 'speed' || progressVisible;
+  const sheetOpen = sheet === 'gif' || sheet === 'merge' || sheet === 'speed' || sheet === 'watermark' || progressVisible;
 
   return {
     option,
@@ -258,6 +274,7 @@ export function usePlayerExportExtras(input: PlayerExportExtrasInput) {
       },
       onMerge,
       onSpeed,
+      onWatermark,
     } satisfies PlayerExportExtrasSheetsState,
   };
 }
@@ -273,4 +290,5 @@ export type PlayerExportExtrasSheetsState = {
   onCreateGif: (choice: GifChoice) => void;
   onMerge: (ids: string[]) => void;
   onSpeed: (speed: number, part: TrimRange | null) => void;
+  onWatermark: (choice: WatermarkChoice) => void;
 };

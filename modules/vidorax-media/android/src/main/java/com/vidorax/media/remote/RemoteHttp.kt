@@ -20,7 +20,7 @@ sealed class RemoteBody {
   class Bytes(val bytes: ByteArray) : RemoteBody()
 
   /** [length] bytes of [file] from [offset]: a whole "Sent from phone" file or one range of it. */
-  class FileRange(val file: File, val offset: Long, val length: Long) : RemoteBody()
+  class FileRange(val file: File, val name: String, val offset: Long, val length: Long) : RemoteBody()
 }
 
 data class RemoteResponse(

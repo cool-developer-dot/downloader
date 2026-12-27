@@ -27,10 +27,12 @@ function extras(overrides: Partial<ExportExtras> = {}): ExportExtras {
     canGif: true,
     canMerge: true,
     canSpeed: true,
+    canWatermark: true,
     running: null,
     openGif: () => pressed.push('gif'),
     openMerge: () => pressed.push('merge'),
     openSpeed: () => pressed.push('speed'),
+    openWatermark: () => pressed.push('watermark'),
     ...overrides,
   };
 }
@@ -69,16 +71,17 @@ const context = (exportExtras: ExportExtras | undefined, ready = true) =>
 const toolRows = (ctx: PlayerOptionContext) =>
   playerOptions.sections(ctx).find((section) => section.section === 'tools')?.rows ?? [];
 
-const P12_IDS = ['p12.createGif', 'p12.mergeVideos', 'p12.changeSpeed'];
+const P12_IDS = ['p12.createGif', 'p12.mergeVideos', 'p12.changeSpeed', 'p12.watermark'];
 
 describe('P12 rows in the options sheet', () => {
-  it('sit under Tools at 72, 74 and 76: after P10’s editors, before Customize controls', () => {
+  it('sit under Tools at 72, 74, 76 and 78: after P10’s editors, before Customize controls', () => {
     assert.deepEqual(
       playerOptions.all().filter((entry) => entry.owner === P12_OWNER).map((entry) => [entry.row.id, entry.row.section, entry.row.order]),
       [
         ['p12.createGif', 'tools', 72],
         ['p12.mergeVideos', 'tools', 74],
         ['p12.changeSpeed', 'tools', 76],
+        ['p12.watermark', 'tools', 78],
       ],
     );
     const ids = toolRows(context(extras())).map((entry) => entry.row.id);
@@ -91,14 +94,14 @@ describe('P12 rows in the options sheet', () => {
     for (const row of P12_PLAYER_OPTIONS) {
       row.onPress(ctx);
     }
-    assert.deepEqual(pressed, ['gif', 'merge', 'speed']);
+    assert.deepEqual(pressed, ['gif', 'merge', 'speed', 'watermark']);
   });
 
   it('each row only where it applies; none without the screen’s state', () => {
     const ids = (ctx: PlayerOptionContext) => toolRows(ctx).map((entry) => entry.row.id).filter((id) => id.startsWith('p12.'));
     assert.deepEqual(ids(context(extras({ canGif: false }))), P12_IDS.slice(1));
-    assert.deepEqual(ids(context(extras({ canMerge: false, canSpeed: false }))), ['p12.createGif']);
-    assert.deepEqual(ids(context(extras({ canGif: false, canMerge: false, canSpeed: false }))), []);
+    assert.deepEqual(ids(context(extras({ canMerge: false, canSpeed: false, canWatermark: false }))), ['p12.createGif']);
+    assert.deepEqual(ids(context(extras({ canGif: false, canMerge: false, canSpeed: false, canWatermark: false }))), []);
     assert.deepEqual(ids(context(undefined)), []);
   });
 
@@ -110,7 +113,7 @@ describe('P12 rows in the options sheet', () => {
     assert.equal(byId.get('p12.changeSpeed')?.enabled, true);
     assert.deepEqual(
       P12_IDS.map((id) => byId.get(id)?.value),
-      ['45%', '45%', '45%'],
+      ['45%', '45%', '45%', '45%'],
     );
   });
 

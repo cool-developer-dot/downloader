@@ -16,6 +16,7 @@ const TITLES: Readonly<Record<EditKind, TranslationKey>> = {
   gif: 'videoPlayer.editingGif',
   merge: 'videoPlayer.editingMerge',
   speed: 'videoPlayer.editingSpeed',
+  watermark: 'videoPlayer.editingWatermark',
 };
 
 export type EditProgressSheetProps = {

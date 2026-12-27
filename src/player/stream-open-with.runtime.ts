@@ -13,6 +13,10 @@ export async function openStreamWithOtherApp(mediaId: string): Promise<string | 
   if (!stream || !isVidoraMediaAvailable()) {
     return 'ERR_NOT_FOUND';
   }
+  if (!/^https?:/i.test(stream.uri)) {
+    // #665: a home media server's file, which only VidoraX itself can read.
+    return 'ERR_NO_APP';
+  }
   const open = getVidoraMedia().openStreamWith;
   if (!open) {
     return 'ERR_NOT_FOUND';

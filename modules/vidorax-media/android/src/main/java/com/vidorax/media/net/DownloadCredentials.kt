@@ -212,7 +212,7 @@ internal object DownloadCredentials {
       val out = LinkedHashMap<String, SignIn>()
       for (id in root.keys()) {
         val entry = root.optJSONObject(id) ?: continue
-        val origin = entry.optString("origin").takeIf { it.startsWith("https://") } ?: continue
+        val origin = entry.optString("origin").takeIf { restoredOrigin(it) != null } ?: continue
         out[id] = SignIn(origin, entry.optString("realm").ifBlank { null })
       }
       out

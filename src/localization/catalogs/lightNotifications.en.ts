@@ -6,6 +6,7 @@ export const lightNotificationsEn = {
   addLink: 'Add link',
   music: 'Music',
   addWidgetFromLauncher: 'Add the widget from your launcher',
+  musicWidgetFromLauncher: 'Touch and hold your home screen, tap Widgets, then pick VidoraX music',
   floatingWidget: 'Floating widget',
   sound: 'Sound',
   floatingWidgetTitle: 'Floating widget',

@@ -54,6 +54,12 @@ export function ftpLinkWithoutCredentials(raw: string): string {
   return raw.trim().replace(/^(ftps?:\/\/)[^@/?#]*@/i, '$1');
 }
 
+/** The link with a login in it, the way the engine takes one (it keeps it in memory only). */
+export function ftpLinkWithLogin(raw: string, login: { username: string; password: string }): string {
+  const user = `${encodeURIComponent(login.username)}:${encodeURIComponent(login.password)}@`;
+  return ftpLinkWithoutCredentials(raw).replace(/^(ftps?:\/\/)/i, (scheme) => scheme + user);
+}
+
 /** A title for an FTP file: its name without the extension. */
 export function ftpLinkTitle(raw: string): string {
   const parts = parseFtpLink(raw);

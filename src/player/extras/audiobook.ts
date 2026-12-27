@@ -7,13 +7,15 @@ import { fileTypeOf } from '@/files/engine/file-types';
 import { useDownloadsStore } from '@/store/downloads';
 
 import { knownDeviceVideo } from '../device-media';
+import { isStreamMediaId, knownRemoteStream, streamSongType } from '../remote-stream';
 import { getPlaybackExtras, usePlaybackExtras } from './playback-extras';
 
 export const AUDIOBOOK_JUMP_SECONDS = 30;
 
 type Rows = ReturnType<typeof useDownloadsStore.getState>;
 
-function isAudioIn(state: Rows, mediaId: string | null): boolean {
+export function isAudioIn(state: Rows, mediaId: string | null): boolean {
+  if (isStreamMediaId(mediaId)) return streamSongType(knownRemoteStream(mediaId)) != null;
   // A song the browser downloaded, or one made in Files.
   const file = mediaId ? knownDeviceVideo(mediaId) : null;
   if (file) return fileTypeOf(file.mimeType, file.title) === 'audio';

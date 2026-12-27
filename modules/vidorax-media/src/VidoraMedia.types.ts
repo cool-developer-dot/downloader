@@ -708,7 +708,7 @@ export interface EditRequest {
    * P12 adds `merge` (#682: the videos of `sourceIds` joined in order) and `speed` (#684: the video, or `startMs`–
    * `endMs`, at `speed`). Both re-encode the video (`video: 'h264'`).
    */
-  kind: 'trim' | 'mp4' | 'audio' | 'compress' | 'merge' | 'speed';
+  kind: 'trim' | 'mp4' | 'audio' | 'compress' | 'merge' | 'speed' | 'watermark';
   /** Trim only (ms). */
   startMs?: number | null;
   endMs?: number | null;
@@ -729,6 +729,12 @@ export interface EditRequest {
   sourceIds?: string[] | null;
   /** P12 Change speed only: 0.25–4, not 1. `startMs` / `endMs` give the part; both null for the whole video. */
   speed?: number | null;
+  /** Watermark (#683) only: the words (60 letters at most), where they stand and how big. */
+  watermarkText?: string | null;
+  watermarkPlace?: 'topLeft' | 'topRight' | 'center' | 'bottomLeft' | 'bottomRight' | null;
+  watermarkSize?: 'small' | 'medium' | 'large' | null;
+  /** A picture of the phone (content:// or file://) in place of the words. */
+  watermarkImage?: string | null;
 }
 
 /**
@@ -1366,6 +1372,20 @@ export interface VidoraMediaModuleApi {
    * and out (see src/downloads/watch/watch-core.ts). Missing on older native builds.
    */
   watchList?(): Promise<string>;
+  /** #913: takes a photo with the front camera and keeps it; false when none could be taken. */
+  takeWrongPinPhoto?(): Promise<boolean>;
+  /** Newest first. */
+  listWrongPinPhotos?(): Promise<{ uri: string; takenAt: number }[]>;
+  /** The photo of that time, or all of them. */
+  deleteWrongPinPhotos?(takenAt: number | null): Promise<void>;
+  /** #944 Watch Folder: the folder watched now, or null. */
+  getWatchedFolder?(): Promise<WatchedFolder | null>;
+  /**
+   * Copies every video and song that arrives in the folder from now on into the library. `treeUri` null: the phone's
+   * Downloads (its videos; ERR_STORAGE_PERMISSION without the videos permission).
+   */
+  watchFolder?(treeUri: string | null, label: string): Promise<WatchedFolder | null>;
+  stopWatchingFolder?(): Promise<void>;
   /** The link as JSON, or `full` / `unreachable`. */
   watchAdd?(url: string, kind: 'file' | 'page' | 'feed' | null, intervalHours: number, autoDownload: boolean): Promise<string>;
   watchUpdate?(id: string, intervalHours: number | null, autoDownload: boolean | null): Promise<string | null>;
@@ -1386,3 +1406,6 @@ export interface VidoraMediaModuleApi {
   /** #510: the download queue as a .json file through the share sheet (Quick Share, Bluetooth…). */
   shareQueueFile?(fileName: string, text: string): Promise<void>;
 }
+
+/** #944: `added` counts the files copied since watching began; `problem` is why it can't go on now. */
+export type WatchedFolder = { treeUri: string | null; label: string; added: number; problem: 'no_access' | 'no_space' | null };

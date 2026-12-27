@@ -14,7 +14,6 @@ import { getVaultPort, pickExportFolder } from '@/private-vault/vault-port';
 
 import {
   isMovedToPrivate,
-  isPrivateFolderItemId,
   isPrivatePlaybackUri,
   moveOutOfPrivate,
   type MoveOutResult,
@@ -66,4 +65,4 @@ export async function moveOutOfPrivateFolder(vaultId: string, known?: readonly V
   });
 }
 
-export { isMovedToPrivate, isPrivateFolderItemId, isPrivatePlaybackUri };
+export { isMovedToPrivate, isPrivatePlaybackUri };

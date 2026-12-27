@@ -11,10 +11,10 @@ export const guideInfoEn = {
   incognitoTheme: 'Incognito tabs always use dark colors, so you can tell them from your normal tabs. This can’t be turned off.',
   incognitoThemeValue: 'Dark',
   phoneManager:
-    'VidoraX never stores website passwords. Your phone’s password manager (for example Google Password Manager) fills, checks and saves sign-ins on pages you open in VidoraX. It asks for your fingerprint or PIN itself.',
+    'VidoraX does not store the passwords of pages. Your phone’s password manager (for example Google Password Manager) fills, checks and saves sign-ins on pages you open in VidoraX. It asks for your fingerprint or PIN itself.',
   phoneManagerValue: 'Your phone',
   payment: 'Cards are filled by your phone’s autofill service (for example Google). VidoraX never sees or stores card numbers.',
-  neverSave: 'There is nothing to leave out: VidoraX never saves passwords. Your phone’s password manager has its own list of sites it never saves for.',
+  neverSave: 'There is nothing to leave out: VidoraX never saves the passwords of pages. Your phone’s password manager has its own list of sites it never saves for.',
   fileUpload: 'When a website asks for a file, VidoraX opens Android’s file picker. Choose one or more files and they are sent to that website only.',
   cameraUpload: 'When a website asks for a photo or video, choose Camera in the picker to take one on the spot and send it to that website.',
   searchWidget: 'A search box for your phone’s home screen: hold an empty place on the home screen, choose Widgets, find VidoraX and drag “Search” out. A tap on it opens a new tab ready to type.',

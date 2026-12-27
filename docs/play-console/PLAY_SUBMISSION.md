@@ -142,6 +142,11 @@ party ("data transferred to a device the user controls is not collection"). The 
 announces titles to, apps on the same phone, and only once the user allows it.
 Privacy policy: the "Remote control and other apps" section (`src/legal/privacy-content.ts`).
 
+Next version (after 1.3.4): still **nothing collected**. The FTP server is the same case as Remote control (the user's own
+computer on their own Wi-Fi, with a password shown on the phone). Wrong-PIN photos (camera) and saved download logins stay
+on the phone and are not in any backup. The privacy policy names all three; **the policy on the website must get the same
+sentences before the release** (`remoteControl.privacyP4`, `filesGuide.selfiePrivacy`, `downloadSignIn.policy`).
+
 ## Permission declarations
 
 ### A. Photo and video permissions (`READ_MEDIA_VIDEO`, `READ_MEDIA_VISUAL_USER_SELECTED`)
@@ -318,6 +323,8 @@ Checked against every permission in the final merged manifest:
 | `content`/`file` VIEW intent filters for `video/*` and `audio/*` ("Open with VidoraX", F16) | No |
 | P8 `content` VIEW/SEND intent filters for `application/zip` ("Extract archive", #407: videos and subtitles go into the library; nothing is installed or run) | No |
 | P6 Remote control: a LAN-only web server inside the app (NanoHTTPD), started by the user, using the existing `INTERNET` / `ACCESS_NETWORK_STATE`; no new permission and no new foreground-service type (it runs only while the app is open or the existing `dataSync` download runner is up) | No |
+| `CAMERA` (next version, #913 Intruder Selfie: one front-camera photo when a wrong PIN is typed, off by default; asked for when it is turned on, after a screen that says what it does) with `uses-feature … required=false`, so no phone is left out | No form, but a dangerous permission: the listing and the privacy policy must say what it is for |
+| Home-screen music widget, FTP server on the phone's Wi-Fi (read-only, off by default), non-exported provider for home-network media (next version) | No |
 | P6 exported broadcast receiver `AutomationReceiver` (`com.vidorax.action.ADD_DOWNLOAD` / `PAUSE_ALL` / `RESUME_ALL`), ignored unless the user turns on "Allow other apps to control downloads" (off by default) | No |
 
 Not present (the ones that *would* need forms): `QUERY_ALL_PACKAGES`, `MANAGE_EXTERNAL_STORAGE`,

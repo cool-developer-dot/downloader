@@ -5,7 +5,7 @@
 
 import { PlaybackError } from './errors';
 import { assertSafeMediaId } from './media-id';
-import { isStreamMediaId, type RemoteStream } from './remote-stream';
+import { isStreamMediaId, streamSongType, type RemoteStream } from './remote-stream';
 import type { PlaybackSource } from './types';
 
 export type LocalPlaybackRecord = {
@@ -146,7 +146,7 @@ export async function resolvePlaybackSource(
       mediaId,
       uri: stream.uri,
       displayName: stream.title,
-      mimeType: null,
+      mimeType: streamSongType(stream),
       headers: stream.headers,
       contentType: stream.contentType,
       artworkUrl: stream.thumbnailUrl,

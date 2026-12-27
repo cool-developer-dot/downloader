@@ -6,9 +6,11 @@
 
 import type { VideoPlayer } from 'expo-video';
 
-import { getVidoraPlayer, type AudioEffectsInfo, type PlayingVideoSize } from '@modules/vidorax-media';
+import { getVidoraPlayer, type AudioEffectsInfo, type MusicWidgetSong, type PlayingVideoSize } from '@modules/vidorax-media';
 
 import { playerLog } from '../diagnostics';
+import { nowPlayingMetadata } from '../now-playing';
+import type { PlaybackSource } from '../types';
 
 function warn(call: string, error: unknown): void {
   playerLog('player.engine_call_failed', { call, message: error instanceof Error ? error.message : String(error) }, 'warn');
@@ -70,6 +72,41 @@ export function subscribeQueueCommands(listener: (command: 'next' | 'previous') 
       listener(event.command);
     }
   });
+  return () => subscription.remove();
+}
+
+/** #642: the song behind the one that plays (null takes it out); whether one waits now. */
+export async function applyGaplessNext(player: VideoPlayer, source: PlaybackSource | null): Promise<boolean> {
+  const native = nativeFor(player);
+  if (!native) {
+    return false;
+  }
+  try {
+    return await native.setGaplessNext(
+      player,
+      source ? { uri: source.uri, contentType: 'auto', metadata: nowPlayingMetadata(source.mediaId, source.displayName, source.artworkUrl) } : null,
+      source?.mediaId ?? null,
+    );
+  } catch (error) {
+    warn('setGaplessNext', error);
+    return false;
+  }
+}
+
+/** #660: the song on the music widget; null for both once none is open. Builds without the widget ignore it. */
+export function applyMusicWidget(player: VideoPlayer | null, song: MusicWidgetSong | null): void {
+  void getVidoraPlayer()
+    ?.setMusicWidget?.(player, song)
+    ?.catch((error: unknown) => warn('setMusicWidget', error));
+}
+
+/** #642: a player went on to its waiting song. Returns the unsubscribe. */
+export function subscribeGaplessAdvance(listener: (mediaId: string) => void): () => void {
+  const native = getVidoraPlayer();
+  if (!native) {
+    return () => undefined;
+  }
+  const subscription = native.addListener('onGaplessAdvance', (event) => listener(event.mediaId));
   return () => subscription.remove();
 }
 

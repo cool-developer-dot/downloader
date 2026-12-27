@@ -13,6 +13,8 @@
  * temporary profile) in the 4-argument createViewInstance and hands it to beforeWebViewSetup; without the prop
  * nothing changes. The prop is declared in the component's codegen spec (src/RNCWebViewNativeComponent.ts): the new
  * architecture drops undeclared props before they reach native code.
+ * #913: the app holds the camera permission for its wrong-PIN photo. A page still never gets the camera, and a page's
+ * file field asks for the permission before it offers the phone's camera app (Android wants it once it is declared).
  *
  * Runs at postinstall and is idempotent. Every edit is an exact text replacement: when an anchor is missing, for example
  * after upgrading react-native-webview, it exits non-zero rather than shipping a browser without media detection.
@@ -30,6 +32,8 @@ const CLIENT = 'RNCWebViewClient.java';
 const MANAGER = 'RNCWebViewManagerImpl.kt';
 const VIEW = 'RNCWebView.java';
 const HOOKS = 'RNCWebViewHooks.java';
+const CHROME = 'RNCWebChromeClient.java';
+const PICKER = 'RNCWebViewModuleImpl.java';
 // B11: the new-architecture view manager (the app builds with newArchEnabled=true).
 const NEWARCH_DIR = path.join('android', 'src', 'newarch', 'com', 'reactnativecommunity', 'webview');
 const NEWARCH_MANAGER = 'RNCWebViewManager.java';
@@ -517,6 +521,64 @@ const EDITS = {
 `,
     },
   ],
+  [CHROME]: [
+    {
+      name: 'never give a page the camera (#913)',
+      from: `                androidPermission = Manifest.permission.CAMERA;
+`,
+      to: `                // VidoraX's camera permission is for its own wrong-PIN photo.
+                continue;
+`,
+    },
+  ],
+  [PICKER]: [
+    {
+      name: 'ask for the camera when a page wants a photo or video (#913)',
+      from: `        mFilePathCallback = callback;
+        Activity activity = mContext.getCurrentActivity();
+
+        ArrayList<Parcelable> extraIntents = new ArrayList<>();
+        Intent photoIntent = null;
+`,
+      to: `        mFilePathCallback = callback;
+        Activity activity = mContext.getCurrentActivity();
+
+        String[] wantedTypes = getAcceptedMimeType(acceptTypes);
+        boolean wantsCamera = isCaptureEnabled || arrayContainsString(wantedTypes, MimeType.IMAGE.value) || arrayContainsString(wantedTypes, MimeType.VIDEO.value);
+        if (wantsCamera && !mCameraAsked && needsCameraPermission()) {
+            mCameraAsked = true;
+            getPermissionAwareActivity().requestPermissions(new String[]{Manifest.permission.CAMERA}, CAMERA_PERMISSION_REQUEST, (requestCode, permissions, grantResults) -> {
+                if (requestCode != CAMERA_PERMISSION_REQUEST) {
+                    return false;
+                }
+                startPhotoPickerIntent(acceptTypes, allowMultiple, callback, isCaptureEnabled);
+                mCameraAsked = false;
+                return true;
+            });
+            return true;
+        }
+
+        ArrayList<Parcelable> extraIntents = new ArrayList<>();
+        Intent photoIntent = null;
+`,
+    },
+    {
+      name: 'offer the files when the camera may not be used (#913)',
+      from: `        if (isCaptureEnabled) {
+            chooserIntent = photoIntent;`,
+      to: `        if (isCaptureEnabled && photoIntent != null) {
+            chooserIntent = photoIntent;`,
+    },
+    {
+      name: 'the state of that question (#913)',
+      from: `    public static final int FILE_DOWNLOAD_PERMISSION_REQUEST = 1;
+`,
+      to: `    public static final int FILE_DOWNLOAD_PERMISSION_REQUEST = 1;
+    private static final int CAMERA_PERMISSION_REQUEST = 913;
+    private boolean mCameraAsked = false;
+`,
+    },
+  ],
   [VIEW]: [
     {
       // View.post keeps the message until the view is on the window again, so a page under another screen never answered.
@@ -593,7 +655,7 @@ function patchReactNativeWebView(packageDir) {
   const version = readPackageVersion(packageDir);
   const sourceDir = path.join(packageDir, SOURCE_DIR);
 
-  const results = [CLIENT, MANAGER, VIEW].map((name) => {
+  const results = [CLIENT, MANAGER, VIEW, CHROME, PICKER].map((name) => {
     const file = path.join(sourceDir, name);
     if (!fs.existsSync(file)) {
       throw new Error(`${name} not found in ${sourceDir} (react-native-webview ${version}).`);

@@ -1,4 +1,5 @@
-import { memo, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { memo, useCallback, useState } from 'react';
 import { View } from 'react-native';
 
 import { SectionSheet } from '@/browser/settings-screens/SectionSheet';
@@ -16,6 +17,7 @@ import { filesExtras, ROOT_FOLDER } from '@/files/ui/files-extras';
 import { GuideScreen, useGuideInfo, useGuideSwitches, type GuideBindings, type GuideExtra } from '@/guide';
 import { intlLocaleForLanguage, useTranslation } from '@/localization';
 import { navigation, routePaths } from '@/navigation';
+import { refreshFtp, useFtpStore } from '@/remote/ftp-server';
 import { sendToComputer } from '@/remote/remote-control';
 import { useQueueBackup } from '@/screens/download-history/useQueueBackup';
 import { announce, announceShare } from '@/screens/files/announce';
@@ -31,6 +33,7 @@ import { backupIsDue } from './backup-plan';
 import { BackupPreviewModal } from './BackupPreviewModal';
 import { lastBackupLabel } from './backup-screen-model';
 import { useBrowserData } from './use-browser-data';
+import { FtpSheet, SpeedSheet } from './TransferSheets';
 import { useFullBackup } from './useFullBackup';
 import { useSettingsBackupReset } from './useSettingsBackupReset';
 
@@ -41,7 +44,8 @@ const onComputer = (file: FileEntry) => isLibraryFileId(file.id);
 /**
  * Guide screen 62 "Backup & sync": the Last backup card, then Backup, Download queue, Sync and Send / transfer. Every
  * backup is a file in a folder the user chooses and is read back by the same Restore, whichever part it holds; sending
- * goes through Android's own share sheet or VidoraX's page on the Wi-Fi (Remote control). There is no server.
+ * goes through Android's own share sheet, VidoraX's page on the Wi-Fi (Remote control) or the phone's own FTP server.
+ * Nothing goes to a server of ours.
  */
 export const BackupScreen = memo(function BackupScreen() {
   const { t, language } = useTranslation();
@@ -55,6 +59,9 @@ export const BackupScreen = memo(function BackupScreen() {
   const [busy, setBusy] = useState(false);
   const [menu, setMenu] = useState<{ title: string; actions: ActionSheetItem[] } | null>(null);
   const [cloud, setCloud] = useState(false);
+  const [transfer, setTransfer] = useState<'ftp' | 'speed' | null>(null);
+  const ftpOn = useFtpStore((state) => state.status.running);
+  useFocusEffect(useCallback(() => void refreshFtp(), []));
   // Android can take the folder back (a card taken out, a folder removed): say so instead of failing quietly every week.
   const [missed] = useState(() => backupIsDue(useBackupPlan.getState(), Date.now() - DAY));
   const lastLabel = lastBackupLabel(last, new Date(), intlLocaleForLanguage(language));
@@ -177,7 +184,9 @@ export const BackupScreen = memo(function BackupScreen() {
     f884: share('f884'),
     f885: { onPress: info('f885', 'settingsGuide.hotspotText', { label: 'settingsGuide.pickAFile', run: run(shareOnWifi(t('guide.f885'))) }) },
     f886: { onPress: openRemoteControl },
+    f887: { onPress: () => setTransfer('ftp'), selected: ftpOn },
     f888: { onPress: run(shareOnWifi(t('guide.f888'))) },
+    f889: { onPress: () => setTransfer('speed') },
     f890: { onPress: () => navigation.push(routePaths.filesLog) },
     f892: share('f892'),
     f893: { onPress: run(shareFolder) },
@@ -208,6 +217,8 @@ export const BackupScreen = memo(function BackupScreen() {
       <SectionSheet visible={cloud} title={t('guide.xAutoUpload')} onClose={() => setCloud(false)} testID="backup-cloud-sheet">
         <CloudSettingsSection index={0} />
       </SectionSheet>
+      <FtpSheet visible={transfer === 'ftp'} onClose={() => setTransfer(null)} />
+      <SpeedSheet visible={transfer === 'speed'} onClose={() => setTransfer(null)} onFtp={() => setTransfer('ftp')} />
       <ConfirmModal
         visible={summary != null}
         variant={summary?.fileError ? 'error' : 'success'}

@@ -72,7 +72,7 @@ internal object LanAddress {
 }
 
 /** Whether VidoraX has a started activity; the server must not outlive the app unless downloads keep it up. */
-private object AppVisibility : Application.ActivityLifecycleCallbacks {
+internal object AppVisibility : Application.ActivityLifecycleCallbacks {
   private var installed = false
   private var started = 0
 

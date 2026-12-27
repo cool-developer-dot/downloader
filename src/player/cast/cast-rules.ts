@@ -2,8 +2,9 @@
  * P13 #667: what may be cast. Pure, so it is unit tested; the native side refuses the same files again
  * (cast/CastSources.kt).
  *
- * - **Private Folder videos are never cast**, however the Player got them: a vault item's id, the vault's decrypted
- *   playback file, or a library video moved to Private in this run.
+ * - **Private Folder videos are never cast**, however the Player got them: the vault's decrypted playback file, or a
+ *   library video moved to Private in this run. Never by the look of an id: the library's ids and the vault's are both
+ *   random UUIDs, so that test once refused every downloaded video.
  * - **A download still in progress** (play while downloading) waits: its file is still growing.
  * - **Online streams:** the TV opens the stream's own URL. One that needs the page's request headers (cookies, a
  *   referrer) can't be opened by a receiver; sending them would mean changing Faran's stream files (P14) to add a
@@ -12,7 +13,7 @@
  */
 
 import { isMovedToPrivate } from '@/privacy/private-media-guard';
-import { isPrivateFolderItemId, isPrivatePlaybackUri } from '@/privacy/private-folder';
+import { isPrivatePlaybackUri } from '@/privacy/private-folder';
 
 export type CastBlockReason = 'private' | 'still_downloading' | 'stream_unsupported' | 'not_castable';
 
@@ -30,7 +31,7 @@ const LOCAL = /^(file|content):\/\//i;
 
 export function castBlockReason(candidate: CastCandidate): CastBlockReason | null {
   const { mediaId, uri } = candidate;
-  if (isPrivateFolderItemId(mediaId) || isMovedToPrivate(mediaId) || isPrivatePlaybackUri(uri)) {
+  if (isMovedToPrivate(mediaId) || isPrivatePlaybackUri(uri)) {
     return 'private';
   }
   if (!uri) {

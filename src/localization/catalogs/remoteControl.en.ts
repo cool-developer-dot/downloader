@@ -67,4 +67,6 @@ export const remoteControlEn = {
     'Nothing goes through the internet or any server of ours: the page and its data travel only between your phone and the paired device on your own network. Links added this way are checked on your phone like a pasted link.',
   privacyP3:
     'If you allow other apps to control downloads (off by default), apps such as Tasker can add links, pause or resume all downloads, and receive a notice with the title of a finished download.',
+  privacyP4:
+    'The FTP server (off until you turn it on) shows the files of VidoraX to a computer on your own Wi-Fi that types the name and password on your phone’s screen. The computer can look and copy, not change. Private, locked and hidden files are never shown.',
 };

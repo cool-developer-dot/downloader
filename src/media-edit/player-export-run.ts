@@ -24,6 +24,7 @@ import {
   speedRequest,
   type SpeedAvailability,
 } from './speed-plan';
+import { watermarkAvailability, watermarkEstimateBytes, watermarkRequest, type WatermarkAvailability, type WatermarkChoice } from './watermark-plan';
 
 export type PlayerExportInput =
   /** A GIF of the playing library video. */
@@ -31,9 +32,10 @@ export type PlayerExportInput =
   /** `ids` in order; `id` (the video playing, the one it starts from) is one of them. */
   | { kind: 'merge'; id: string; ids: readonly string[] }
   /** `part` null: the whole video. */
-  | { kind: 'speed'; id: string; speed: number; part: TrimRange | null };
+  | { kind: 'speed'; id: string; speed: number; part: TrimRange | null }
+  | { kind: 'watermark'; id: string; choice: WatermarkChoice };
 
-export type PlayerExportRefusal = Exclude<GifAvailability | MergeAvailability | SpeedAvailability, 'ok'>;
+export type PlayerExportRefusal = Exclude<GifAvailability | MergeAvailability | SpeedAvailability | WatermarkAvailability, 'ok'>;
 
 export type PlayerExportOutcome =
   /** No native export in this build. */
@@ -153,6 +155,14 @@ async function prepare(
       start: (job) => job.start(request),
     };
   }
+  if (input.kind === 'watermark') {
+    const availability = watermarkAvailability(source, input.choice);
+    if (availability !== 'ok') {
+      return refused({ kind: 'not-possible', reason: availability });
+    }
+    const request = watermarkRequest(source, input.choice, editOutputTitle(source.title, deps.outputLabel(input)));
+    return { kind: 'ready', neededBytes: watermarkEstimateBytes(source), sourceId: source.id, start: (job) => job.start(request) };
+  }
   const availability = gifAvailability(source);
   const preview = availability === 'ok' ? gifPreview(source, input.choice) : null;
   const request = preview
@@ -199,6 +209,9 @@ export function playerExportRefusal(kind: PlayerExportInput['kind'], source: Lib
   if (isAudioOnlySource(source)) {
     return 'audio-source';
   }
+  if (kind === 'watermark') {
+    return source.durationMs ? null : 'no-duration';
+  }
   return isMergeCandidate(source) ? null : 'no-duration';
 }
 
@@ -234,6 +247,7 @@ const REFUSAL_KEYS: Record<PlayerExportRefusal, TranslationKey> = {
   'too-many': 'videoPlayer.mergeTooMany',
   duplicate: 'videoPlayer.mergeDuplicate',
   'bad-speed': 'videoPlayer.speedInvalid',
+  'no-text': 'videoPlayer.watermarkNoText',
 };
 
 const FAILURE_KEYS: Record<EditFailure, TranslationKey> = {

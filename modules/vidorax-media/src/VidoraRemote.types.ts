@@ -56,6 +56,24 @@ export type SentToComputerItem = {
   sentAt: number;
 };
 
+/** #887: a file for the FTP server, at `uri` in VidoraX or with its `downloadId` in Android's Downloads. */
+export type FtpEntry = { folder: string; name: string; uri?: string; downloadId?: string; size: number; modifiedAt: number };
+
+/** #887 the FTP server, and #889 what goes to other devices now, over it or over the Remote control page. */
+export type FtpStatus = {
+  running: boolean;
+  url: string | null;
+  user: string | null;
+  password: string | null;
+  files: number;
+  computers: number;
+  stopReason: RemoteStopReason | null;
+  speedBps: number;
+  bytesSent: number;
+  filesSent: number;
+  sending: { name: string; sent: number; size: number }[];
+};
+
 export type VidoraRemoteEvents = {
   onRemoteStatus: (status: RemoteStatus) => void;
   onLinkRequest: (request: RemoteLinkRequest) => void;
@@ -81,6 +99,12 @@ export type VidoraRemoteModuleApi = {
   listSentToComputer(): Promise<SentToComputerItem[]>;
   removeSentToComputer(id: string): Promise<boolean>;
   clearSentToComputer(): Promise<void>;
+  getFtpStatus?(): Promise<FtpStatus>;
+  /** What the FTP server shows, from now on; `folders` are full paths (`Movies/Old`). */
+  showOnFtp?(files: FtpEntry[], folders: string[]): Promise<void>;
+  /** Rejects with ERR_NO_WIFI off Wi-Fi, ERR_FTP_START when no port opens. */
+  startFtpServer?(): Promise<FtpStatus>;
+  stopFtpServer?(): Promise<FtpStatus>;
   getAllowOtherApps(): Promise<boolean>;
   setAllowOtherApps(allowed: boolean): Promise<void>;
 };

@@ -109,12 +109,35 @@ export async function folderPath(folderId: string): Promise<FolderEntry[]> {
   return folderPathOf(folderId, indexFolders(folders));
 }
 
-export async function fullPathOf(itemId: string): Promise<{ appPath: string; publicCopies: string[] } | null> {
-  if (isLocalFileId(itemId)) {
-    const file = localFile(itemId);
-    return file ? { appPath: decodeURIComponent(file.uri.replace(/^file:\/\//, '')), publicCopies: [] } : null;
+function plainPath(uri: string): string {
+  const path = uri.replace(/^file:\/\//, '');
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
   }
-  const appPath = getInternalPlaybackUri(itemId);
+}
+
+/**
+ * Where these files are on the phone, by id. The library's own list knows an address only once a library screen was
+ * opened in this run, so the engine is asked too.
+ */
+export async function filePathsOf(itemIds: readonly string[]): Promise<Map<string, string>> {
+  const paths = new Map<string, string>();
+  const unknown: string[] = [];
+  for (const id of itemIds) {
+    const uri = isLocalFileId(id) ? localFile(id)?.uri : getInternalPlaybackUri(id);
+    if (uri) paths.set(id, plainPath(uri));
+    else unknown.push(id);
+  }
+  if (unknown.length > 0) {
+    for (const item of (await getV2Engine()?.getLibraryItems(unknown)) ?? []) paths.set(item.id, plainPath(item.fileUri));
+  }
+  return paths;
+}
+
+export async function fullPathOf(itemId: string): Promise<{ appPath: string; publicCopies: string[] } | null> {
+  const appPath = (await filePathsOf([itemId])).get(itemId);
   if (!appPath) {
     return null;
   }

@@ -109,7 +109,9 @@ export async function removeFolder(treeUri: string): Promise<void> {
   useAddedFoldersStore.setState((state) => ({ folders: state.folders.filter((f) => f.treeUri !== treeUri) }));
   clearListings();
   const saveTree = getSaveLocationSettings().treeUri?.replace(/\/+$/, '') ?? null;
-  if (saveTree !== treeUri.replace(/\/+$/, '')) {
+  // #944: a folder being watched keeps its grant too.
+  const watched = await getVidoraMedia().getWatchedFolder?.().catch(() => null);
+  if (saveTree !== treeUri.replace(/\/+$/, '') && watched?.treeUri !== treeUri) {
     await getTreeExportPort()?.releaseFolderAccess(treeUri).catch(() => undefined);
   }
 }

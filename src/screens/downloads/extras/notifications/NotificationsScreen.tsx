@@ -13,6 +13,8 @@ import {
   useSettingsStore,
 } from '@/store/settings';
 
+import { getVidoraPlayer } from '@modules/vidorax-media';
+
 import { fraction, joinDots } from '../shared/format';
 import { toast } from '../shared/toast';
 import { explainFloatingWidget } from '../shared/floating-widget';
@@ -38,6 +40,12 @@ export const NotificationsScreen = memo(function NotificationsScreen() {
   const addWidget = useCallback(() => {
     toast(t('lightNotifications.addWidgetFromLauncher'));
   }, [t]);
+
+  /** Android asks where to put it; a launcher without that question gets the words instead. */
+  const addMusicWidget = async () => {
+    const asked = await Promise.resolve(getVidoraPlayer()?.addMusicWidget?.()).catch(() => false);
+    if (!asked) toast(t('lightNotifications.musicWidgetFromLauncher'));
+  };
 
   const update = useSettingsStore.getState().updateSetting;
   const percent = active ? Math.round(fraction(active.progress) * 100) : null;
@@ -66,6 +74,7 @@ export const NotificationsScreen = memo(function NotificationsScreen() {
     },
     f457: { value: silent, onChange: (value) => update('notificationSilent', value), testID: 'notifications-silent' },
     f456: { onPress: info('f456', 'lightNotifications.addWidgetFromLauncher'), testID: 'notifications-widget' },
+    f660: { onPress: () => void addMusicWidget(), testID: 'notifications-music-widget' },
     xFloatingWidget: { onPress: () => explainFloatingWidget(addWidget), testID: 'notifications-floating' },
   };
 

@@ -47,11 +47,6 @@ export function canMoveMediaToPrivate(target: PrivateMoveCandidate): boolean {
   );
 }
 
-/** A vault item's id (the vault's own random id, never a library id). */
-export function isPrivateFolderItemId(value: unknown): value is string {
-  return isVaultId(value);
-}
-
 /** The decrypted temporary file of a private video being played (the only private file a player is ever given). */
 export function isPrivatePlaybackUri(uri: string | null | undefined): boolean {
   return typeof uri === 'string' && isVaultPlaybackUri(uri);

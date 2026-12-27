@@ -112,6 +112,8 @@ class VidoraMediaModule : Module() {
       }
       // #362: a force-stop drops scheduled jobs; watched links get their hourly check back at the next start.
       media.scope.launch { runCatching { com.vidorax.media.watch.Watches.schedule(context) } }
+      // #944: the watched folder, and what came into it while VidoraX was closed.
+      media.scope.launch { runCatching { com.vidorax.media.watch.FolderWatch.resume(context) } }
       // This scope ends with the JavaScript runtime, so a reload never leaves a second set of forwarders behind.
       val events = appContext.backgroundCoroutineScope
       events.launch { media.library.changes.collect { sendEvent(ON_LIBRARY_CHANGE, it.toJs()) } }
@@ -124,6 +126,7 @@ class VidoraMediaModule : Module() {
 
     // Lifecycle observers are main-thread only; this callback can also run while the module is created from JS.
     OnActivityEntersForeground {
+      runCatching { com.vidorax.media.watch.FolderWatch.resume(context) }
       mainHandler.post { activityVisibility.attach(appContext.currentActivity) }
     }
 
@@ -186,6 +189,30 @@ class VidoraMediaModule : Module() {
     }
 
     // The app's "Download notifications" setting for the native runner (kept, so it holds before JavaScript runs)
+
+    // #913 Intruder Selfie: a photo with the front camera after a wrong PIN, kept for the owner only.
+    AsyncFunction("takeWrongPinPhoto") Coroutine { ->
+      val jpeg = com.vidorax.media.security.FrontCamera.photo(context)
+      if (jpeg != null) withContext(Dispatchers.IO) { com.vidorax.media.security.WrongPinPhotos.of(context).save(jpeg, System.currentTimeMillis()) }
+      jpeg != null
+    }
+
+    AsyncFunction("listWrongPinPhotos") { ->
+      com.vidorax.media.security.WrongPinPhotos.of(context).list()
+        .map { mapOf("uri" to android.net.Uri.fromFile(it.file).toString(), "takenAt" to it.takenAt.toDouble()) }
+    }
+
+    AsyncFunction("deleteWrongPinPhotos") { takenAt: Double? -> com.vidorax.media.security.WrongPinPhotos.of(context).delete(takenAt?.toLong()) }
+
+    // #944 Watch Folder: a picked folder (null: the phone's Downloads) whose new videos and songs join the library.
+    AsyncFunction("getWatchedFolder") { -> com.vidorax.media.watch.FolderWatch.status(context) }
+
+    AsyncFunction("watchFolder") Coroutine { treeUri: String?, label: String ->
+      com.vidorax.media.watch.FolderWatch.begin(context, com.vidorax.media.watch.FolderWatch.requireTree(treeUri), label)
+      com.vidorax.media.watch.FolderWatch.status(context)
+    }
+
+    AsyncFunction("stopWatchingFolder") { -> com.vidorax.media.watch.FolderWatch.end(context) }
 
     // #362 Link Polling, #504 Update Detection, #363 RSS: watched links and feeds (JSON in, JSON out).
     AsyncFunction("watchList") { -> com.vidorax.media.watch.Watches.listJson(context) }

@@ -54,7 +54,7 @@ class EditCancelledException : CodedException("ERR_EDIT_CANCELLED", "The edit wa
 
 /** P10 adds COMPRESS (#680): an MP4 with the video re-encoded smaller ([CompressPlan]). */
 // P12 adds MERGE (#682: library videos joined, [MergePlan]) and SPEED (#684: faster or slower, [SpeedPlan]).
-internal enum class EditKind(val wire: String) { TRIM("trim"), MP4("mp4"), AUDIO("audio"), COMPRESS("compress"), MERGE("merge"), SPEED("speed") }
+internal enum class EditKind(val wire: String) { TRIM("trim"), MP4("mp4"), AUDIO("audio"), COMPRESS("compress"), MERGE("merge"), SPEED("speed"), WATERMARK("watermark") }
 
 /** How one track goes into the output: copied as it is (transmuxed), re-encoded, or left out. */
 internal enum class TrackPlan(val wire: String) { COPY("copy"), H264("h264"), AAC("aac"), DROP("drop") }
@@ -75,6 +75,8 @@ internal data class EditRequest(
   val merge: MergeSettings? = null,
   /** P12 SPEED only: the speed and the part. */
   val speed: SpeedSettings? = null,
+  /** WATERMARK only: the words, their place and size. */
+  val watermark: WatermarkSettings? = null,
 ) {
   /** A trim, or the audio cutter (#652): audio only, of the part between `startMs` and `endMs`. */
   val clips: Boolean get() = kind == EditKind.TRIM || (kind == EditKind.AUDIO && endMs != null)
@@ -97,6 +99,12 @@ data class EditRequestRecord(
   @Field val sourceIds: List<String>? = null,
   /** P12 SPEED only (src/media-edit/speed-plan.ts): 0.25–4, not 1. The part is `startMs`–`endMs` (both null: all). */
   @Field val speed: Double? = null,
+  /** WATERMARK only (src/media-edit/watermark-plan.ts). */
+  @Field val watermarkText: String? = null,
+  @Field val watermarkPlace: String? = null,
+  @Field val watermarkSize: String? = null,
+  /** The logo's uri; null for words. */
+  @Field val watermarkImage: String? = null,
 ) : Record {
   internal fun toModel(): EditRequest {
     val editKind = EditKind.values().firstOrNull { it.wire == kind } ?: throw InvalidRequestException("Unknown edit $kind")
@@ -111,7 +119,7 @@ data class EditRequestRecord(
     if (editKind == EditKind.COMPRESS && videoPlan != TrackPlan.H264) throw InvalidRequestException("Compress re-encodes the video")
     val compressSettings = if (editKind == EditKind.COMPRESS) CompressPlan.settings(videoBitrate, maxShortSide) else null
     // P12 MERGE and SPEED re-encode the video (a sequence of several videos; new timestamps).
-    if ((editKind == EditKind.MERGE || editKind == EditKind.SPEED) && videoPlan != TrackPlan.H264) {
+    if ((editKind == EditKind.MERGE || editKind == EditKind.SPEED || editKind == EditKind.WATERMARK) && videoPlan != TrackPlan.H264) {
       throw InvalidRequestException("This edit re-encodes the video")
     }
     val mergeSettings = if (editKind == EditKind.MERGE) MergePlan.settings(sourceId, sourceIds) else null
@@ -128,6 +136,7 @@ data class EditRequestRecord(
       compress = compressSettings,
       merge = mergeSettings,
       speed = speedSettings,
+      watermark = if (editKind == EditKind.WATERMARK) WatermarkPlan.settings(watermarkText, watermarkPlace, watermarkSize, watermarkImage) else null,
     )
   }
 }
@@ -145,6 +154,7 @@ data class EditRequestRecord(
  * P10 Compress video (#680) is one more kind, run the same way; [CompressPlan] holds what it changes.
  * P12 Merge videos (#682) and Change speed (#684) are two more ([MergePlan], [SpeedPlan]); Create GIF (#676) runs
  * under the same lock, progress and Cancel through [gif], but makes a Gallery image instead of a library item.
+ * Watermark (#683) is one more ([WatermarkPlan]).
  */
 @OptIn(UnstableApi::class)
 internal class MediaEditor(
@@ -420,13 +430,15 @@ internal class MediaEditor(
             val merge = plan.merge
             if (merge != null) {
               built.start(MergePlan.composition(merge, keepAudio = merge.hasAudio && request.audio != TrackPlan.DROP), output.path)
+            } else if (request.watermark != null) {
+              built.start(WatermarkPlan.composition(editedItem(source, request, plan)), output.path)
             } else {
               built.start(editedItem(source, request, plan), output.path)
             }
             handler.postDelayed(poll, PROGRESS_POLL_MS)
           } catch (e: Exception) {
             output.delete()
-            if (continuation.isActive) continuation.resumeWithException(StorageException("The edit could not start", e))
+            if (continuation.isActive) continuation.resumeWithException(e as? CodedException ?: StorageException("The edit could not start", e))
           }
         }
         continuation.invokeOnCancellation {
@@ -464,6 +476,7 @@ internal class MediaEditor(
       .setRemoveAudio(request.audio == TrackPlan.DROP)
       // P10 COMPRESS: scaled down (never up) when the video is bigger than asked.
       .apply { request.compress?.let { setEffects(CompressPlan.effects(it, source.width, source.height)) } }
+      .apply { request.watermark?.let { setEffects(WatermarkPlan.effects(context, it)) } }
       // P12 SPEED: Transformer's own speed change (picture and sound), frames over 60 fps dropped ([SpeedPlan]).
       .apply {
         request.speed?.let {

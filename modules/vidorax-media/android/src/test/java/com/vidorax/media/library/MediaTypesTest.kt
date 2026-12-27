@@ -57,6 +57,9 @@ class MediaTypesTest {
     assertEquals("webm", MediaTypes.forMimeType("Video/WebM; codecs=\"vp9, opus\"")?.extension)
     assertEquals("ts", MediaTypes.forMimeType("video/mp2ts")?.extension)
     assertTrue(MediaTypes.forMimeType("audio/mp4")!!.isAudioOnly)
+    // Songs of the phone, as Android names them.
+    for (type in listOf("audio/flac", "audio/x-flac", "audio/opus", "audio/x-wav")) assertTrue(type, MediaTypes.forMimeType(type)!!.isAudioOnly)
+    assertEquals("audio/flac", MediaTypes.forFileName("Song.FLAC")?.mimeType)
     assertNull(MediaTypes.forMimeType("text/html"))
   }
 

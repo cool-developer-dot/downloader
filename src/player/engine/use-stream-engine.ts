@@ -62,6 +62,8 @@ export function useStreamEngine(input: {
 }): StreamEngine {
   const { t, player, mediaId, isReady, isPlaying, leaveToDownloads } = input;
   const isStream = isStreamMediaId(mediaId);
+  // #665: a file of a home media server has one quality and no web address to download.
+  const isHomeFile = isStream && knownRemoteStream(mediaId)?.uri.startsWith('content://') === true;
   const streamQuality = useStreamQuality();
   const savesPower = usePlayerSavesPower();
 
@@ -118,10 +120,10 @@ export function useStreamEngine(input: {
   const cap = streamCapLabel(t, streamQuality);
   const option = useMemo(
     () =>
-      isStream
+      isStream && !isHomeFile
         ? { qualityLabel: now ? t('playerEngine.streamQualityNow', { cap, quality: now }) : cap, openQuality, download }
         : null,
-    [cap, download, isStream, now, openQuality, t],
+    [cap, download, isHomeFile, isStream, now, openQuality, t],
   );
   const sheet = useMemo(
     () => ({ visible: sheetOpen, selected: streamQuality, select, close }),
@@ -129,6 +131,6 @@ export function useStreamEngine(input: {
   );
 
   // #699: while the phone saves power, streams stay at the data saver quality (the chosen one comes back by itself).
-  const maxLongSide = isStream ? streamQualityLongSide(savesPower ? 'saver' : streamQuality) : null;
+  const maxLongSide = isStream && !isHomeFile ? streamQualityLongSide(savesPower ? 'saver' : streamQuality) : null;
   return { maxLongSide, option, sheet };
 }

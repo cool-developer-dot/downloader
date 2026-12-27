@@ -1,6 +1,7 @@
 package com.vidorax.media.remote
 
 import android.util.Log
+import com.vidorax.media.ftp.TransferMeter
 import fi.iki.elonen.NanoHTTPD
 import kotlinx.coroutines.runBlocking
 import java.io.ByteArrayInputStream
@@ -79,7 +80,8 @@ internal class RemoteServer(
           if (n <= 0) break
           skipped += n
         }
-        newFixedLengthResponse(status, response.contentType, stream, body.length).also { it.setGzipEncoding(false) }
+        val counted = TransferMeter.shared.counting(stream, body.name, body.length)
+        newFixedLengthResponse(status, response.contentType, counted, body.length).also { it.setGzipEncoding(false) }
       }
     }
     response.headers.forEach { (name, value) -> nano.addHeader(name, value) }

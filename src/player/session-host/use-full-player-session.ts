@@ -18,6 +18,12 @@ export function useFullPlayerSession(mediaId: string | null): LivePlayerSession 
     openPlayerSession(mediaId);
   }, [mediaId]);
   return usePlayerSessionHostStore((s) =>
-    s.live && s.request?.key === s.live.key && s.live.requestedMediaId === mediaId ? s.live : null,
+    s.live && s.request?.key === s.live.key && (s.live.requestedMediaId === mediaId || isMovingOn(s.advanced, s.live.key, mediaId))
+      ? s.live
+      : null,
   );
 }
+
+/** #642: the session is one song ahead of the screen's address for a moment, which must not blank the Player. */
+const isMovingOn = (advanced: { key: number; from: string | null } | null, key: number, mediaId: string | null): boolean =>
+  advanced?.key === key && advanced.from === mediaId;

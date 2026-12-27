@@ -30,6 +30,8 @@ import {
 } from '@/browser/services/plain-file-link';
 import { getV2Engine } from '@/downloads/v2/engine-port';
 import { startFtpDownload, type FtpStartOutcome } from '@/downloads/v2/ftp-download';
+import { titleFromLink } from '@/downloads/v2/sign-in-download';
+import { downloadWithSignIn } from '@/downloads/v2/sign-in-link';
 import { ftpLinkWithoutCredentials, isFtpLink } from '@/downloads/v2/sources';
 import { directOfferIdentity } from '@/media-detection/direct-analyzer/direct-offer-policy';
 import {
@@ -187,6 +189,15 @@ async function addPageLink(url: string, signal: AbortSignal, options: BatchLinkO
       break;
     }
     result = await analyze();
+  }
+
+  // #487: a password-protected file server whose login is saved: the file downloads with it.
+  if (!signal.aborted && result.fetches.some((fetch) => fetch.status === 401)) {
+    const { outcome, downloadId } = await downloadWithSignIn(url, { silent: true });
+    if (outcome === 'started') return { url, outcome: 'added', detail: 'ENQUEUED', title: titleFromLink(url), downloadId };
+    if (outcome === 'already_downloading' || outcome === 'already_downloaded') {
+      return { url, outcome: 'duplicate', detail: outcome.toUpperCase(), title: titleFromLink(url), downloadId };
+    }
   }
 
   const title = result.offer?.analysis.title ?? null;

@@ -16,4 +16,17 @@
   <string name="vidorax_widget_status_waiting">انتظار میں</string>
   <string name="vidorax_widget_status_paused">رکا ہوا</string>
   <string name="vidorax_widget_row_status">%1$d%% · %2$s</string>
+  <!-- Music widget (#660). -->
+  <string name="vidorax_music_label">VidoraX موسیقی</string>
+  <string name="vidorax_music_description">چلنے والا گانا، پچھلا، چلائیں اور اگلا بٹن کے ساتھ</string>
+  <string name="vidorax_music_none">ابھی کوئی گانا نہیں</string>
+  <string name="vidorax_music_open">VidoraX کھولیں</string>
+  <string name="vidorax_music_previous">پچھلا</string>
+  <string name="vidorax_music_play">چلائیں</string>
+  <string name="vidorax_music_pause">روکیں</string>
+  <string name="vidorax_music_next">اگلا</string>
+  <!-- Watch Folder (#944). -->
+  <string name="vidorax_watch_folder">زیر نگرانی فولڈر</string>
+  <string name="vidorax_watch_added_one">ایک نئی فائل VidoraX میں شامل ہوئی</string>
+  <string name="vidorax_watch_added">%1$d نئی فائلیں VidoraX میں شامل ہوئیں</string>
 </resources>
