@@ -8,6 +8,7 @@
 // A namespace import: Alert and AppState are read only at runtime.
 import * as ReactNative from 'react-native';
 
+import { hasAppDialogHost, showAppDialog } from '@/components/modals/app-dialog';
 import { getMmkvInstance } from '@/storage/mmkv';
 import { createStore } from '@/store/shared/create-store';
 import { translate } from '@/localization/translate';
@@ -97,11 +98,16 @@ function alertText(alert: DataLimitAlert): { title: string; text: string } {
   };
 }
 
-function showAlerts(alerts: DataLimitAlert[]): void {
+/** One after the other: a new dialog takes the place of the one on screen. */
+async function showAlerts(alerts: DataLimitAlert[]): Promise<void> {
   for (const alert of alerts) {
     try {
       const { title, text } = alertText(alert);
-      ReactNative.Alert.alert(title, text, [{ text: translate('common.ok') }]);
+      if (hasAppDialogHost()) {
+        await showAppDialog({ title, message: text, confirmLabel: translate('common.ok'), cancelLabel: null });
+      } else {
+        ReactNative.Alert.alert(title, text, [{ text: translate('common.ok') }]);
+      }
     } catch {
       // No alert UI right now: nothing else to do; downloads continue regardless.
     }
@@ -125,7 +131,7 @@ function checkLimits(): void {
   void postDataLimitNotices(getDataLimitNoticePort(), result.alerts, alertText);
   // The in-app alert: shown now when VidoraX is in front, otherwise the next time it is.
   if (ReactNative.AppState.currentState === 'active') {
-    showAlerts(result.alerts);
+    void showAlerts(result.alerts);
   } else {
     pendingAlerts = [...pendingAlerts, ...result.alerts];
   }
@@ -193,7 +199,7 @@ export function ensureDataUsage(): void {
       if (pendingAlerts.length > 0) {
         const alerts = pendingAlerts;
         pendingAlerts = [];
-        showAlerts(alerts);
+        void showAlerts(alerts);
       }
     } else {
       saveNow();

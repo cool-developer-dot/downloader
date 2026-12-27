@@ -19,6 +19,9 @@ function idsOf(entries: readonly SelectedEntry[]) {
   };
 }
 
+const hasFiles = (entries: readonly SelectedEntry[]) => entries.some((entry) => entry.kind === 'file');
+const hasFolders = (entries: readonly SelectedEntry[]) => entries.some((entry) => entry.kind === 'folder');
+
 /**
  * Files F4: what the selection bar's More ⋮ holds, one block per package — F5 Rename (the batch rename page for the
  * selected files); F7 Tag (a tag, with its colour, on every selected file), Color (the selected folders' icons) and
@@ -32,6 +35,7 @@ export function useSelectionMoreActions(): MoreAction[] {
       ...(['copy', 'cut'] as const).map((mode) => ({
         id: mode,
         label: t(mode === 'copy' ? 'guide.f781' : 'guide.f782'),
+        works: hasFiles,
         onPress: (entries: readonly SelectedEntry[], done: () => void) => {
           const files = entries.flatMap((entry) => (entry.kind === 'file' ? [entry.file] : []));
           if (files.length === 0 || (mode === 'cut' && stoppedByReadOnly())) return;
@@ -44,6 +48,7 @@ export function useSelectionMoreActions(): MoreAction[] {
       {
         id: 'zip',
         label: t('guide.f836'),
+        works: hasFiles,
         onPress: (entries, done) => {
           const files = entries.flatMap((entry) => (entry.kind === 'file' ? [entry.file] : []));
           if (files.length > 0) void createArchiveOf(files).then((made) => made && done());
@@ -53,6 +58,7 @@ export function useSelectionMoreActions(): MoreAction[] {
       {
         id: 'rename',
         label: t('common.rename'),
+        works: (entries) => entries.some((entry) => entry.kind === 'file' && ownFilesOnly([entry.file]).length > 0),
         onPress: (entries) => {
           // VidoraX's own files only: one the browser handed to Android can't be renamed by VidoraX.
           const ids = ownFilesOnly(entries.flatMap((entry) => (entry.kind === 'file' ? [entry.file] : []))).map((file) => file.id);
@@ -65,6 +71,7 @@ export function useSelectionMoreActions(): MoreAction[] {
       {
         id: 'tag',
         label: t('fileManager.addTag'),
+        works: hasFiles,
         onPress: (entries, done) => {
           const { fileIds, folderIds } = idsOf(entries);
           if (fileIds.length > 0) openSelectionDialog({ kind: 'tag', fileIds, folderIds, done });
@@ -74,6 +81,7 @@ export function useSelectionMoreActions(): MoreAction[] {
       {
         id: 'color',
         label: t('fileManager.folderColor'),
+        works: hasFolders,
         onPress: (entries, done) => {
           const { fileIds, folderIds } = idsOf(entries);
           if (folderIds.length > 0) openSelectionDialog({ kind: 'color', fileIds, folderIds, done });
@@ -83,6 +91,7 @@ export function useSelectionMoreActions(): MoreAction[] {
       {
         id: 'hide',
         label: t('fileManager.hide'),
+        works: hasFiles,
         onPress: (entries, done) => {
           const { fileIds } = idsOf(entries);
           if (fileIds.length === 0) return;

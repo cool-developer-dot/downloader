@@ -43,7 +43,9 @@ export const StatisticsScreen = memo(function StatisticsScreen() {
     const rows = new Map<string, { id: string; title: string; size: number }>();
     for (const [id, item] of [...Object.entries(itemsById), ...Object.entries(engineRowsById)]) {
       const size = Number(item.fileSize);
-      rows.set(id, { id, title: item.title?.trim() || item.fileName?.trim() || t('downloads.untitled'), size: Number.isFinite(size) ? size : 0 });
+      // A cancelled or failed download was never on the phone: it can't be the largest.
+      const kept = item.status === 'COMPLETED' && Number.isFinite(size);
+      rows.set(id, { id, title: item.title?.trim() || item.fileName?.trim() || t('downloads.untitled'), size: kept ? size : 0 });
     }
     let best: { id: string; title: string; size: number } | null = null;
     for (const row of rows.values()) {

@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/base/Text';
 import { Button } from '@/components/buttons/Button';
+import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
 
@@ -28,6 +29,7 @@ export const AppLockScreen = memo(function AppLockScreen({
   const theme = useTheme();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardHeight();
   const unlock = useAppLockStore((s) => s.unlock);
   const isBusy = useAppLockStore((s) => s.isBusy);
   const unlockError = useAppLockStore((s) => s.unlockError);
@@ -155,7 +157,8 @@ export const AppLockScreen = memo(function AppLockScreen({
         flex: 1,
         backgroundColor: theme.colors.background,
         paddingTop: insets.top + 48,
-        paddingBottom: insets.bottom + 24,
+        // "Forgot PIN?" stays above the keyboard: it opens with this screen and covered it.
+        paddingBottom: keyboard > 0 ? keyboard + 12 : insets.bottom + 24,
         paddingHorizontal: 28,
         justifyContent: 'flex-start',
       }}>
@@ -211,17 +214,20 @@ export const AppLockScreen = memo(function AppLockScreen({
 
       <View style={{ flex: 1 }} />
 
-      <Button
-        title={t('appLock.unlock')}
-        fullWidth
-        onPress={() => {
-          if (pin.length === 4) {
-            void handleComplete(pin);
-          }
-        }}
-        disabled={isBusy || throttled || pin.length !== 4}
-        testID={`${testID}-unlock-button`}
-      />
+      {/* The fourth digit unlocks by itself: the button is for a PIN typed with the keyboard closed since. */}
+      {keyboard > 0 ? null : (
+        <Button
+          title={t('appLock.unlock')}
+          fullWidth
+          onPress={() => {
+            if (pin.length === 4) {
+              void handleComplete(pin);
+            }
+          }}
+          disabled={isBusy || throttled || pin.length !== 4}
+          testID={`${testID}-unlock-button`}
+        />
+      )}
 
       <Pressable
         onPress={openForgotPin}

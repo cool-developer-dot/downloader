@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect } from 'react';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useNavigation } from 'expo-router';
 import type { PanGesture } from 'react-native-gesture-handler';
 
 import { Box } from '@/components/base/Box';
@@ -68,6 +68,7 @@ import { useBrowserStore } from '@/browser/stores';
 import { tabControllerRegistry } from '@/browser/tabs/tab-controller-registry';
 import { tabSnapshots } from '@/browser/tabs/tab-snapshots';
 import { navigation, routePaths } from '@/navigation';
+import { registerBrowserPage } from '@/navigation/helpers/browser-page';
 import { isBrowserHomeUrl } from '@/browser/utils';
 import { BrowserMediaDownloadBar, browserMediaActionService } from '@/browser/media-actions';
 import { MediaDetectionHost } from '@/media-detection';
@@ -81,6 +82,7 @@ import { ensureDevtools } from '@/browser/devtools/devtools.service';
 import { DevtoolsPanel } from '@/browser/devtools/components/DevtoolsPanel';
 import { HighlightsHost } from '@/browser/highlights/components/HighlightsHost';
 import { DrawOnPageHost } from '@/browser/draw/components/DrawOnPageHost';
+import { PageImagesHost } from '@/browser/page-tools/PageImagesSheet';
 import { TranslateOfferBanner } from '@/browser/language/components/TranslateOfferBanner';
 import { CaptureHost } from '@/browser/capture/components/CaptureHost';
 import { ensurePdfChoice } from '@/browser/capture/pdf.service';
@@ -94,6 +96,16 @@ import { PENDING_PAGE_WAIT_MS, planPendingNavigation } from '@/browser/services/
  */
 export const BrowserScreen = memo(function BrowserScreen() {
   const engine = useBrowserEngine();
+  const stack = useNavigation<{ getState: () => { index: number } | undefined; popToTop: () => void }>();
+
+  // "Go to the browser" from anywhere comes back to this page, closing Bookmarks, History… over it (browser-page.ts).
+  useEffect(
+    () =>
+      registerBrowserPage(() => {
+        if ((stack.getState()?.index ?? 0) > 0) stack.popToTop();
+      }),
+    [stack],
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -370,7 +382,8 @@ const BrowserScreenBody = memo(function BrowserScreenBody() {
         {/* B17: the page-picture sheet and the PDF open choice. */}
         <CaptureHost />
         <DrawOnPageHost />
-        {pageControlsVisible ? <TranslateOfferBanner /> : null}
+        <PageImagesHost />
+        {pageControlsVisible ? <TranslateOfferBanner bottom={MEDIA_BAR_CLEARANCE} /> : null}
         <ScrollJumpButton visible={pageControlsVisible} bottom={PAGE_CONTROLS_BOTTOM} />
         <SwipeArrow shared={swipe.shared} bottom={24} />
         {/* B7: the find bar over the top of the page. */}
@@ -396,6 +409,9 @@ const BrowserScreenBody = memo(function BrowserScreenBody() {
 
 /** Thin page-coloured gap between the browser toolbar and the tab bar, so the two bars read as separate. */
 const TOOLBAR_DOCK_GAP = 6;
+
+/** Just above the "Video available" bar. */
+const MEDIA_BAR_CLEARANCE = 64;
 
 /** B6: the floating scroll controls sit above the "Video available" bar. */
 const PAGE_CONTROLS_BOTTOM = 84;

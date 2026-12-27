@@ -12,7 +12,6 @@ export const lightDisplayUr: CatalogStrings<typeof lightDisplayEn> = {
   urduInputAlwaysOn: 'اردو ان پٹ ہمیشہ آن رہتا ہے',
   zoomReflow: 'صفحے کا زوم · متن کا ری فلو',
   forceDark: 'ویب صفحات زبردستی ڈارک',
-  filters: 'رنگ کے فلٹرز · نائٹ لائٹ',
   brightness: 'روشنی کا کنٹرول',
   background: 'اپنا پس منظر',
 };

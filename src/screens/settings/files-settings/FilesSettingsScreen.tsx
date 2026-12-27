@@ -124,7 +124,7 @@ async function changeDragOrder(folderId: string | null): Promise<void> {
 
 /** #778: the colour of one folder's icon. */
 async function changeFolderColor(folderId: string | null): Promise<void> {
-  const id = folderId ?? (await pickFolder(translate('guide.f778')))?.id;
+  const id = folderId ?? (await pickFolder(translate('guide.f778'), { top: false }))?.id;
   if (id) openSelectionDialog({ kind: 'color', fileIds: [], folderIds: [id], done: () => undefined });
 }
 

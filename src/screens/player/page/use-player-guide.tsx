@@ -92,7 +92,7 @@ export function usePlayerGuide(input: PlayerGuideInput): { bindings: GuideBindin
   const { mediaId, ready, playbackRate, display, abPoints, bookmarks, actions } = input;
   const extras = usePlaybackExtras();
   const speed = useSpeedSettings();
-  const note = videoNotes.use(mediaId);
+  const note = videoNotes.useText(mediaId);
   const [sheet, setSheet] = useState<Sheet>(null);
   const close = () => setSheet(null);
   const { info, sheet: infoSheet } = useGuideInfo();

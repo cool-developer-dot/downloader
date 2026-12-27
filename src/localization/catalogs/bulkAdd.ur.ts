@@ -11,6 +11,7 @@ export const bulkAddUr: CatalogStrings<typeof bulkAddEn> = {
   openPlaylist: 'پلے لسٹ کھولیں',
   playlistLoading: 'پلے لسٹ پڑھی جا رہی ہے…',
   playlistLoaded: 'پلے لسٹ سے {count} آئٹم شامل ہوئے۔',
+  playlistLoadedOne: 'پلے لسٹ سے {count} آئٹم شامل ہوا۔',
   playlistStream: 'یہ پلے لسٹ ایک ویڈیو سٹریم ہے۔ یہ ایک ویڈیو کے طور پر شامل ہو گی۔',
   playlistNone: 'اس پلے لسٹ میں کوئی ویڈیو لنک نہیں ملا۔',
   playlistFailed: 'پلے لسٹ پڑھی نہیں جا سکی۔',

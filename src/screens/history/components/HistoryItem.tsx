@@ -9,12 +9,11 @@ import { useTranslation } from '@/localization';
 import type { BrowserHistoryEntry } from '@/storage/types';
 import { HighlightedText } from '@/browser/history/components/HighlightedText';
 import { historySubtitle } from '@/browser/history/history-highlight';
+import { formatClock, formatRelativeDate } from '@/utils/relative-date';
 
 import { useHistoryTokens } from '../theme/history-tokens';
 import {
   buildFaviconUrl,
-  formatHistoryClockTime,
-  formatHistoryRelativeTime,
 } from '../utils/history-format';
 
 export type HistoryItemProps = {
@@ -34,11 +33,11 @@ export const HistoryItem = memo(function HistoryItem({
   testID,
 }: HistoryItemProps) {
   const historyTokens = useHistoryTokens();
-  const { t } = useTranslation();
+  const { t, rtl } = useTranslation();
   const [faviconFailed, setFaviconFailed] = useState(false);
   const faviconUrl = buildFaviconUrl(item.hostname);
-  const relative = formatHistoryRelativeTime(item.visitedAt);
-  const clock = formatHistoryClockTime(item.visitedAt);
+  const relative = formatRelativeDate(item.visitedAt);
+  const clock = formatClock(item.visitedAt);
   const title = item.title || item.hostname || item.url;
 
   const handlePress = useCallback(() => {
@@ -74,7 +73,7 @@ export const HistoryItem = memo(function HistoryItem({
         accessibilityHint={t('history.openHint')}
         style={({ pressed }) => ({
           flex: 1,
-          flexDirection: 'row',
+          flexDirection: rtl.rowDirection,
           alignItems: 'center',
           gap: historyTokens.spacing.rowGap,
           minWidth: 0,

@@ -105,6 +105,7 @@ export const LibraryEmptyState = memo(function LibraryEmptyState({
             onRefresh={onRefresh}
             tintColor={theme.colors.primary}
             colors={[theme.colors.primary]}
+            progressBackgroundColor={theme.colors.card}
             accessibilityLabel={t('library.refreshListA11y')}
           />
         ) : undefined

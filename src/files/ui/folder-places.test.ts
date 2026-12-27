@@ -30,7 +30,7 @@ describe('Files: places', () => {
 
 describe('Files: smart collections', () => {
   const now = Date.parse('2026-12-26T12:00:00Z');
-  const facts = { bytes: 5, tagged: false, now };
+  const facts = { bytes: 5, tagged: false, watched: false, now };
   const file = { id: '1', fileName: 'a.mp4', fileType: 'video' as const, downloadedAt: '2026-12-24T00:00:00Z', completed: false };
 
   test('each rule picks its files', () => {
@@ -39,7 +39,7 @@ describe('Files: smart collections', () => {
     assert.ok(inCollection('old', { ...file, downloadedAt: '2026-01-01T00:00:00Z' }, facts));
     assert.ok(!inCollection('old', { ...file, downloadedAt: null }, facts));
     assert.ok(inCollection('unwatched', file, facts));
-    assert.ok(!inCollection('unwatched', { ...file, completed: true }, facts));
+    assert.ok(!inCollection('unwatched', file, { ...facts, watched: true }));
     assert.ok(inCollection('large', file, { ...facts, bytes: 200 * 1024 * 1024 }));
     assert.ok(inCollection('tagged', file, { ...facts, tagged: true }));
   });

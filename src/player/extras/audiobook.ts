@@ -6,6 +6,7 @@
 import { fileTypeOf } from '@/files/engine/file-types';
 import { useDownloadsStore } from '@/store/downloads';
 
+import { knownDeviceVideo } from '../device-media';
 import { getPlaybackExtras, usePlaybackExtras } from './playback-extras';
 
 export const AUDIOBOOK_JUMP_SECONDS = 30;
@@ -13,6 +14,9 @@ export const AUDIOBOOK_JUMP_SECONDS = 30;
 type Rows = ReturnType<typeof useDownloadsStore.getState>;
 
 function isAudioIn(state: Rows, mediaId: string | null): boolean {
+  // A song the browser downloaded, or one made in Files.
+  const file = mediaId ? knownDeviceVideo(mediaId) : null;
+  if (file) return fileTypeOf(file.mimeType, file.title) === 'audio';
   const row = mediaId ? (state.engineRowsById[mediaId] ?? state.itemsById[mediaId]) : null;
   return row != null && fileTypeOf(row.mimeType, row.fileName ?? '') === 'audio';
 }
@@ -22,8 +26,13 @@ export function isAudiobook(mediaId: string | null): boolean {
   return getPlaybackExtras().audiobookMode && isAudioIn(useDownloadsStore.getState(), mediaId);
 }
 
+/** Whether this file is a song: it has no picture to show. */
+export function useIsSong(mediaId: string | null): boolean {
+  return useDownloadsStore((state) => isAudioIn(state, mediaId));
+}
+
 export function useIsAudiobook(mediaId: string | null): boolean {
   const { audiobookMode } = usePlaybackExtras();
-  const audio = useDownloadsStore((state) => isAudioIn(state, mediaId));
+  const audio = useIsSong(mediaId);
   return audiobookMode && audio;
 }

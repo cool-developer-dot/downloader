@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useRef, useState, type ReactElement } fro
 import { RefreshControl, useWindowDimensions, View, type FlatList, type ListRenderItem } from 'react-native';
 
 import { ds, type DsIconName } from '@/design';
+import { useFolderColorsStore } from '@/files/organize/organize-stores';
 import { displayFileName } from '@/files/ui/display-name';
 import { fileLabel } from '@/files/ui/file-fields';
 import type { FileEntry, FolderEntry } from '@/files/ui/files-index';
@@ -128,6 +129,7 @@ export const FileEntriesList = memo(function FileEntriesList({
     return () => clearTimeout(timer);
   }, [columns, highlightId, highlightIndex]);
 
+  const folderColors = useFolderColorsStore((state) => state.colors);
   const renderRow = useCallback<ListRenderItem<FolderListEntry>>(
     ({ item, index }) => {
       const first = index === 0;
@@ -139,7 +141,9 @@ export const FileEntriesList = memo(function FileEntriesList({
             title={isFolder ? item.folder.name : nameOf(item.file)}
             meta={isFolder ? metaOf(item.folder) : lineOf(item.file)}
             icon={isFolder ? iconOf(item.folder) : fileTypeIcon(item.file.fileType)}
+            swatch={isFolder ? folderColors[item.folder.id] : undefined}
             pictureUri={!isFolder && settings.showThumbnails ? item.file.thumbnailUri : null}
+            keepPicturePlace={!isFolder && settings.showThumbnails && (item.file.fileType === 'image' || item.file.fileType === 'video')}
             thumbnailSize={thumbnailSize}
             selected={selection.selected.has(item.key)}
             onToggle={() => selection.toggle(item.key)}
@@ -192,7 +196,7 @@ export const FileEntriesList = memo(function FileEntriesList({
         row
       );
     },
-    [entries.length, folderIcon, folderMeta, highlightId, iconOf, lineOf, metaOf, nameMatchOf, nameOf, onMoreFile, onMoreFolder, onPressFile, onPressFolder, reorder, selecting, selection, settings.fontSize, settings.showThumbnails, thumbnailSize],
+    [entries.length, folderColors, folderIcon, folderMeta, highlightId, iconOf, lineOf, metaOf, nameMatchOf, nameOf, onMoreFile, onMoreFolder, onPressFile, onPressFolder, reorder, selecting, selection, settings.fontSize, settings.showThumbnails, thumbnailSize],
   );
 
   const renderTile = useCallback<ListRenderItem<FolderListEntry>>(
@@ -204,6 +208,7 @@ export const FileEntriesList = memo(function FileEntriesList({
           title={item.folder.name}
           meta={metaOf(item.folder)}
           icon={iconOf(item.folder)}
+          swatch={folderColors[item.folder.id]}
           width={tileWidth}
           onPress={toggle ?? (() => onPressFolder(item.folder))}
           onLongPress={!selection && onMoreFolder ? () => onMoreFolder(item.folder) : undefined}
@@ -227,7 +232,7 @@ export const FileEntriesList = memo(function FileEntriesList({
         />
       );
     },
-    [iconOf, lineOf, metaOf, nameOf, onMoreFile, onMoreFolder, onPressFile, onPressFolder, selecting, selection, settings.showThumbnails, t, tileWidth],
+    [folderColors, iconOf, lineOf, metaOf, nameOf, onMoreFile, onMoreFolder, onPressFile, onPressFolder, selecting, selection, settings.showThumbnails, t, tileWidth],
   );
 
   const noop = useCallback(() => undefined, []);
@@ -263,6 +268,7 @@ export const FileEntriesList = memo(function FileEntriesList({
           onRefresh={onRefresh}
           tintColor={theme.colors.primary}
           colors={[theme.colors.primary]}
+          progressBackgroundColor={theme.colors.card}
           accessibilityLabel={t('common.refreshA11y')}
         />
       }

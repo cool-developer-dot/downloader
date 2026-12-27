@@ -75,7 +75,7 @@ export const QueuePendingRow = memo(function QueuePendingRow({
         borderBottomWidth: 1,
         borderBottomColor: downloadsTokens.cardBorder,
       }}>
-      <Box row gap={12} style={{ alignItems: 'center' }}>
+      <Box row rtlRow gap={12} style={{ alignItems: 'center' }}>
         <Box
           style={{
             width: 28,

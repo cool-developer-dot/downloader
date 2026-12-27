@@ -53,6 +53,7 @@ export const browserBlockingEn = {
   // Lock-icon panel
   blockedOnPage: 'Blocked on this page',
   blockedOnPageCount: '{count} ads and trackers',
+  blockedOnPageCountOne: '{count} ad or tracker',
   blockedOnPageNone: 'None',
   allowAdsHere: 'Allow ads on this site',
   allowAdsHereHint: 'Ads and trackers load on this site',

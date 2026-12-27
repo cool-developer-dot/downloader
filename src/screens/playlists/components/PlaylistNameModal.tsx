@@ -51,8 +51,8 @@ function PlaylistNameForm({ title, initialName, confirmLabel, onSave, onClose, t
           testID={`${testID}-field`}
         />
         <DsButtonRow>
-          <DsButton label={confirmLabel} flex disabled={!clean} onPress={save} testID={`${testID}-save`} />
           <DsButton label={t('common.cancel')} variant="secondary" flex onPress={onClose} testID={`${testID}-cancel`} />
+          <DsButton label={confirmLabel} flex disabled={!clean} onPress={save} testID={`${testID}-save`} />
         </DsButtonRow>
       </View>
     </AppModal>

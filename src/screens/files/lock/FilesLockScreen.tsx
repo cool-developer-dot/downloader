@@ -53,7 +53,6 @@ export const FilesLockScreen = memo(function FilesLockScreen() {
 
   const bindings: GuideBindings<28> = {
     f686: { onPress: () => void openPrivateFolder(), note: t('filesGuide.privatePlayerNote') },
-    f459: { onPress: () => void openPrivateFolder(), note: t('filesGuide.privateDownloadsNote') },
     f908: { onPress: () => void openPrivateFolder(), note: t('filesGuide.vaultNote') },
     f910: { onPress: appLock ? () => setList('lock') : needsPin('f910'), value: lockedFolders.length > 0 ? String(lockedFolders.length) : undefined, note: t('filesGuide.lockFolderNote') },
     f912: appLock && biometric.offered ? switches.row('f912') : { onPress: appLock ? info('f912', 'filesGuide.biometricNone') : needsPin('f912'), value: t('common.off') },

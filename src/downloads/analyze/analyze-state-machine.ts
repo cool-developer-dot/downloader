@@ -1,3 +1,4 @@
+import { translate } from '@/localization/translate';
 import type { PlatformPageKind } from '@/media-detection/platform/types';
 import type { PendingResolutionStatus } from '@/media-detection/services/pending-media-resolution.service';
 import { platformResolutionStatusCopy } from '@/media-detection/services/platform-page-url';
@@ -75,62 +76,50 @@ export function analyzeProgressCopy(
 
   switch (phase) {
     case 'validating_url':
-      return 'Checking link…';
+      return translate('lightVideoSheet.stepLink');
     case 'identifying_platform':
-      if (platform === 'tiktok') {
-        return 'Recognizing TikTok link…';
-      }
-      if (platform === 'instagram') {
-        return 'Recognizing Instagram link…';
-      }
-      return 'Identifying source…';
+      return translate('lightVideoSheet.stepSource');
     case 'resolving_page':
       return platformResolutionStatusCopy(platform, 'resolving');
     case 'detecting_media':
-      if (platform === 'tiktok') {
-        return 'Analyzing TikTok video…';
-      }
-      if (platform === 'instagram') {
-        return 'Analyzing Instagram Reel…';
-      }
       return platformResolutionStatusCopy(platform, 'waiting');
     case 'verifying_media':
-      return 'Verifying media…';
+      return translate('lightVideoSheet.stepVerify');
     case 'fetching_metadata':
-      return 'Reading video details…';
+      return translate('lightVideoSheet.stepDetails');
     case 'waiting_for_playback':
       return platformResolutionStatusCopy(platform, 'playback');
     case 'creating_download':
-      return 'Starting download…';
+      return translate('lightVideoSheet.stepStart');
     case 'downloading':
-      return 'Downloading…';
+      return translate('lightVideoSheet.stepDownloading');
     default:
-      return 'Checking media…';
+      return translate('lightVideoSheet.stepMedia');
   }
 }
 
 export function analyzeFailureCopy(reason: string | null | undefined): string {
   const normalized = reason?.trim().toLowerCase() ?? '';
   if (normalized.includes('private') || normalized.includes('unavailable')) {
-    return 'Video is private or unavailable.';
+    return translate('lightVideoSheet.failedPrivate');
   }
   if (normalized.includes('expired') || normalized.includes('403')) {
-    return 'Video link expired. Try analyzing again.';
+    return translate('lightVideoSheet.failedExpired');
   }
   if (normalized.includes('drm') || normalized.includes('encrypted')) {
-    return 'Unsupported protected media.';
+    return translate('lightVideoSheet.failedProtected');
   }
   if (normalized.includes('no_media') || normalized.includes('timeout')) {
-    return 'No video detected yet.';
+    return translate('lightVideoSheet.failedNoVideo');
   }
   if (normalized.includes('verification') || normalized.includes('reject')) {
-    return 'Source rejected the download.';
+    return translate('lightVideoSheet.failedRejected');
   }
   if (normalized.includes('incomplete')) {
-    return 'Download was incomplete.';
+    return translate('lightVideoSheet.failedIncomplete');
   }
   if (reason?.trim()) {
     return reason.trim();
   }
-  return 'Could not analyze this link.';
+  return translate('lightVideoSheet.failedLink');
 }

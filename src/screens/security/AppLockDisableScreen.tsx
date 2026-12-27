@@ -1,8 +1,9 @@
 import { memo, useCallback, useEffect, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { showAppDialog } from '@/components/modals/app-dialog';
 import { Text } from '@/components/base/Text';
 import { Button } from '@/components/buttons/Button';
 import { useTheme } from '@/hooks/use-theme';
@@ -36,29 +37,19 @@ export const AppLockDisableScreen = memo(function AppLockDisableScreen() {
 
   const finishDisable = useCallback(
     async (value: string) => {
-      Alert.alert(t('appLock.disableConfirmTitle'), t('appLock.disableConfirmMessage'), [
-        {
-          text: t('common.cancel'),
-          style: 'cancel',
-          onPress: () => setPin(''),
-        },
-        {
-          text: t('appLock.disableConfirmAction'),
-          style: 'destructive',
-          onPress: () => {
-            void (async () => {
-              const ok = await disable(value);
-              if (ok) {
-                if (router.canGoBack()) {
-                  router.back();
-                }
-                return;
-              }
-              setPin('');
-            })();
-          },
-        },
-      ]);
+      const sure = await showAppDialog({
+        title: t('appLock.disableConfirmTitle'),
+        message: t('appLock.disableConfirmMessage'),
+        confirmLabel: t('appLock.disableConfirmAction'),
+        cancelLabel: t('common.cancel'),
+      });
+      if (sure && (await disable(value))) {
+        if (router.canGoBack()) {
+          router.back();
+        }
+        return;
+      }
+      setPin('');
     },
     [disable, router, t],
   );

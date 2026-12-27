@@ -91,8 +91,9 @@ export const OrganizeScreen = memo(function OrganizeScreen() {
     const update = useSettingsStore.getState().updateSetting;
     if (by) update('autoOrganizeBy', by);
     update('autoOrganizeFiles', on);
-    if (on) void runAutoOrganize();
-  }, []);
+    // The files that are in no folder now go too, so it says how many moved.
+    if (on) void runAutoOrganize().then((moved) => moved > 0 && toast(t('fileManager.organizeDone', { count: moved })));
+  }, [t]);
   const ruleOptions = useMemo(() => ORGANIZE_BY.map((value) => ({ value, label: t(ORGANIZE_LABELS[value]) })), [t]);
 
   const switches = useGuideSwitches({

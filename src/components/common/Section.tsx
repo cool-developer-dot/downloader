@@ -23,7 +23,7 @@ export const Section = memo(function Section({
   return (
     <Box testID={testID} gap={12} style={style ? [style] : undefined}>
       {title || subtitle || action ? (
-        <Box row center gap={12}>
+        <Box row rtlRow center gap={12}>
           <Box flex={1} gap={4}>
             {title ? <Text variant="title">{title}</Text> : null}
             {subtitle ? (

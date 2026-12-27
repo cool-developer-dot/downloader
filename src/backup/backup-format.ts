@@ -13,17 +13,22 @@
  * - `playlists` (P7) with their videos, `videoBookmarks` and `playStats` (P9): the app database's rows.
  *
  * Never in it: videos or any other media file, anything of Private (its videos, their names, where they are), App Lock
- * (PIN, recovery code, fingerprint unlock), the play queue, the downloads and the library themselves, the browser's
- * data (B20 has its own backup, `vidorax.backup`).
+ * (PIN, recovery code, fingerprint unlock), the play queue, the downloads and the library themselves, cookies and site
+ * logins.
  *
  * - `files` (F17, version 2): the File Manager's folders, item tags and notes, bin and low space settings
  *   (files-section.ts).
+ *
+ * - `browser`: every browser profile's settings, bookmarks, history and searches (`src/browser/data/data-backup.ts`).
+ *   Added without a new version: a VidoraX that doesn't know the part skips it and restores the rest. The browser's own
+ *   backup file (B20, `vidorax.backup`) is read as a backup holding its settings and this part.
  *
  * Versions: this is version 2 of `vidorax.appBackup` (v2 added `files`; a v1 file is read as before). A file from a
  * newer VidoraX is refused, never half-read. A Settings Backup file (`vidorax.settings` v1, the older format) is read
  * as a backup holding settings only.
  */
 
+import { BACKUP_FORMAT, BACKUP_VERSION, countProfiles, parseBackup, readBackupProfiles, type BackupProfile } from '@/browser/data/data-backup';
 import { normalizePlaylistName } from '@/playlists/playlist-names';
 import { MAX_BOOKMARKS_PER_VIDEO, normalizeBookmarkName } from '@/player/video-bookmarks';
 import { parseSettingsBackup, SETTINGS_BACKUP_FORMAT, SETTINGS_BACKUP_VERSION } from '@/store/settings/backup';
@@ -33,11 +38,9 @@ import { filesBackupCounts, readBackupFiles, type BackupFiles } from './files-se
 
 export const APP_BACKUP_FORMAT = 'vidorax.appBackup';
 export const APP_BACKUP_VERSION = 2;
-/** B20's browser backup: told apart, so the user is sent to the right place. */
-export const BROWSER_BACKUP_FORMAT = 'vidorax.backup';
 
-/** A file bigger than this is refused unread. */
-export const MAX_APP_BACKUP_BYTES = 20 * 1024 * 1024;
+/** A file bigger than this is refused unread (the browser's part alone may take 30 MB). */
+export const MAX_APP_BACKUP_BYTES = 50 * 1024 * 1024;
 
 export const APP_BACKUP_LIMITS = {
   playlists: 1000,
@@ -85,10 +88,12 @@ export type AppBackupSections = {
   playStats?: BackupPlayStat[];
   /** F17 (v2): the File Manager's data. */
   files?: BackupFiles;
+  /** The browser's profiles with their bookmarks and history. */
+  browser?: BackupProfile[];
 };
 
 export type AppBackup = {
-  /** `app`: a `vidorax.appBackup` file; `settings`: an older Settings Backup file (settings only). */
+  /** `app`: a `vidorax.appBackup` file, or the browser's own backup; `settings`: an older Settings Backup file (settings only). */
   source: 'app' | 'settings';
   /** The version the file was written in. */
   fileVersion: number;
@@ -97,7 +102,7 @@ export type AppBackup = {
 };
 
 export type SectionName = keyof AppBackupSections;
-export const SECTION_NAMES: readonly SectionName[] = ['settings', 'preferences', 'playlists', 'videoBookmarks', 'playStats', 'files'];
+export const SECTION_NAMES: readonly SectionName[] = ['settings', 'preferences', 'playlists', 'videoBookmarks', 'playStats', 'files', 'browser'];
 
 /** Pure: the file's text. Sections that are missing are left out (an empty list is written as one). */
 export function appBackupJson(sections: AppBackupSections, exportedAt: Date): string {
@@ -116,7 +121,7 @@ export function appBackupJson(sections: AppBackupSections, exportedAt: Date): st
 
 export type AppBackupParse =
   | { ok: true; backup: AppBackup; ignored: string[] }
-  | { ok: false; reason: 'not-json' | 'wrong-format' | 'newer-version' | 'browser-backup' };
+  | { ok: false; reason: 'not-json' | 'wrong-format' | 'newer-version' };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value != null && typeof value === 'object' && !Array.isArray(value);
@@ -284,8 +289,22 @@ export function parseAppBackup(text: string, settingsDefaults: Readonly<Record<s
   if (!isRecord(data)) {
     return { ok: false, reason: 'wrong-format' };
   }
-  if (data.format === BROWSER_BACKUP_FORMAT) {
-    return { ok: false, reason: 'browser-backup' };
+  if (data.format === BACKUP_FORMAT) {
+    const parsed = parseBackup(text);
+    if (!parsed.ok) {
+      return { ok: false, reason: parsed.reason === 'unsupported-version' ? 'newer-version' : 'wrong-format' };
+    }
+    const settings = settingsFrom(parsed.backup.settings, settingsDefaults);
+    return {
+      ok: true,
+      backup: {
+        source: 'app',
+        fileVersion: BACKUP_VERSION,
+        exportedAt: isoOrNull(data.exportedAt),
+        sections: { settings: settings.values, browser: parsed.backup.profiles },
+      },
+      ignored: settings.ignored.map((key) => `settings.${key}`),
+    };
   }
   if (data.format === SETTINGS_BACKUP_FORMAT) {
     // The older format: settings only.
@@ -347,6 +366,9 @@ export function parseAppBackup(text: string, settingsDefaults: Readonly<Record<s
   if (raw.files !== undefined) {
     sections.files = readBackupFiles(raw.files);
   }
+  if (raw.browser !== undefined) {
+    sections.browser = readBackupProfiles(raw.browser);
+  }
   return {
     ok: true,
     backup: { source: 'app', fileVersion: version, exportedAt: isoOrNull(data.exportedAt), sections },
@@ -362,7 +384,9 @@ export type BackupPreviewRow =
   | { section: 'playlists'; count: number; videos: number }
   | { section: 'videoBookmarks'; count: number }
   | { section: 'playStats'; count: number }
-  | { section: 'files'; count: number; items: number };
+  | { section: 'files'; count: number; items: number }
+  | { section: 'browserBookmarks'; count: number }
+  | { section: 'browserHistory'; count: number };
 
 export type BackupPreview = {
   rows: BackupPreviewRow[];
@@ -402,6 +426,11 @@ export function backupPreview(backup: AppBackup): BackupPreview {
   if (sections.files) {
     const counts = filesBackupCounts(sections.files);
     rows.push({ section: 'files', count: counts.folders, items: counts.items });
+  }
+  if (sections.browser) {
+    const counts = countProfiles(sections.browser);
+    rows.push({ section: 'browserBookmarks', count: counts.bookmarks });
+    rows.push({ section: 'browserHistory', count: counts.history });
   }
   return {
     rows,

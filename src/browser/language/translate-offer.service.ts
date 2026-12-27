@@ -5,6 +5,7 @@ import { isIncognitoTabId } from '@/browser/incognito/incognito-state';
 import { buildTranslatePageUrl } from '@/browser/services/translate-page';
 import { useBrowserStore } from '@/browser/stores';
 import { getActiveLanguage } from '@/localization';
+import { parseUrl } from '@/media-detection/utils/parsed-url';
 import { useSettingsStore } from '@/store/settings';
 
 import { detectPageLanguage, parseStringList, shouldOfferTranslate } from './language-detect';
@@ -36,13 +37,15 @@ export function useTranslateOffer(): TranslateOffer | null {
     () => version,
     () => version,
   );
+  // Only over the site it is about: gone once the tab opens another one.
+  const site = useBrowserStore((s) => hostOf(s.tabs.find((tab) => tab.id === s.activeTabId)?.url ?? ''));
   const active = useBrowserStore((s) => s.activeTabId);
-  return offer && offer.tabId === active ? offer : null;
+  return offer && offer.tabId === active && offer.host === site ? offer : null;
 }
 
 function hostOf(url: string): string {
   try {
-    return new URL(url).hostname.toLowerCase();
+    return parseUrl(url).hostname.toLowerCase();
   } catch {
     return '';
   }

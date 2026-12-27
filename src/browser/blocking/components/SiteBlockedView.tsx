@@ -64,7 +64,7 @@ export const SiteBlockedView = memo(function SiteBlockedView({
           {message}
         </Text>
       </Box>
-      <Box row gap={12} style={{ flexWrap: 'wrap', justifyContent: 'center' }}>
+      <Box row rtlRow gap={12} style={{ flexWrap: 'wrap', justifyContent: 'center' }}>
         {reason ? (
           <Button
             title={t('browser.goHome')}

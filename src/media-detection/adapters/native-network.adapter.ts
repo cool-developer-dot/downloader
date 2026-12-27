@@ -22,12 +22,14 @@ import {
   type NativeMediaCandidateEvent,
 } from './native-network.contract';
 import { notifyIncognitoDownload } from '@/browser/incognito/incognito-state';
+import { notifyDownloadTaken } from '@/browser/webview/download-taken';
 
 export type { NativeMediaCandidate, NativeMediaCandidateEvent };
 export { processNativeMediaCandidateEvent } from './native-network.contract';
 
 let subscription: { remove: () => void } | null = null;
 let downloadSubscription: { remove: () => void } | null = null;
+let systemDownloadSubscription: { remove: () => void } | null = null;
 let candidateHandler: ((candidate: NativeMediaCandidate) => void) | null =
   null;
 
@@ -70,6 +72,12 @@ export function startNativeNetworkObservation(): void {
     subscription = null;
     downloadSubscription = null;
   }
+  try {
+    // Ordinary files go straight to Android's DownloadManager; the tab that asked still has to stop waiting.
+    systemDownloadSubscription = getVidoraWeb().addListener('onSystemDownload', (event) => notifyDownloadTaken(event.viewTag, 'file'));
+  } catch {
+    systemDownloadSubscription = null; // A native build from before the event.
+  }
 }
 
 export function stopNativeNetworkObservation(): void {
@@ -77,6 +85,8 @@ export function stopNativeNetworkObservation(): void {
   subscription = null;
   downloadSubscription?.remove();
   downloadSubscription = null;
+  systemDownloadSubscription?.remove();
+  systemDownloadSubscription = null;
   if (isVidoraWebAvailable()) {
     try {
       getVidoraWeb().setNetworkObservationEnabled(false);
@@ -253,6 +263,9 @@ async function handOffToSystemDownloader(event: WebDownloadEvent, reason: string
  * phone's Downloads folder. What turns out not to be a video, or has no tab, goes back to the system downloader.
  */
 export async function handleWebDownload(event: WebDownloadEvent): Promise<void> {
+  if (event.hint === 'pdf' || event.hint === 'protected' || event.hint === 'risky') {
+    notifyDownloadTaken(event.viewTag, 'file');
+  }
   if (event.hint === 'pdf') {
     // B17 #265: a PDF, sent here only for the open choice; Download hands it to the system downloader as before.
     const { routePdfDownload } = await import('@/browser/capture/pdf.service');
@@ -275,6 +288,7 @@ export async function handleWebDownload(event: WebDownloadEvent): Promise<void> 
     return;
   }
   if (event.hint === 'progressive' && (await engineRefusesWebDownload(event))) {
+    notifyDownloadTaken(event.viewTag, 'file');
     if (!(await confirmSystemDownload(event))) {
       return;
     }
@@ -284,6 +298,7 @@ export async function handleWebDownload(event: WebDownloadEvent): Promise<void> 
   const observedAt = Date.now();
   const mimeType = event.hint === 'unknown' ? await identifyUnnamedDownload(event) : mimeOfWebDownload(event);
   if (event.hint === 'unknown' && !mimeType) {
+    notifyDownloadTaken(event.viewTag, 'file');
     if (!(await confirmSystemDownload(event))) {
       return;
     }
@@ -291,6 +306,7 @@ export async function handleWebDownload(event: WebDownloadEvent): Promise<void> 
     return;
   }
   const candidate = nativeCandidateFromWebDownload({ viewTag: event.viewTag, url: event.url, mimeType, observedAt });
+  notifyDownloadTaken(event.viewTag, candidate && candidateHandler ? 'video' : 'file');
   if (!candidate || !candidateHandler) {
     if (!(await confirmSystemDownload(event))) {
       return;

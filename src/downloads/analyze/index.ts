@@ -1,5 +1,5 @@
 export { LOCAL_ANALYZE } from './constants';
-export { analyzeMediaUrl } from './analyze-url';
+export { analyzeMediaUrl, requestContextOfAnalysis } from './analyze-url';
 export type { AnalyzeUrlOptions } from './analyze-url';
 export {
   emptyAnalysis,

@@ -16,6 +16,7 @@ import { logV2Download } from '@/downloads/v2/diagnostics';
 import { getV2Engine } from '@/downloads/v2/engine-port';
 import {
   isEngineOwned,
+  catalogPageTotal,
   mergeEngineRowsIntoPage,
   reduceEngineEntries,
   reduceEngineProgress,
@@ -454,11 +455,12 @@ export function createDownloadsActions(
     },
     applyPage: (items, meta, append = false) => {
       const owned = get();
-      const normalized = items
+      const catalogRows = items
         .map(normalizeDownloadItem)
-        .filter((item): item is DownloadItem => item !== null)
-        // The v2 engine owns these ids (including v1 files its import moved into the library).
-        .filter((item) => !isEngineOwned(owned, item.id));
+        .filter((item): item is DownloadItem => item !== null);
+      // The v2 engine owns these ids (including v1 files its import moved into the library).
+      const normalized = catalogRows.filter((item) => !isEngineOwned(owned, item.id));
+      const ownedOnPage = catalogRows.length - normalized.length;
 
       const corrective: DownloadItem[] = [];
 
@@ -510,10 +512,13 @@ export function createDownloadsActions(
           ? {
               itemsById,
               orderedIds,
-              total:
-                meta.total + orderedIds.filter((id) => isEngineOwned(state, id)).length,
+              total: catalogPageTotal(state.total, { catalogTotal: meta.total, ownedOnPage, append }),
             }
-          : mergeEngineRowsIntoPage(state, { itemsById, orderedIds, total: meta.total }, true);
+          : mergeEngineRowsIntoPage(
+              state,
+              { itemsById, orderedIds, total: catalogPageTotal(state.total, { catalogTotal: meta.total, ownedOnPage, append }) },
+              true,
+            );
 
         return {
           itemsById: view.itemsById,
@@ -1096,6 +1101,8 @@ export function createDownloadsActions(
             get().applyEngineEntries([projectV2LibraryItem(libraryItem)]);
           } else {
             get().removeEngineEntries([id]);
+            // Its row in the older catalog (written for a folder or a heart) would bring it back.
+            removeDownloadCatalogItem(id);
           }
           return true;
         } catch (error) {

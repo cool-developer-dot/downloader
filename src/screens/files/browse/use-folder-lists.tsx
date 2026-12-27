@@ -45,7 +45,7 @@ export function useFolderLists({ folderId, open, show }: { folderId: string | nu
   };
 
   const addTo = (key: 'tabs' | 'starred' | 'sidebar', then: () => void) => async () => {
-    const picked = await pickFolder(t('guide.f741'));
+    const picked = await pickFolder(t('guide.f741'), { existing: true });
     if (!picked) return;
     const id = picked.id ?? ROOT_FOLDER;
     if (!filesExtras()[key].includes(id)) setFilesExtras({ [key]: [...filesExtras()[key], id] });

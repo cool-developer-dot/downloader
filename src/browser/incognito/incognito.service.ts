@@ -6,6 +6,7 @@ import { getVidoraMedia, isVidoraMediaAvailable } from '@modules/vidorax-media';
 import { deleteIncognitoWebProfile, sweepOrphanWebProfiles } from '@/browser/profiles/profile-service';
 import { announceTabsLimitReached } from '@/browser/services/tabs-limit-notice';
 import { useBrowserStore } from '@/browser/stores';
+import { notifyDownloadTaken } from '@/browser/webview/download-taken';
 import { isBrowserRouteVisible, subscribeBrowserRouteVisible } from '@/browser/webview/webview-activity';
 import { translate } from '@/localization';
 import { useAppLockStore } from '@/security/app-lock/app-lock.store';
@@ -269,6 +270,7 @@ export function ensureIncognito(): () => void {
     if (state === 'active') lockIfReturning();
   });
   const downloads = web()?.addListener?.('onIncognitoDownload', (event) => {
+    notifyDownloadTaken(event.viewTag, 'file');
     if (event.started) announceIncognitoDownload();
   });
   applySecure();

@@ -11,7 +11,9 @@ import {
   getMediaById,
   type MediaLibraryItem,
 } from '@/library';
+import { loadLibraryDurations, useLibraryStatsStore } from '@/library/library-stats-store';
 import { deviceMediaId, isDeviceMediaId, knownDeviceVideo, listDeviceVideos } from '@/player/device-media';
+import { knownOrListedDeviceMedia } from '@/player/extras/browser-media';
 import { getCachedFavoriteMediaIds } from '@/storage/services/catalog-persist';
 import type { PlaylistItemInput } from '@/storage/repositories/playlists.repository';
 import { selectAllDownloadItems, useDownloadsStore } from '@/store/downloads';
@@ -30,12 +32,17 @@ function configurePlaylistLibrary(): void {
   });
 }
 
+/** In seconds. The library's items carry no length of their own; what is known is kept beside them. */
+const lengthOf = (item: Pick<MediaLibraryItem, 'id' | 'duration'>): number | null =>
+  item.duration ?? useLibraryStatsStore.getState().durationById[item.id] ?? null;
+
 /** Every library video by id, with its file checked (missing / available), as the Library lists them. */
 export async function loadLibraryIndex(): Promise<Map<string, MediaLibraryItem>> {
   configurePlaylistLibrary();
   await ensureV2LibraryHydrated();
   const { items } = await getLibrary();
-  return new Map(items.map((item) => [item.id, item] as const));
+  await loadLibraryDurations(items.map((item) => item.id));
+  return new Map(items.map((item) => [item.id, { ...item, duration: lengthOf(item) }] as const));
 }
 
 /**
@@ -47,8 +54,9 @@ export async function listUnknownDeviceVideos(mediaIds: readonly string[]): Prom
   if (unknown.length === 0) {
     return false;
   }
-  const listing = await listDeviceVideos(500);
-  return listing.items.length > 0 && unknown.some((id) => knownDeviceVideo(id) != null);
+  // One of each kind lists them all (the phone's videos; the browser's downloads and the files made in Files).
+  for (const id of unknown) await knownOrListedDeviceMedia(id);
+  return unknown.some((id) => knownDeviceVideo(id) != null);
 }
 
 export const deviceLookup: EntryLookup['device'] = (mediaId) => {
@@ -61,7 +69,7 @@ export function libraryItemToInput(item: MediaLibraryItem): PlaylistItemInput {
     mediaId: item.id,
     title: item.displayName,
     fileName: item.fileName,
-    durationSeconds: item.duration,
+    durationSeconds: lengthOf(item),
   };
 }
 
@@ -80,6 +88,7 @@ export async function describeMediaForPlaylist(mediaId: string, fallbackTitle: s
     configurePlaylistLibrary();
     const item = await getMediaById(mediaId);
     if (item) {
+      await loadLibraryDurations([mediaId]);
       return libraryItemToInput(item);
     }
   } catch {

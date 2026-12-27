@@ -15,3 +15,8 @@ export function isSwatchId(value: unknown): value is SwatchId {
 export function swatchColor(id: SwatchId): string {
   return dsSwatchColors[id];
 }
+
+/** The soft tile behind an icon of that colour. */
+export function swatchTint(id: SwatchId): string {
+  return `${dsSwatchColors[id]}1F`;
+}

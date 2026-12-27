@@ -9,6 +9,7 @@ import { tagColorOf } from '@/files/organize/tag-colors';
 import { useItemTagsStore, useTagColorsStore } from '@/library/item-organize-store';
 import { useTheme } from '@/hooks/use-theme';
 import { useRtl, useTranslation } from '@/localization';
+import { atEnd, startEndStyle } from '@/localization/rtl';
 
 import { useApkIcon } from '../hooks/use-apk-icon';
 import { fileTypeIcon } from '../utils/file-rows';
@@ -84,6 +85,8 @@ export const FileRow = memo(function FileRow({
   const tagColors = useTagColorsStore((state) => state.colors);
   const handleMore = useCallback(() => onMore?.(file), [file, onMore]);
   const picture = showThumbnail && file.thumbnailUri ? file.thumbnailUri : null;
+  // A picture or video without a preview keeps the preview's place, so the names stay in one line down the list.
+  const pictureTile = Boolean(picture) || (showThumbnail && (file.fileType === 'image' || file.fileType === 'video'));
   const apkIcon = useApkIcon(file);
 
   return (
@@ -107,11 +110,10 @@ export const FileRow = memo(function FileRow({
             alignItems: 'center',
             gap: ds.space.rowGap,
             minHeight: ds.size.rowMinHeight,
-            paddingVertical: picture ? 8 : ds.space.rowPadY,
-            paddingStart: ds.space.cardPad,
-            paddingEnd: onMore ? 44 : ds.space.cardPad,
+            paddingVertical: pictureTile ? 8 : ds.space.rowPadY,
+            ...startEndStyle(rtl, ds.space.cardPad, onMore ? 44 : ds.space.cardPad),
           }}>
-          {picture ? (
+          {pictureTile ? (
             <DsThumb
               uri={picture}
               kind="video"
@@ -184,7 +186,7 @@ export const FileRow = memo(function FileRow({
         </View>
       </Pressable>
       {onMore ? (
-        <View style={{ position: 'absolute', top: 0, bottom: 0, end: 2, justifyContent: 'center' }}>
+        <View style={{ position: 'absolute', top: 0, bottom: 0, ...atEnd(rtl, 2), justifyContent: 'center' }}>
           <DsIconButton
             variant="plain"
             icon="ellipsis-vertical"

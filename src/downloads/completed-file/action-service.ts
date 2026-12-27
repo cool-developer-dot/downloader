@@ -28,7 +28,7 @@ import {
   verifyV2LibraryFile,
 } from '@/downloads/v2';
 import { confirmLibraryFileAction } from '@/downloads/safety/file-safety-dialog';
-import { useDownloadsStore } from '@/store/downloads';
+import { selectDownloadRow, useDownloadsStore } from '@/store/downloads';
 import { playerPath, type PlayerRoute } from '@/navigation/constants/route-paths';
 
 import {
@@ -79,7 +79,7 @@ function buildDescriptorFromStores(downloadId: string): {
   localUri: string;
   status: string;
 } {
-  const item = useDownloadsStore.getState().itemsById[downloadId];
+  const item = selectDownloadRow(useDownloadsStore.getState(), downloadId);
   const transfer = useDownloadsStore.getState().transferById[downloadId];
 
   if (!item || item.status !== 'COMPLETED') {
@@ -298,7 +298,7 @@ export function resolveCompletedFileActionsForId(
   downloadId: string,
   options?: { allowExternalHandoff?: boolean; allowDelete?: boolean },
 ): CompletedFileActions {
-  const item = useDownloadsStore.getState().itemsById[downloadId];
+  const item = selectDownloadRow(useDownloadsStore.getState(), downloadId);
   const transfer = useDownloadsStore.getState().transferById[downloadId];
   const physical =
     item?.status === 'COMPLETED' &&

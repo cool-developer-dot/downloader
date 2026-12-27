@@ -5,14 +5,14 @@ import { filesExtras } from '@/files/ui/files-extras';
 import { createFolder, listFolder, type FileEntry, type FolderEntry } from '@/files/ui/files-source';
 import { intlLocaleForLanguage, resolveLanguage, type SupportedLanguage } from '@/localization';
 import { translate } from '@/localization/translate';
-import { useDownloadsStore } from '@/store/downloads';
+import { selectDownloadRow, useDownloadsStore } from '@/store/downloads';
 import { useSettingsStore } from '@/store/settings';
 
 import { tileLabelKey, type TileType } from './type-tiles';
 
 /** The plan for the files in no folder, with the folders' names in the app's language. */
 export function organizePlanFor(source: { files: FileEntry[]; folders: FolderEntry[] }, by: OrganizeBy, language: SupportedLanguage): OrganizePlan {
-  const items = useDownloadsStore.getState().itemsById;
+  const downloads = useDownloadsStore.getState();
   const monthFormat = new Intl.DateTimeFormat(intlLocaleForLanguage(language), { month: 'long', year: 'numeric' });
   const other = translate('fileManager.organizeOther');
   return planAutoOrganize(
@@ -21,7 +21,7 @@ export function organizePlanFor(source: { files: FileEntry[]; folders: FolderEnt
       type: file.fileType,
       folderId: file.folderId,
       date: file.downloadedAt,
-      site: siteOf(items[file.id]?.sourceUrl),
+      site: siteOf(selectDownloadRow(downloads, file.id)?.sourceUrl),
     })),
     source.folders,
     by,
@@ -52,28 +52,30 @@ export async function applyOrganizePlan(plan: OrganizePlan): Promise<number> {
   return moved;
 }
 
-let running: Promise<void> | null = null;
+let running: Promise<number> | null = null;
 let again = false;
 
 /**
  * #937 Auto Organize, when its switch (Auto organize screen) is on: every file in no folder goes into its folder, by
- * the chosen rule. One run at a time; a request during a run makes one more run after it.
+ * the chosen rule. One run at a time; a request during a run makes one more run after it. Returns how many files moved.
  */
-export function runAutoOrganize(): Promise<void> {
+export function runAutoOrganize(): Promise<number> {
   if (running) {
     again = true;
     return running;
   }
   running = (async () => {
+    let moved = 0;
     do {
       again = false;
       const { autoOrganizeFiles, autoOrganizeBy, language } = useSettingsStore.getState();
-      if (!autoOrganizeFiles || filesExtras().readOnly) return;
+      if (!autoOrganizeFiles || filesExtras().readOnly) return moved;
       const listing = await listFolder(null);
-      await applyOrganizePlan(organizePlanFor(listing, autoOrganizeBy, resolveLanguage(language)));
+      moved += await applyOrganizePlan(organizePlanFor(listing, autoOrganizeBy, resolveLanguage(language)));
     } while (again);
+    return moved;
   })()
-    .catch(() => undefined)
+    .catch(() => 0)
     .finally(() => {
       running = null;
     });

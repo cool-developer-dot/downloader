@@ -45,7 +45,7 @@ export const QueueSheet = memo(function QueueSheet({
   onRemove,
   onClose,
 }: QueueSheetProps) {
-  const { t } = useTranslation();
+  const { t, rtl } = useTranslation();
   const at = currentId ? ids.indexOf(currentId) : -1;
   const start = Math.max(0, Math.min(at - ROWS_BEFORE_CURRENT, ids.length - QUEUE_SHEET_MAX_ROWS));
   const shown = ids.slice(start, start + QUEUE_SHEET_MAX_ROWS);
@@ -83,7 +83,7 @@ export const QueueSheet = memo(function QueueSheet({
           <DsText variant="section" accessibilityRole="header" style={styles.heading}>
             {shown.length < ids.length
               ? t('videoPlayer.queueShowing', { shown: shown.length, count: ids.length })
-              : t('videoPlayer.queueCount', { count: ids.length })}
+              : ids.length === 1 ? t('videoPlayer.queueCountOne') : t('videoPlayer.queueCount', { count: ids.length })}
           </DsText>
           <DsRowGroup testID="player-queue-list">
             {shown.map((id, offset) => {
@@ -110,7 +110,7 @@ export const QueueSheet = memo(function QueueSheet({
                   onPress={playing || missing ? undefined : () => onPlay(id)}
                   accessibilityLabel={playing ? `${title}, ${t('videoPlayer.queueNowPlaying')}` : t('videoPlayer.queuePlayA11y', { title })}
                   trailing={
-                    <View style={styles.actions}>
+                    <View style={[styles.actions, { flexDirection: rtl.rowDirection }]}>
                       <DsIconButton
                         icon="chevron-up"
                         variant="plain"

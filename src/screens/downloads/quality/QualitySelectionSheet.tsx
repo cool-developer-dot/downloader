@@ -19,6 +19,7 @@ import { getVidoraWeb, isVidoraWebAvailable } from '@modules/vidorax-web';
 import { isAnalyzeBusy } from '@/downloads/analyze/analyze-state-machine';
 import { resolveDisplayHost } from '@/downloads/quality';
 import { SourceCheckBadge } from '@/downloads/safety/SourceCheckBadge';
+import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
 import { navigation, routePaths } from '@/navigation';
@@ -91,6 +92,8 @@ export const QualitySelectionSheet = memo(function QualitySelectionSheet({
     flowKind,
     isBrowserHandoffActive,
   } = controller;
+  // Android does not resize a Modal for the keyboard: the sheet lifts itself, so the name being typed stays in view.
+  const keyboardHeight = useKeyboardHeight(visible && Platform.OS === 'android');
 
   const [track, setTrack] = useState<Track>('video');
   const [previewing, setPreviewing] = useState(false);
@@ -321,7 +324,7 @@ export const QualitySelectionSheet = memo(function QualitySelectionSheet({
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
-      <View style={styles.root} testID="quality-selection-sheet-root">
+      <View style={[styles.root, { paddingBottom: keyboardHeight }]} testID="quality-selection-sheet-root">
         <RNPressable
           accessibilityRole="button"
           accessibilityLabel={t('common.dismiss')}
@@ -338,8 +341,7 @@ export const QualitySelectionSheet = memo(function QualitySelectionSheet({
                 backgroundColor: theme.colors.background,
                 borderTopLeftRadius: ds.radius.card,
                 borderTopRightRadius: ds.radius.card,
-                paddingBottom: Math.max(insets.bottom, 12),
-                maxHeight: '92%',
+                paddingBottom: keyboardHeight > 0 ? 8 : Math.max(insets.bottom, 12),
               },
             ]}>
             <View style={[styles.handle, { backgroundColor: theme.colors.switchOff }]} />
@@ -386,7 +388,6 @@ export const QualitySelectionSheet = memo(function QualitySelectionSheet({
                     <View style={{ gap: 8 }} testID="quality-selection-error">
                       <DsText variant="bodyStrong">{t('downloads.qualityErrorTitle')}</DsText>
                       <DsText variant="body">{errorMessage}</DsText>
-                      <DsButton label={t('downloads.retryAction')} variant="secondary" icon="refresh-cw" onPress={handleRetry} />
                     </View>
                   ) : null}
                   {/* P8 #514: a link that could not be read still says how safe it looks (e.g. plain HTTP). */}
@@ -425,10 +426,13 @@ export const QualitySelectionSheet = memo(function QualitySelectionSheet({
                       ))}
                     </DsRowGroup>
                   ) : null}
-                  <View style={{ gap: 4 }} testID="quality-selection-empty">
-                    <DsText variant="bodyStrong">{t('downloads.qualityEmptyTitle')}</DsText>
-                    {emptyMessage ? <DsText variant="body">{emptyMessage}</DsText> : null}
-                  </View>
+                  {/* A plain file is offered below with "Download file": nothing to excuse. */}
+                  {flowKind === 'direct' && selection.options.length === 0 ? null : (
+                    <View style={{ gap: 4 }} testID="quality-selection-empty">
+                      <DsText variant="bodyStrong">{t('downloads.qualityEmptyTitle')}</DsText>
+                      {emptyMessage ? <DsText variant="body">{emptyMessage}</DsText> : null}
+                    </View>
+                  )}
                 </>
               ) : null}
 
@@ -474,7 +478,8 @@ export const QualitySelectionSheet = memo(function QualitySelectionSheet({
               ) : null}
             </ScrollView>
 
-            {footer ? (
+            {/* While a name is typed its field gets the room; the link field keeps its own button. */}
+            {footer && (showInput || keyboardHeight === 0) ? (
               <View style={{ paddingHorizontal: ds.space.screenX, paddingTop: 8, paddingBottom: 4 }}>{footer}</View>
             ) : null}
           </View>
@@ -492,12 +497,15 @@ const styles = StyleSheet.create({
   backdrop: {
     ...StyleSheet.absoluteFill,
   },
+  // The limit is on the wrapper: a percentage inside it would be of the sheet's own height, and cut every short sheet.
   sheetWrap: {
     width: '100%',
+    maxHeight: '92%',
   },
   sheet: {
     paddingTop: 8,
     width: '100%',
+    flexShrink: 1,
   },
   handle: {
     alignSelf: 'center',

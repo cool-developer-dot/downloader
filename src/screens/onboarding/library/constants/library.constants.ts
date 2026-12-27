@@ -62,8 +62,8 @@ export const LIBRARY_CARDS: readonly LibraryCard[] = [
     meta: 'Completed',
     matchesSearch: true,
     scatter: { x: -78, y: -72 },
-    grid: { x: -82, y: -52 },
-    dash: { x: -72, y: -36 },
+    grid: { x: -82, y: -32 },
+    dash: { x: -74, y: -28 },
   },
   {
     id: 'travel',
@@ -71,8 +71,8 @@ export const LIBRARY_CARDS: readonly LibraryCard[] = [
     meta: '1080P',
     matchesSearch: false,
     scatter: { x: 86, y: -38 },
-    grid: { x: 82, y: -52 },
-    dash: { x: 72, y: -36 },
+    grid: { x: 82, y: -32 },
+    dash: { x: 74, y: -28 },
   },
   {
     id: 'react',
@@ -81,7 +81,7 @@ export const LIBRARY_CARDS: readonly LibraryCard[] = [
     matchesSearch: false,
     scatter: { x: -96, y: 58 },
     grid: { x: -82, y: 52 },
-    dash: { x: -72, y: 40 },
+    dash: { x: -74, y: 50 },
   },
   {
     id: 'vacation',
@@ -90,7 +90,7 @@ export const LIBRARY_CARDS: readonly LibraryCard[] = [
     matchesSearch: false,
     scatter: { x: 72, y: 78 },
     grid: { x: 82, y: 52 },
-    dash: { x: 72, y: 40 },
+    dash: { x: 74, y: 50 },
   },
 ] as const;
 
@@ -105,46 +105,48 @@ export type LibraryFeatureId =
 export type LibraryFeature = {
   id: LibraryFeatureId;
   label: string;
-  scatter: { x: number; y: number };
-  dash: { x: number; y: number };
+  /** Where it floats before it settles into its row. */
+  floatY: number;
+  /** Its row at the end; its place in the row comes from the measured widths (`chipRow`). */
+  row: 'top' | 'bottom';
 };
 
 export const LIBRARY_FEATURES: readonly LibraryFeature[] = [
   {
     id: 'favorites',
     label: 'Favorites',
-    scatter: { x: -118, y: -118 },
-    dash: { x: -108, y: -88 },
+    floatY: -94,
+    row: 'top',
   },
   {
     id: 'history',
     label: 'History',
-    scatter: { x: 20, y: -128 },
-    dash: { x: 0, y: -88 },
+    floatY: -98,
+    row: 'top',
   },
   {
     id: 'search',
     label: 'Smart Search',
-    scatter: { x: 120, y: -108 },
-    dash: { x: 108, y: -88 },
+    floatY: -92,
+    row: 'top',
   },
   {
     id: 'player',
     label: 'Offline Player',
-    scatter: { x: -128, y: 118 },
-    dash: { x: -108, y: 92 },
+    floatY: 118,
+    row: 'bottom',
   },
   {
     id: 'library',
     label: 'Organized Library',
-    scatter: { x: 8, y: 132 },
-    dash: { x: 0, y: 92 },
+    floatY: 132,
+    row: 'bottom',
   },
   {
     id: 'settings',
     label: 'Settings',
-    scatter: { x: 124, y: 112 },
-    dash: { x: 108, y: 92 },
+    floatY: 114,
+    row: 'bottom',
   },
 ] as const;
 
@@ -152,6 +154,11 @@ export const LIBRARY_LAYOUT = {
   cardWidth: 148,
   cardHeight: 72,
   chipHeight: 40,
+  chipGap: 8,
+  /** The label rows, above and below the cards (from the canvas center). */
+  chipRowY: { top: -90, bottom: 112 },
+  /** The top of the search field: above the first label row, so it covers nothing. */
+  searchTop: -164,
   glowSize: 300,
   canvasMax: 360,
   maxFontMultiplier: 1.25,

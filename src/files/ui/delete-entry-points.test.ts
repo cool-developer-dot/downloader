@@ -51,7 +51,15 @@ const ALLOWED_PERMANENT: Record<string, string> = {
 
 describe('Files F8: every delete entry point goes through the door into the bin', () => {
   for (const [entry, path] of Object.entries(ENTRY_POINTS)) {
-    test(entry, () => {
+    test('read-only and guest mode stop every delete at the door, and the player’s own quick delete', () => {
+    const door = source('src/files/trash/useDeleteWithUndo.ts');
+    const request = door.slice(door.indexOf('export function requestDelete('));
+    assert.match(request.slice(0, 160), /if \(stoppedByReadOnly\(\)\) return;/);
+    const player = source('src/screens/player/page/use-player-library-stats.ts');
+    assert.ok(player.indexOf('stoppedByReadOnly()') > 0 && player.indexOf('stoppedByReadOnly()') < player.indexOf('door.runDelete('));
+  });
+
+  test(entry, () => {
       const text = source(path);
       assert.ok(text.includes(DOOR), `${path} should use ${DOOR}`);
       assert.doesNotMatch(text, /\bdeleteItems\s*\(/, `${path} should not call deleteItems around the door`);

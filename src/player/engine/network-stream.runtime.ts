@@ -34,17 +34,24 @@ async function probeLink(url: string): Promise<ProbeResult | null> {
   }
 }
 
-/** Checks the link and, when it can play, opens the Player on it. */
-export async function openNetworkStream(url: string): Promise<NetworkStreamPlan> {
+/**
+ * Checks the link and, when it can play, opens the Player on it. `title`: its name, when it has one (a channel).
+ * The check can take many seconds: `wanted` says whether the user is still waiting for it, so that no player opens
+ * over another page.
+ */
+export async function openNetworkStream(
+  url: string,
+  { title = null, wanted = () => true }: { title?: string | null; wanted?: () => boolean } = {},
+): Promise<NetworkStreamPlan> {
   const plan = planNetworkStream(url, await probeLink(url));
-  if (!plan.ok) {
+  if (!plan.ok || !wanted()) {
     return plan;
   }
   const mediaId = rememberRemoteStream({
     uri: plan.url,
     headers: {},
     contentType: plan.contentType,
-    title: streamTitle({ offerTitle: null, pageUrl: null, mediaUrl: plan.url }),
+    title: streamTitle({ offerTitle: title, pageUrl: null, mediaUrl: plan.url }),
     thumbnailUrl: null,
   });
   openPlayer(mediaId);

@@ -26,7 +26,7 @@ import { Text } from '@/components/base/Text';
 import { BROWSER_TOUCH_TARGET } from '@/browser/constants';
 import { useBrowserStore } from '@/browser/stores';
 import { useTheme } from '@/hooks/use-theme';
-import { useTranslation, type TranslationKey } from '@/localization';
+import { useRtl, useTranslation, type TranslationKey } from '@/localization';
 
 import type { BrowserMediaStatusNotice } from './browser-download-presentation';
 import { toastForUserTriggeredDownloadOutcome } from './media-resolution-outcome';
@@ -88,17 +88,18 @@ function DetectingNotice({ label, color }: { label: string; color: string }) {
       cancelAnimation(breathe);
     };
   }, [breathe, progress]);
+  const rtl = useRtl();
   const iconStyle = useAnimatedStyle(() => ({
     opacity: breathe.value,
     transform: [{ scale: 0.9 + 0.1 * breathe.value }],
   }));
   return (
     <>
-      <Box style={{ flexDirection: 'row', alignItems: 'flex-end', flexShrink: 1 }}>
+      <Box style={{ flexDirection: rtl.rowDirection, alignItems: 'flex-end', flexShrink: 1 }}>
         <Text variant="button" color="textPrimary" numberOfLines={1}>
           {label}
         </Text>
-        <Box style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6, marginLeft: 1 }}>
+        <Box style={{ flexDirection: rtl.rowDirection, alignItems: 'center', marginBottom: 6, marginHorizontal: 1 }}>
           <DetectingDot progress={progress} index={0} color={color} />
           <DetectingDot progress={progress} index={1} color={color} />
           <DetectingDot progress={progress} index={2} color={color} />
@@ -140,6 +141,7 @@ export const BrowserMediaDownloadBar = memo(function BrowserMediaDownloadBar({
   onDownloadStarted,
 }: BrowserMediaDownloadBarProps) {
   const theme = useTheme();
+  const rtl = useRtl();
   const { t } = useTranslation();
   const currentUrl = useBrowserStore((state) => state.currentUrl);
   const pageContentType = usePageContentTypes((state) => (currentUrl ? state.byUrl[currentUrl] : undefined));
@@ -394,7 +396,7 @@ export const BrowserMediaDownloadBar = memo(function BrowserMediaDownloadBar({
               borderBottomColor: theme.colors.primary,
               alignItems: 'center',
               justifyContent: 'space-between',
-              flexDirection: 'row',
+              flexDirection: rtl.rowDirection,
               opacity: barEnabled ? 1 : 0.72,
             }}>
             <Text variant="button" color="textPrimary" numberOfLines={1}>
@@ -406,7 +408,7 @@ export const BrowserMediaDownloadBar = memo(function BrowserMediaDownloadBar({
                     ? t('browser.media.liveAvailable')
                     : t('browser.media.videoAvailable')}
             </Text>
-            <Box row style={{ alignItems: 'center' }} gap={4}>
+            <Box row rtlRow style={{ alignItems: 'center' }} gap={4}>
               {action.canPlay && !isPreparing ? (
                 // Online play (F17): its own button inside the bar — the rest of the bar still downloads.
                 <IconButton
@@ -449,7 +451,7 @@ export const BrowserMediaDownloadBar = memo(function BrowserMediaDownloadBar({
               borderTopColor: theme.colors.border,
               alignItems: 'center',
               justifyContent: 'space-between',
-              flexDirection: 'row',
+              flexDirection: rtl.rowDirection,
             }}>
             <Text variant="button" color="textPrimary" numberOfLines={1} style={{ flexShrink: 1 }}>
               {t('downloads.downloadFileAction')} · {fileName}
@@ -479,7 +481,7 @@ export const BrowserMediaDownloadBar = memo(function BrowserMediaDownloadBar({
               borderTopColor: theme.colors.border,
               alignItems: 'center',
               justifyContent: 'space-between',
-              flexDirection: 'row',
+              flexDirection: rtl.rowDirection,
             }}>
             {notice === 'DETECTING' ? (
               <DetectingNotice label={noticeLabel} color={theme.colors.primary} />

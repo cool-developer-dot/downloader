@@ -1,11 +1,12 @@
 import { memo, useMemo, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 
-import { DsButton, DsButtonRow, DsChip, DsRow, DsRowGroup, DsText } from '@/design';
+import { DsButton, DsButtonRow, DsChip, DsRow, DsRowGroup, DsRowScroll, DsText } from '@/design';
 import { GuideHeading, GuideScreen, guideKey, useGuideInfo, type GuideBindings } from '@/guide';
 import { useTranslation, type TranslationKey } from '@/localization';
 import { openPlayer } from '@/navigation';
 import { useLibraryStatsStore } from '@/library/library-stats-store';
+import type { PlayableItem } from '@/player/extras/browser-media';
 import { parseCueSheet } from '@/player/extras/cue-sheet';
 import { groupMusic, MUSIC_GROUPS, type MusicGroupBy } from '@/player/extras/music-groups';
 import { useLibraryMedia } from '@/player/extras/use-library-media';
@@ -14,7 +15,6 @@ import { addVideoBookmarkAt } from '@/player/video-bookmarks-store';
 import { announcePlayer } from '@/screens/player/page/use-player-not-yet';
 import { AddToPlaylistSheet } from '@/screens/playlists/components/AddToPlaylistSheet';
 import { importTextFile } from '@/utils/text-file-export';
-import type { LibraryItem } from '@modules/vidorax-media/src/VidoraMedia.types';
 
 import { MediaRows } from './MediaRows';
 import { usePlayerRun } from './use-player-run';
@@ -34,7 +34,7 @@ export const MusicLibraryScreen = memo(function MusicLibraryScreen() {
   const [mode, setMode] = useState<Mode>('groups');
   const [by, setBy] = useState<MusicGroupBy>('artist');
   const [openGroup, setOpenGroup] = useState<string | null>(null);
-  const [adding, setAdding] = useState<LibraryItem[] | null>(null);
+  const [adding, setAdding] = useState<PlayableItem[] | null>(null);
   const { items } = useLibraryMedia('audio');
   const { tags, reading } = useMusicTags(items, mode !== 'mostPlayed');
   const playCounts = useLibraryStatsStore((state) => state.playCounts);
@@ -56,7 +56,7 @@ export const MusicLibraryScreen = memo(function MusicLibraryScreen() {
         : null,
     [items, playCounts],
   );
-  const play = (list: readonly LibraryItem[], first = list[0]) => first && openPlayer(first.id, list.map((item) => item.id));
+  const play = (list: readonly PlayableItem[], first = list[0]) => first && openPlayer(first.id, list.map((item) => item.id));
   // An album is its named songs only; "no album" is not one.
   const shown = mode === 'albums' ? groups.filter((group) => group.name != null) : groups;
   const opened = openGroup == null ? null : shown.find((group) => (group.name ?? '') === openGroup);
@@ -87,14 +87,14 @@ export const MusicLibraryScreen = memo(function MusicLibraryScreen() {
     f649: { onPress: readCueSheet },
   };
 
-  const songs = (list: readonly LibraryItem[], testID: string) => (
+  const songs = (list: readonly PlayableItem[], testID: string) => (
     <MediaRows items={list} empty={t('playerDesign.emptyAudio')} onPress={(item) => play(list, item)} testID={testID} />
   );
   return (
     <GuideScreen screen={49} bindings={bindings} testID="player-music-library-screen">
       <GuideHeading>{t(guideKey(MODE_IDS[mode]))}</GuideHeading>
       {mode === 'groups' ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+        <DsRowScroll contentContainerStyle={{ gap: 8 }}>
           {MUSIC_GROUPS.map((group) => (
             <DsChip
               key={group}
@@ -107,7 +107,7 @@ export const MusicLibraryScreen = memo(function MusicLibraryScreen() {
               testID={`music-by-${group}`}
             />
           ))}
-        </ScrollView>
+        </DsRowScroll>
       ) : null}
       {reading && mode !== 'mostPlayed' ? <DsText variant="rowSub">{t('playerGuide.readingTags')}</DsText> : null}
       {mode === 'mostPlayed' ? (

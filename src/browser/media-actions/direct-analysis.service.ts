@@ -235,10 +235,11 @@ function tryPublish(session: Session): void {
       slice != null &&
       slice.status === 'verified' &&
       !slice.selectionLocked &&
-      slice.contentIdentity === session.publishedIdentity &&
+      // An offer published without an identity takes its player's (adoptBlobPlayer).
+      (session.publishedIdentity == null || slice.contentIdentity === session.publishedIdentity) &&
       slice.mediaUrl === session.publishedOffer?.mediaUrl;
     if (ours && state.offer !== session.publishedOffer) {
-      handOver(session, state, pageUrl, session.publishedIdentity, 'upgraded');
+      handOver(session, state, pageUrl, session.publishedIdentity ?? slice?.contentIdentity ?? null, 'upgraded');
       return;
     }
     // The page rewrote its URL for the same content (`&vanity=…`, a canonical redirect): the offer follows it, or the
@@ -279,6 +280,7 @@ function tryPublish(session: Session): void {
       status: slice?.status ?? 'idle',
       contentIdentity: slice?.contentIdentity ?? null,
       selectionLocked: slice?.selectionLocked ?? false,
+      pageUrl: slice?.pageUrl ?? null,
     },
     offerIdentity: identity,
     liveMediaIdentity,
@@ -313,7 +315,9 @@ function tryPublish(session: Session): void {
   if (session.published) {
     session.republished += 1;
   }
-  handOver(session, state, pageUrl, identity, session.published ? 'republished' : 'offered');
+  // A blob player already on the page is this video's (see adoptBlobPlayer): the offer is that player's from the start.
+  const player = liveMediaIdentity?.endsWith(':blob') ? liveMediaIdentity : null;
+  handOver(session, state, pageUrl, identity ?? player, session.published ? 'republished' : 'offered');
 }
 
 function handOver(

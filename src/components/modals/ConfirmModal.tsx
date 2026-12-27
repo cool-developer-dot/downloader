@@ -63,7 +63,7 @@ export const ConfirmModal = memo(function ConfirmModal({
             </Text>
           ) : null}
         </Box>
-        <Box row gap={12} style={{ alignSelf: 'stretch' }}>
+        <Box row rtlRow gap={12} style={{ alignSelf: 'stretch' }}>
           {hideCancel ? null : (
             <Box flex={1}>
               <Button title={cancelLabel} variant="outline" onPress={onCancel} fullWidth />

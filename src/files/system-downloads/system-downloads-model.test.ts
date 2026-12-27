@@ -35,7 +35,8 @@ describe('files the browser handed to Android’s DownloadManager', () => {
     assert.equal(typeOf('font.ttf', 'font/ttf'), 'other');
   });
 
-  test('only a document is never shown as a picture', () => {
+  test('a video shows its own first frame; a document never a picture', () => {
+    assert.equal(systemDownloadToItem({ ...PHOTO, title: 'clip.mkv', mimeType: null }).thumbnailUri, PHOTO.uri);
     assert.equal(systemDownloadToItem({ ...PHOTO, title: 'notes.pdf', mimeType: 'application/pdf' }).thumbnailUri, null);
   });
 

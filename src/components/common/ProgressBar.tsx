@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useTheme } from '@/hooks/use-theme';
+import { useRtl } from '@/localization';
 
 export type ProgressBarProps = {
   progress: number;
@@ -17,6 +18,7 @@ export const ProgressBar = memo(function ProgressBar({
   accessibilityLabel = 'Download progress',
 }: ProgressBarProps) {
   const theme = useTheme();
+  const rtl = useRtl();
   const clampedProgress = Math.max(0, Math.min(progress, 1));
 
   return (
@@ -31,6 +33,7 @@ export const ProgressBar = memo(function ProgressBar({
           borderRadius: theme.radius.full,
           backgroundColor: theme.colors.surface,
           overflow: 'hidden',
+          flexDirection: rtl.rowDirection,
         },
         style,
       ]}>

@@ -3,6 +3,7 @@ import { FlatList } from 'react-native';
 
 import { Box } from '@/components/base/Box';
 import { Text } from '@/components/base/Text';
+import { EmptyState } from '@/components/common/EmptyState';
 import { SafeAreaScreen } from '@/components/common/SafeAreaScreen';
 import { ScreenHeader } from '@/components/headers/ScreenHeader';
 import { SearchField } from '@/components/inputs/SearchField';
@@ -22,7 +23,7 @@ export const HighlightsScreen = memo(function HighlightsScreen() {
   const { t, rtl } = useTranslation();
   const changes = useHighlightsVersion();
   const [query, setQuery] = useState('');
-  const [all, setAll] = useState<Highlight[]>([]);
+  const [all, setAll] = useState<Highlight[] | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -34,7 +35,7 @@ export const HighlightsScreen = memo(function HighlightsScreen() {
     };
   }, [changes]);
 
-  const shown = useMemo(() => all.filter((h) => matchesHighlightQuery(h, query, foldSearchText)), [all, query]);
+  const shown = useMemo(() => (all ?? []).filter((h) => matchesHighlightQuery(h, query, foldSearchText)), [all, query]);
 
   return (
     <SafeAreaScreen
@@ -51,9 +52,13 @@ export const HighlightsScreen = memo(function HighlightsScreen() {
         keyExtractor={(h) => h.id}
         contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24, gap: 8 }}
         ListEmptyComponent={
-          <Text variant="bodySmall" color="textSecondary" style={{ textAlign: rtl.textAlign, paddingVertical: 24 }}>
-            {query.trim() ? t('browserAnnotate.noMatches') : t('browserAnnotate.allEmpty')}
-          </Text>
+          !all ? null : query.trim() ? (
+            <Text variant="bodySmall" color="textSecondary" style={{ textAlign: rtl.textAlign, paddingVertical: 24 }}>
+              {t('browserAnnotate.noMatches')}
+            </Text>
+          ) : (
+            <EmptyState icon="marker" title={t('browserAnnotate.allEmpty')} description={t('browserAnnotate.allEmptyHint')} />
+          )
         }
         renderItem={({ item }) => (
           <HighlightRow

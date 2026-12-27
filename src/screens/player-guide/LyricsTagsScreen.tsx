@@ -8,7 +8,7 @@ import { useTranslation } from '@/localization';
 import { albumArtUri, saveAlbumArt } from '@/player/extras/album-art';
 import { MediaTagsModal } from '@/screens/media-edit/MediaTagsModal';
 import { announcePlayer } from '@/screens/player/page/use-player-not-yet';
-import type { LibraryItem } from '@modules/vidorax-media/src/VidoraMedia.types';
+import type { PlayableItem } from '@/player/extras/browser-media';
 
 import { LyricsSheet } from './LyricsSheet';
 import { usePlayerRun } from './use-player-run';
@@ -21,14 +21,14 @@ type Open =
 /** Guide screen 50 "Lyrics & tags": the words, the names and the picture that go with a song. */
 export const LyricsTagsScreen = memo(function LyricsTagsScreen() {
   const { t } = useTranslation();
-  const { withMedia, pick, sheet } = usePlayerRun();
+  const { withMedia, pick, pickOwn, sheet } = usePlayerRun();
   const [open, setOpen] = useState<Open | null>(null);
   const close = () => setOpen(null);
-  const titleOf = (item: LibraryItem) => item.title || item.fileName;
+  const titleOf = (item: PlayableItem) => item.title || item.fileName;
   const bindings: GuideBindings<50> = {
     f639: { onPress: withMedia('f639', 'audio', (id) => setOpen({ what: 'lyrics', id })) },
     f640: { onPress: withMedia('f640', 'audio', (id) => setOpen({ what: 'synced', id })) },
-    f638: { onPress: pick('f638', 'any', (item) => setOpen({ what: 'tags', id: item.id, title: titleOf(item) })) },
+    f638: { onPress: pickOwn('f638', 'any', (item) => setOpen({ what: 'tags', id: item.id, title: titleOf(item) })) },
     f637: {
       onPress: pick('f637', 'audio', (item) => {
         void albumArtUri(item.id)

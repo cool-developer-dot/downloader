@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -7,17 +7,17 @@ import {
   View,
   type ListRenderItem,
 } from 'react-native';
-import { Image } from 'expo-image';
 
 import { Box } from '@/components/base/Box';
 import { Text } from '@/components/base/Text';
 import { EmptyState } from '@/components/common/EmptyState';
 import { ErrorState } from '@/components/common/ErrorState';
 import { ProgressBar } from '@/components/common/ProgressBar';
+import { DsThumb } from '@/design';
 import { SafeAreaScreen } from '@/components/common/SafeAreaScreen';
 import { ScreenHeader } from '@/components/headers/ScreenHeader';
 import { useTheme } from '@/hooks/use-theme';
-import { useTranslation } from '@/localization';
+import { useRtl, useTranslation } from '@/localization';
 import { navigation, openPlayer } from '@/navigation';
 import {
   formatLastPlayedLabel,
@@ -28,15 +28,20 @@ import { clampProgressPercent } from '@/playback/domain/progress';
 import { usePlaybackHistoryInfiniteQuery } from '@/playback/hooks';
 import {
   selectDownloadCatalogIdentityRevision,
+  selectDownloadRow,
   useDownloadsStore,
 } from '@/store/downloads';
 import { ensureV2LibraryHydrated } from '@/downloads/v2';
+import { fileTypeOf } from '@/files/engine/file-types';
+import { knownDeviceVideo } from '@/player/device-media';
+import { listUnknownDeviceVideos } from '@/playlists/playlist-library';
 import { useLibraryStore } from '@/store/library';
 
 type HistoryRow = PlaybackSummary & {
   displayName: string;
   thumbnailUri: string | null;
   missing: boolean;
+  audio: boolean;
 };
 
 const WatchHistoryRow = memo(function WatchHistoryRow({
@@ -47,6 +52,7 @@ const WatchHistoryRow = memo(function WatchHistoryRow({
   onPress: (item: HistoryRow) => void;
 }) {
   const theme = useTheme();
+  const rtl = useRtl();
   const { t } = useTranslation();
   const pct = clampProgressPercent(item.progressPercent) / 100;
 
@@ -56,6 +62,7 @@ const WatchHistoryRow = memo(function WatchHistoryRow({
       onPress={() => onPress(item)}
       style={[
         styles.row,
+        { flexDirection: rtl.rowDirection },
         {
           backgroundColor: theme.colors.surface,
           borderColor: theme.colors.border,
@@ -64,24 +71,8 @@ const WatchHistoryRow = memo(function WatchHistoryRow({
       ]}
       accessibilityRole="button"
     >
-      {item.thumbnailUri ? (
-        <Image
-          source={{ uri: item.thumbnailUri }}
-          recyclingKey={item.mediaId}
-          cachePolicy="disk"
-          transition={200}
-          style={styles.thumb}
-          contentFit="cover"
-        />
-      ) : (
-        <View
-          style={[
-            styles.thumb,
-            { backgroundColor: theme.colors.surface },
-          ]}
-        />
-      )}
-      <View style={{ flex: 1, marginLeft: 12 }}>
+      <DsThumb uri={item.thumbnailUri} icon={item.audio ? 'music' : undefined} width={96} height={54} radius={8} />
+      <View style={{ flex: 1 }}>
         <Text
           variant="subtitle"
           numberOfLines={2}
@@ -94,7 +85,6 @@ const WatchHistoryRow = memo(function WatchHistoryRow({
           style={{ color: theme.colors.textSecondary, marginTop: 4 }}
         >
           {item.lastPlayedAt ? formatLastPlayedLabel(item.lastPlayedAt) : ''}
-          {item.completed ? ` · ${t('library.watchedBadge')}` : ''}
           {item.missing ? ` · ${t('watchHistory.missing')}` : ''}
         </Text>
         {!item.completed ? (
@@ -149,27 +139,44 @@ export const WatchHistoryScreen = memo(function WatchHistoryScreen() {
   useEffect(() => {
     void ensureV2LibraryHydrated();
   }, []);
+  // The browser's downloads and the phone's own videos are known only once they were listed in this run.
+  const [phoneFilesKnown, setPhoneFilesKnown] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void listUnknownDeviceVideos(items.map((item) => item.mediaId)).then((found) => {
+      if (live && found) setPhoneFilesKnown((count) => count + 1);
+    });
+    return () => {
+      live = false;
+    };
+  }, [items]);
   const catalogIdentity = useDownloadsStore(
     selectDownloadCatalogIdentityRevision,
   );
 
   const rows = useMemo<HistoryRow[]>(() => {
     void catalogIdentity;
-    const downloadsById = useDownloadsStore.getState().itemsById;
+    void phoneFilesKnown;
+    const downloads = useDownloadsStore.getState();
     return items.map((item) => {
-      const download = downloadsById[item.mediaId];
+      const phoneFile = knownDeviceVideo(item.mediaId);
+      if (phoneFile) {
+        return { ...item, displayName: phoneFile.title, thumbnailUri: null, missing: false, audio: fileTypeOf(phoneFile.mimeType, phoneFile.title) === 'audio' };
+      }
+      const download = selectDownloadRow(downloads, item.mediaId);
       const availability = availabilityById[item.mediaId];
       const missing =
         availability === 'missing' ||
         (!download && availability !== 'available');
       return {
         ...item,
-        displayName: download?.title?.trim() || 'Video',
+        displayName: download?.title?.trim() || t('player.untitled'),
         thumbnailUri: download?.thumbnailUrl ?? null,
         missing,
+        audio: fileTypeOf(download?.mimeType, download?.fileName ?? '') === 'audio',
       };
     });
-  }, [items, catalogIdentity, availabilityById]);
+  }, [items, catalogIdentity, availabilityById, phoneFilesKnown, t]);
 
   const openItem = useCallback((item: HistoryRow) => {
     if (item.missing) {
@@ -189,7 +196,7 @@ export const WatchHistoryScreen = memo(function WatchHistoryScreen() {
   );
 
   return (
-    <SafeAreaScreen edges={['top', 'left', 'right']}>
+    <SafeAreaScreen padded={false} edges={['top', 'left', 'right']} style={{ backgroundColor: theme.colors.background }}>
       <ScreenHeader title={t('watchHistory.title')} showBack onBackPress={() => navigation.back()} />
       {isOfflineFallback ? (
         <Text
@@ -251,15 +258,10 @@ export const WatchHistoryScreen = memo(function WatchHistoryScreen() {
 
 const styles = StyleSheet.create({
   row: {
-    flexDirection: 'row',
+    gap: 12,
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
     padding: 12,
     marginBottom: 10,
-  },
-  thumb: {
-    width: 96,
-    aspectRatio: 16 / 9,
-    borderRadius: 8,
   },
 });

@@ -75,8 +75,8 @@ export const RenameModal = memo(function RenameModal({ visible, id, onClose }: R
           testID="file-actions-rename-field"
         />
         <DsButtonRow>
-          <DsButton label={t('common.save')} flex onPress={() => void confirm()} loading={busy} disabled={!draft.trim()} testID="file-actions-rename-save" />
           <DsButton label={t('common.cancel')} variant="secondary" flex onPress={onClose} disabled={busy} testID="file-actions-rename-cancel" />
+          <DsButton label={t('common.save')} flex onPress={() => void confirm()} loading={busy} disabled={!draft.trim()} testID="file-actions-rename-save" />
         </DsButtonRow>
       </View>
     </AppModal>

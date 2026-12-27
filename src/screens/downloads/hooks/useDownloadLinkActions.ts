@@ -8,7 +8,7 @@ import { isEngineOwned } from '@/downloads/v2';
 import { resolveDownloadLinkTarget, type DownloadLinkTarget } from '@/downloads/v2/link-actions';
 import { useTranslation } from '@/localization';
 import { navigation, routePaths } from '@/navigation';
-import { useDownloadsStore } from '@/store/downloads';
+import { selectDownloadRow, useDownloadsStore } from '@/store/downloads';
 
 function announce(message: string): void {
   if (Platform.OS === 'android') {
@@ -19,8 +19,8 @@ function announce(message: string): void {
 
 /** The link target of one row (v2 only), re-evaluated when the row changes. Null hides the actions. */
 export function useDownloadLinkTarget(id: string | null | undefined): DownloadLinkTarget | null {
-  const status = useDownloadsStore((state) => (id ? state.itemsById[id]?.status : undefined));
-  const sourceUrl = useDownloadsStore((state) => (id ? state.itemsById[id]?.sourceUrl : undefined));
+  const status = useDownloadsStore((state) => (id ? selectDownloadRow(state, id)?.status : undefined));
+  const sourceUrl = useDownloadsStore((state) => (id ? selectDownloadRow(state, id)?.sourceUrl : undefined));
   const engineOwned = useDownloadsStore((state) => (id ? isEngineOwned(state, id) : false));
   if (!id || !status) {
     return null;

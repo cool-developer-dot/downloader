@@ -155,7 +155,7 @@ export function useBrowseGuide({ folderId, folderName, parent, open, select, sel
   };
   const openPlus = () =>
     setPlaces({
-      title: t('guide.hPlusMenu'),
+      title: t('filesGuide.addTitle'),
       places: [
         { id: 'folder', icon: 'folder-plus', label: t('guide.f786'), open: () => void newFolder() },
         { id: 'file', icon: 'file-text', label: t('guide.f787'), open: () => void newFile() },
@@ -205,7 +205,7 @@ export function useBrowseGuide({ folderId, folderName, parent, open, select, sel
     f753: { onPress: () => void openCategories() },
     f940: { onPress: openStarred },
     f942: { onPress: openSmart },
-    f741: { onPress: () => void pickFolder(t('guide.f741')).then((picked) => picked && open(picked.id ?? ROOT_FOLDER)) },
+    f741: { onPress: () => void pickFolder(t('guide.f741'), { existing: true }).then((picked) => picked && open(picked.id ?? ROOT_FOLDER)) },
     f742: { onPress: back },
     f743: { onPress: () => parent && (parent.id ? open(parent.id) : navigation.navigate(routePaths.files)), disabled: !parent },
     f744: { onPress: flip('breadcrumbs', breadcrumbs), selected: breadcrumbs },

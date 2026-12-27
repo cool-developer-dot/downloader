@@ -10,7 +10,7 @@ import { completedActionErrorMessageKey } from '@/downloads/completed-file/actio
 import { getV2Engine, pageFavoriteChange, setEngineFavorite } from '@/downloads/v2';
 import { translate, type TranslationKey } from '@/localization';
 import { navigation, routePaths } from '@/navigation';
-import { useDownloadsStore } from '@/store/downloads';
+import { selectDownloadRow, useDownloadsStore } from '@/store/downloads';
 import { requestDelete as requestFilesDelete } from '@/files/trash/useDeleteWithUndo';
 import { downloadsDeleteRoute, wasDeleted } from '@/files/ui/delete-door';
 import { isConfirmBeforeDeleteOn } from '@/files/ui/files-view-settings';
@@ -58,7 +58,7 @@ export function useDownloadDetailsScreen() {
   const openedFromBrowser = params.from === 'browser';
 
   const item = useDownloadsStore((state) =>
-    downloadId ? state.itemsById[downloadId] : undefined,
+    downloadId ? selectDownloadRow(state, downloadId) : undefined,
   );
   const transfer = useDownloadsStore((state) =>
     downloadId ? state.transferById[downloadId] ?? null : null,

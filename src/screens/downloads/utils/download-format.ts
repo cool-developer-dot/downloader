@@ -21,6 +21,7 @@ import { recordingLine } from '@/downloads/v2/live-recording';
 import { getActiveLanguage, translate } from '@/localization/translate';
 import { useSettingsStore } from '@/store/settings';
 import type { TranslationKey } from '@/localization/types';
+import { formatDayTime } from '@/utils/relative-date';
 
 import { DOWNLOAD_SECTION_ORDER } from '../constants/downloads.constants';
 
@@ -547,22 +548,7 @@ export function getPrimaryAction(
 }
 
 export function formatDownloadDate(isoDate: string | null | undefined): string | null {
-  if (!isoDate) {
-    return null;
-  }
-
-  const date = new Date(isoDate);
-  if (Number.isNaN(date.getTime())) {
-    return null;
-  }
-
-  return new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(date);
+  return formatDayTime(isoDate);
 }
 
 export function formatSourceHost(sourceUrl: string): string | null {

@@ -28,7 +28,8 @@ export const VideoConverterSheet = memo(function VideoConverterSheet({ visible, 
       const label = kind === 'mp4' ? t('mediaEdit.convertMp4') : t('mediaEdit.convertAudio');
       return {
         id: `player-convert-${kind}`,
-        label: availability === 'ok' ? label : `${label} — ${t(AVAILABILITY_KEYS[availability])}`,
+        label,
+        note: availability === 'ok' ? undefined : t(AVAILABILITY_KEYS[availability]),
         icon: kind === 'mp4' ? 'file-video-outline' : 'music-note-outline',
         onPress: () => {
           onClose();

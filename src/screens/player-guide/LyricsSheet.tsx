@@ -30,7 +30,7 @@ function usePositionOf(mediaId: string): number | null {
 export const LyricsSheet = memo(function LyricsSheet({ mediaId, synced, onClose }: { mediaId: string; synced: boolean; onClose: () => void }) {
   const { t, rtl } = useTranslation();
   const { colors } = useTheme();
-  const saved = savedLyrics.use(mediaId);
+  const saved = savedLyrics.useText(mediaId);
   const tags = useFileTags(mediaId);
   const text = saved || tags?.lyrics || '';
   const [draft, setDraft] = useState<string | null>(null);
@@ -58,6 +58,7 @@ export const LyricsSheet = memo(function LyricsSheet({ mediaId, synced, onClose 
       footer={
         editing ? (
           <DsButtonRow>
+            <DsButton label={t('common.cancel')} variant="secondary" flex onPress={() => setDraft(null)} testID="lyrics-cancel" />
             <DsButton
               label={t('common.save')}
               flex
@@ -67,7 +68,6 @@ export const LyricsSheet = memo(function LyricsSheet({ mediaId, synced, onClose 
               }}
               testID="lyrics-save"
             />
-            <DsButton label={t('common.cancel')} variant="secondary" flex onPress={() => setDraft(null)} testID="lyrics-cancel" />
           </DsButtonRow>
         ) : (
           <DsButtonRow>

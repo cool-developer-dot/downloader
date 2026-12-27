@@ -12,6 +12,7 @@ export { DsCard, type DsCardProps } from './DsCard';
 export { DsRow, DsRowGroup, type DsRowGroupProps, type DsRowProps } from './DsRow';
 export { DsToggle, type DsToggleProps } from './DsToggle';
 export { DsChip, DsChipRow, type DsChipProps, type DsChipRowProps } from './DsChip';
+export { DsRowScroll } from './DsRowScroll';
 export { DsSectionLabel, type DsSectionLabelProps } from './DsSectionLabel';
 export { DsButton, DsButtonRow, type DsButtonProps } from './DsButton';
 export { DsTile, DsTileGrid, type DsTileGridProps, type DsTileProps } from './DsTile';

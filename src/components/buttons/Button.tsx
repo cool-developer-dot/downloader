@@ -33,8 +33,9 @@ export const Button = memo(
     const metrics = buttonMetrics[size];
     const isDisabled = disabled || loading;
     const visualStyle = useMemo(
-      () => getButtonVisualStyle(theme, variant, isDisabled),
-      [isDisabled, theme, variant],
+      // A busy button keeps its colours: the spinner says it, and the label stays readable.
+      () => getButtonVisualStyle(theme, variant, disabled),
+      [disabled, theme, variant],
     );
 
     const handlePress = useCallback(() => {
@@ -43,7 +44,7 @@ export const Button = memo(
       }
     }, [isDisabled, onPress]);
 
-    const iconColor = getButtonIconColor(variant, isDisabled);
+    const iconColor = getButtonIconColor(variant, disabled);
 
     return (
       <Pressable
@@ -51,6 +52,8 @@ export const Button = memo(
         testID={testID}
         onPress={handlePress}
         disabled={isDisabled}
+        // The colours already say it is off; faded on top of that the label could not be read.
+        disabledOpacity={1}
         accessibilityRole={accessibilityRole}
         accessibilityLabel={accessibilityLabel ?? title}
         accessibilityHint={accessibilityHint}

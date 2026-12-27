@@ -2,6 +2,7 @@ import { memo, useCallback, useMemo } from 'react';
 import { ToastAndroid } from 'react-native';
 
 import { findInPage } from '@/browser/find/find-in-page.service';
+import { readSelectionBeforeLeaving } from '@/browser/page-tools/page-selection.service';
 import { goForwardActiveTab, reloadActiveTab, stopLoadingActiveTab } from '@/browser/services/active-tab-navigation.service';
 import { selectCanGoForward, selectCurrentUrl, selectIsLoading, useBrowserStore } from '@/browser/stores';
 import { isValidBrowserPageUrl } from '@/browser/utils';
@@ -102,6 +103,7 @@ export const BrowserMenu = memo(function BrowserMenu({
           setTimeout(() => findInPage.open(), MENU_GONE_MS);
           break;
         case 'more_tools':
+          readSelectionBeforeLeaving(useBrowserStore.getState().activeTabId);
           onClose();
           navigation.push(routePaths.browserPageTools);
           break;

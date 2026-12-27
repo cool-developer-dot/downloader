@@ -1,5 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
-import { memo, useCallback, useMemo, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, View } from 'react-native';
 
 import { DsButton, DsButtonRow, DsSearchField, DsText } from '@/design';
@@ -48,16 +49,18 @@ export const NetworkStreamScreen = memo(function NetworkStreamScreen() {
   const { t } = useTranslation();
   const quality = useStreamQuality();
   const [link, setLink] = useState('');
-  const [checking, setChecking] = useState(false);
-  const [error, setError] = useState<LinkError | null>(null);
+  // The link being checked, and the one the error is about (a channel's row shows its own).
+  const [checking, setChecking] = useState<string | null>(null);
+  const [error, setError] = useState<{ url: string; reason: LinkError } | null>(null);
+  const round = useRef(0);
   const [open, setOpen] = useState<'quality' | 'buffer' | null>(null);
   const [source, setSource] = useState<'link' | 'iptv'>('link');
   const { buffer } = usePlaybackExtras();
   const { info, sheet: infoSheet } = useGuideInfo();
 
   const fail = useCallback(
-    (reason: LinkError) => {
-      setError(reason);
+    (url: string, reason: LinkError) => {
+      setError({ url, reason });
       AccessibilityInfo.announceForAccessibility(t(ERROR_KEYS[reason]));
     },
     [t],
@@ -68,25 +71,38 @@ export const NetworkStreamScreen = memo(function NetworkStreamScreen() {
     setError(null);
   }, []);
 
-  const play = useCallback(async (url: string) => {
-    if (checking) {
+  // Leaving the page (or opening another tab) stops the wait: nothing opens behind the user's back.
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        round.current += 1;
+        setChecking(null);
+      },
+      [],
+    ),
+  );
+
+  const play = useCallback(async (url: string, title?: string) => {
+    if (checking != null) {
       return;
     }
     const parsed = parseNetworkStreamLink(url);
     if (!parsed.ok) {
-      fail(parsed.reason);
+      fail(url, parsed.reason);
       return;
     }
-    setChecking(true);
+    const mine = ++round.current;
+    const wanted = () => round.current === mine;
+    setChecking(url);
     setError(null);
     AccessibilityInfo.announceForAccessibility(t('playerEngine.streamChecking'));
     try {
-      const plan = await openNetworkStream(parsed.url);
-      if (!plan.ok) {
-        fail(plan.reason);
+      const plan = await openNetworkStream(parsed.url, { title, wanted });
+      if (!plan.ok && wanted()) {
+        fail(url, plan.reason);
       }
     } finally {
-      setChecking(false);
+      if (wanted()) setChecking(null);
     }
   }, [checking, fail, t]);
 
@@ -107,7 +123,8 @@ export const NetworkStreamScreen = memo(function NetworkStreamScreen() {
   const downloadInstead = useCallback(() => {
     const parsed = parseNetworkStreamLink(link);
     if (!parsed.ok) {
-      fail(parsed.reason);
+      setSource('link');
+      fail(link, parsed.reason);
       return;
     }
     requestStreamDownload({ url: parsed.url, referer: null });
@@ -143,14 +160,6 @@ export const NetworkStreamScreen = memo(function NetworkStreamScreen() {
     f672: { onPress: downloadInstead, note: t('playerEngine.streamDownloadInsteadSub'), testID: 'network-stream-download' },
   };
 
-  const errorLine = error ? (
-    <View accessibilityLiveRegion="polite">
-      <DsText variant="rowSub" color="error" testID="network-stream-error">
-        {t(ERROR_KEYS[error])}
-      </DsText>
-    </View>
-  ) : null;
-
   const linkPanel = (
     <View style={{ gap: 10 }}>
       <DsSearchField
@@ -167,7 +176,13 @@ export const NetworkStreamScreen = memo(function NetworkStreamScreen() {
         actions={link ? [{ icon: 'x', accessibilityLabel: t('common.clearInput'), onPress: () => changeLink('') }] : undefined}
         testID="network-stream-link"
       />
-      {errorLine}
+      {error?.url === link ? (
+        <View accessibilityLiveRegion="polite">
+          <DsText variant="rowSub" color="error" testID="network-stream-error">
+            {t(ERROR_KEYS[error.reason])}
+          </DsText>
+        </View>
+      ) : null}
       <DsButtonRow>
         <DsButton
           label={t('playerEngine.streamPaste')}
@@ -178,10 +193,10 @@ export const NetworkStreamScreen = memo(function NetworkStreamScreen() {
           testID="network-stream-paste"
         />
         <DsButton
-          label={checking ? t('playerEngine.streamChecking') : t('playerEngine.streamPlay')}
+          label={t(checking != null ? 'playerEngine.streamChecking' : 'playerEngine.streamPlay')}
           icon="play"
           flex
-          disabled={checking}
+          disabled={checking != null}
           onPress={() => void play(link)}
           testID="network-stream-play"
         />
@@ -202,10 +217,11 @@ export const NetworkStreamScreen = memo(function NetworkStreamScreen() {
           source === 'link' ? (
             linkPanel
           ) : (
-            <View style={{ gap: 10 }}>
-              {errorLine}
-              <IptvPanel onPlay={(url) => void play(url)} />
-            </View>
+            <IptvPanel
+              checking={checking}
+              problem={error ? { url: error.url, text: t(ERROR_KEYS[error.reason]) } : null}
+              onPlay={(channel) => void play(channel.url, channel.name)}
+            />
           ),
       }}
       testID="network-stream-screen">

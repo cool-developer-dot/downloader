@@ -46,8 +46,11 @@ const isOn = (binding: GuideBinding) => ('onChange' in binding ? binding.value :
 const GuidePills = memo(function GuidePills({ id, screen, items, all, compact }: { id: string; screen: number; items: GuideGroup['items']; all: Record<string, GuideBinding | undefined>; compact: boolean }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(() => openedGroups.has(id));
+  // A pill the user pressed stays where it is: switched off, it must not vanish into "+N more" under the finger.
+  const [pressed, setPressed] = useState<readonly string[]>([]);
   const long = !compact && items.length > LONG_GROUP;
-  const shown = long && !open ? items.filter((item, index) => index < SHOWN_PILLS || isOn(all[item.id]!)) : items;
+  const shown = long && !open ? items.filter((item, index) => index < SHOWN_PILLS || isOn(all[item.id]!) || pressed.includes(item.id)) : items;
+  const keep = (itemId: string) => setPressed((ids) => (ids.includes(itemId) ? ids : [...ids, itemId]));
   const toggleOpen = () => {
     if (open) openedGroups.delete(id);
     else openedGroups.add(id);
@@ -64,7 +67,14 @@ const GuidePills = memo(function GuidePills({ id, screen, items, all, compact }:
             label={t(guideKey(item.id))}
             toggle={toggle}
             selected={toggle ? binding.value : binding.selected}
-            onPress={toggle ? () => binding.onChange(!binding.value) : binding.onPress}
+            onPress={
+              toggle
+                ? () => {
+                    keep(item.id);
+                    binding.onChange(!binding.value);
+                  }
+                : binding.onPress
+            }
             value={toggle ? undefined : binding.value}
             disabled={binding.disabled}
             hint={binding.hint ?? binding.note}

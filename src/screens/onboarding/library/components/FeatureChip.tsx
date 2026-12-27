@@ -39,21 +39,17 @@ const FEATURE_ICONS: Record<LibraryFeature['id'], ComponentType<ChipIconProps>> 
   settings: Settings,
 };
 
-/** Approximate half-widths so chips stay centered on their orbit points. */
-const CHIP_HALF_WIDTH: Record<LibraryFeature['id'], number> = {
-  favorites: 52,
-  history: 48,
-  search: 62,
-  player: 68,
-  library: 78,
-  settings: 48,
-};
-
 type FeatureChipProps = {
   feature: LibraryFeature;
   anim: LibraryChipAnim;
   converge: SharedValue<number>;
   center: number;
+  /** Its measured width; 0 until it is known (the first frame, while it is still invisible). */
+  width: number;
+  /** Its center in its row, from the canvas center, and the row's scale. */
+  rowX: number;
+  rowScale: number;
+  onWidth: (id: LibraryFeature['id'], width: number) => void;
 };
 
 /**
@@ -64,33 +60,38 @@ export const FeatureChip = memo(function FeatureChip({
   anim,
   converge,
   center,
+  width,
+  rowX,
+  rowScale,
+  onWidth,
 }: FeatureChipProps) {
   const { t } = useTranslation();
   const surfaces = useOnboardingSurfaces();
   const label = t(FEATURE_LABEL_KEYS[feature.id]);
   const Icon = FEATURE_ICONS[feature.id];
-  const halfW = CHIP_HALF_WIDTH[feature.id];
+  const halfW = width / 2;
   const halfH = LIBRARY_LAYOUT.chipHeight / 2;
+  const rowY = LIBRARY_LAYOUT.chipRowY[feature.row];
 
   const style = useAnimatedStyle(() => {
-    const x = feature.scatter.x + (feature.dash.x - feature.scatter.x) * converge.value;
-    const y = feature.scatter.y + (feature.dash.y - feature.scatter.y) * converge.value;
+    const y = feature.floatY + (rowY - feature.floatY) * converge.value;
 
     return {
       opacity: anim.opacity.value,
       transform: [
-        { translateX: center + x - halfW },
+        { translateX: center + rowX - halfW },
         {
           translateY:
             center + y + anim.translateY.value + anim.floatY.value - halfH,
         },
-        { scale: anim.scale.value * (1 - converge.value * 0.04) },
+        { scale: anim.scale.value * (1 - converge.value * (1 - rowScale)) },
       ],
     };
   });
 
   return (
     <Animated.View
+      onLayout={(event) => onWidth(feature.id, event.nativeEvent.layout.width)}
       style={[
         styles.chip,
         {
@@ -121,6 +122,9 @@ export const FeatureChip = memo(function FeatureChip({
 const styles = StyleSheet.create({
   chip: {
     position: 'absolute',
+    // From the corner: the animation adds the canvas center itself (centered by the parent too, it landed off screen).
+    left: 0,
+    top: 0,
     height: LIBRARY_LAYOUT.chipHeight,
     borderRadius: LIBRARY_LAYOUT.chipHeight / 2,
     borderWidth: StyleSheet.hairlineWidth + 0.5,

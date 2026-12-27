@@ -8,11 +8,14 @@ import { Divider } from '@/components/common/Divider';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
 
+import { ActionLabel, spokenAction } from './ActionLabel';
 import { BottomSheet, type BottomSheetProps } from './BottomSheet';
 
 export type ActionSheetItem = {
   id: string;
   label: string;
+  /** A second, smaller line: why the choice doesn't apply, or what it does. */
+  note?: string;
   icon?: IconName;
   destructive?: boolean;
   selected?: boolean;
@@ -53,7 +56,7 @@ export const ActionSheet = memo(
                 accessibilityLabel={
                   action.selected
                     ? t('settings.languageSelected', { label: action.label })
-                    : action.label
+                    : spokenAction(action)
                 }
                 accessibilityState={{ selected: action.selected === true }}
                 style={{
@@ -69,9 +72,7 @@ export const ActionSheet = memo(
                     color={action.destructive ? 'error' : 'default'}
                   />
                 ) : null}
-                <Text variant="body" color={action.destructive ? 'error' : 'textPrimary'}>
-                  {action.label}
-                </Text>
+                <ActionLabel action={action} />
               </Pressable>
               {index < actions.length - 1 ? <Divider /> : null}
             </Box>

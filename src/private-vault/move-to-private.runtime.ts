@@ -9,6 +9,7 @@ import { queryClient } from '@/services/query-client';
 import { useDownloadsStore } from '@/store/downloads';
 import { hidePrivateTracesNow } from '@/privacy/private-traces.runtime';
 
+import { canOfferGalleryRemoval, getGalleryCopyPort } from './gallery-copy';
 import { hideHistoryPlan } from './hide-history';
 import { moveToPrivate, type MoveSource, type MoveToPrivateResult } from './move-to-private';
 import { getVaultPort } from './vault-port';
@@ -18,6 +19,19 @@ export async function privateMoveSource(id: string): Promise<MoveSource | null> 
   const engine = getV2Engine();
   const item = engine ? await engine.getLibraryItem(id) : null;
   return item ? { id: item.id, title: item.title, sizeBytes: item.sizeBytes, galleryUri: item.galleryUri } : null;
+}
+
+/** The Gallery copies of these files that VidoraX can offer to remove, by file id: other apps would still show them. */
+export async function removableGalleryCopies(ids: readonly string[]): Promise<Record<string, string>> {
+  const port = getGalleryCopyPort();
+  const sources = await Promise.all(ids.map((id) => privateMoveSource(id).catch(() => null)));
+  const copies: Record<string, string> = {};
+  for (const source of sources) {
+    if (source?.galleryUri && canOfferGalleryRemoval(source.galleryUri, port)) {
+      copies[source.id] = source.galleryUri;
+    }
+  }
+  return copies;
 }
 
 /** Only library items the v2 engine owns can move: the vault reads them from the library. */

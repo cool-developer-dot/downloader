@@ -1,9 +1,9 @@
 import { Image } from 'expo-image';
 import { memo, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, ScrollView, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
-import { ds, DsButton, DsButtonRow, DsText } from '@/design';
+import { ds, DsButton, DsButtonRow, DsRowScroll, DsText } from '@/design';
 import { GuidePill } from '@/guide';
 import { listFolder } from '@/files/api';
 import { createLocalFile } from '@/files/local/local-files';
@@ -135,12 +135,12 @@ export const PictureEditor = memo(function PictureEditor({ file, onSaved }: { fi
           <ActivityIndicator color={theme.colors.primary} accessibilityLabel={t('common.loading')} />
         )}
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: ds.space.screenX }} style={{ flexGrow: 0 }}>
+      <DsRowScroll contentContainerStyle={{ gap: 8, paddingHorizontal: ds.space.screenX }} style={{ flexGrow: 0 }}>
         <GuidePill label={t('filesGuide.turnLeft')} onPress={() => turn(-1)} testID="files-picture-left" />
         <GuidePill label={t('filesGuide.turnRight')} onPress={() => turn(1)} testID="files-picture-right" />
         <GuidePill label={t('guide.f875')} onPress={() => void resize()} selected={width != null} testID="files-picture-size" />
         <GuidePill label={t('filesGuide.cropWhole')} onPress={() => { setCrop(WHOLE); setWidth(null); }} disabled={crop === WHOLE} testID="files-picture-whole" />
-      </ScrollView>
+      </DsRowScroll>
       <View style={{ padding: ds.space.screenX, gap: 8 }}>
         <DsText variant="rowSub" align="center">
           {preview ? t('filesGuide.pictureSize', { width: outWidth, height: outHeight }) : ' '}

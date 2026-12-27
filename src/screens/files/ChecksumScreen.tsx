@@ -8,6 +8,7 @@ import { TextField } from '@/components/inputs/TextField';
 import { DsButton, DsCard, DsHeader, DsScreen, DsText } from '@/design';
 import { checksumPercent, fileIntegrity, groupSha256, isSha256, storedChecksum } from '@/downloads/v2/file-integrity';
 import { fileOnPhone } from '@/files/ops/bytes';
+import { fileLabel } from '@/files/ui/file-fields';
 import { isLibraryFileId } from '@/files/ui/library-files';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
@@ -23,18 +24,19 @@ function paramOf(value: string | string[] | undefined): string {
   return (Array.isArray(value) ? value[0] : value) ?? '';
 }
 
-type State = { kind: 'computing'; percent: number | null } | { kind: 'done'; sha256: string } | { kind: 'failed' } | { kind: 'unavailable' };
+type State = { kind: 'computing'; percent: number | null } | { kind: 'done'; sha256: string } | { kind: 'failed' } | { kind: 'too-big' } | { kind: 'unavailable' };
 
 const inLibrary = (id: string) => isLibraryFileId(id);
 /** The whole file is read into memory here, so a very big one is refused. */
 const MAX_IN_MEMORY = 200 * 1024 * 1024;
+class TooBig extends Error {}
 
 /** A file made in VidoraX, or one in Android's Downloads: the native checksum only knows the library. */
 async function checksumOf(id: string): Promise<string> {
   const entry = (await listAllFiles()).find((file) => file.id === id);
   if (!entry) throw new Error('missing');
   const file = await fileOnPhone(entry);
-  if (file.size > MAX_IN_MEMORY) throw new Error('too big');
+  if (file.size > MAX_IN_MEMORY) throw new TooBig();
   const digest = await Crypto.digest(Crypto.CryptoDigestAlgorithm.SHA256, await file.bytes());
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
@@ -52,10 +54,27 @@ export const ChecksumScreen = memo(function ChecksumScreen() {
   const theme = useTheme();
   const { t } = useTranslation();
   const id = paramOf(useLocalSearchParams<{ id?: string | string[] }>().id);
-  const name = useDownloadsStore((s) => {
+  const downloadName = useDownloadsStore((s) => {
     const item = s.engineRowsById[id] ?? s.itemsById[id];
     return item?.fileName?.trim() || item?.title?.trim() || '';
   });
+  // The store holds the downloads only: any other file's name comes from the list of files.
+  const [listedName, setListedName] = useState('');
+  useEffect(() => {
+    if (downloadName || !id) return undefined;
+    let live = true;
+    void listAllFiles().then(
+      (files) => {
+        const file = files.find((entry) => entry.id === id);
+        if (live && file) setListedName(fileLabel(file));
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [downloadName, id]);
+  const name = downloadName || listedName;
   const settingsAction = useFilesSettingsAction();
   // Older builds have no checksum: say so instead of a spinner that never ends.
   const [state, setState] = useState<State>(() =>
@@ -69,7 +88,7 @@ export const ChecksumScreen = memo(function ChecksumScreen() {
     if (id && !inLibrary(id)) {
       void checksumOf(id).then(
         (sha256) => liveRef.current && setState({ kind: 'done', sha256 }),
-        () => liveRef.current && setState({ kind: 'failed' }),
+        (error: unknown) => liveRef.current && setState({ kind: error instanceof TooBig ? 'too-big' : 'failed' }),
       );
       return () => {
         liveRef.current = false;
@@ -141,7 +160,11 @@ export const ChecksumScreen = memo(function ChecksumScreen() {
           </View>
         ) : (
           <DsText variant="body" color="error">
-            {state.kind === 'unavailable' ? t('fileManager.checksumUnavailable') : t('fileManager.checksumFailed')}
+            {state.kind === 'unavailable'
+              ? t('fileManager.checksumUnavailable')
+              : state.kind === 'too-big'
+                ? t('fileManager.checksumTooBig', { size: '200 MB' })
+                : t('fileManager.checksumFailed')}
           </DsText>
         )}
       </DsCard>

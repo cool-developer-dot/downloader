@@ -12,12 +12,15 @@ import {
   updateDownloadOptionsDraft,
   useDownloadOptionsDraft,
 } from '@/downloads/v2/download-options-store';
+import { getV2Engine } from '@/downloads/v2/engine-port';
 import { applyFilenameTemplate, MAX_NAME_LENGTH, sanitizeFileName } from '@/downloads/v2/filename-template';
 import { GuideGroups, GuideOther, type GuideBindings } from '@/guide';
 import { useTranslation } from '@/localization';
 import type { TranslationKey } from '@/localization/types';
 import { useFoldersStore } from '@/store/organization/folders';
 import { selectFilenameTemplate, useSettingsStore } from '@/store/settings';
+
+import { pastedLinkOffer } from './pasted-link';
 
 const GALLERY_CHOICES: { value: GalleryChoice; label: TranslationKey }[] = [
   { value: 'default', label: 'downloadOptions.galleryDefault' },
@@ -33,8 +36,8 @@ const WIFI_CHOICES: { value: WifiChoice; label: TranslationKey }[] = [
 
 /**
  * The name the download will get: on a browser offer exactly what the handoff names it (the page's title from its
- * tab, or a directly opened file's name), else the analysed title. Never a stream's manifest name ("x36xhzz.m3u8").
- * A pasted link is not the browser's page: the browser's (possibly older) page never names it.
+ * tab, or a directly opened file's name); a pasted link is its own page (`pastedLinkOffer`), so the browser's (possibly
+ * older) page never names it. Never a stream's manifest name ("x36xhzz.m3u8").
  */
 function previewTitle(
   selection: AnalyzedMediaSelection,
@@ -42,7 +45,8 @@ function previewTitle(
   browserOffer: boolean,
 ): string {
   if (!browserOffer) {
-    return resolveDisplayTitle(selection);
+    const pasted = pastedLinkOffer(selection);
+    return (option ? previewBrowserDownloadTitle(pasted.selection, option, pasted.pageUrl) : null) ?? resolveDisplayTitle(selection);
   }
   const pageUrl = browserMediaActionService.getState().pageUrl;
   const browserTitle = option ? previewBrowserDownloadTitle(selection, option, pageUrl) : null;
@@ -52,8 +56,8 @@ function previewTitle(
 /**
  * Guide screen 33 "Choose": Rename Before Download (#296), Choose Save Location (#155 / #297), Preview Before Download
  * (#381) and Subtitle Download (#370), then this download's own gallery and Wi-Fi choices (H8, #480). The name and
- * the folder are live for a browser offer (the v2 handoff applies the draft); for a pasted link, which has no draft
- * today, the rows show the values and say how to rename or file it after it downloads. Left alone, nothing changes.
+ * the folder are live wherever the native engine takes the download (its handoff applies the draft): browser offers and
+ * pasted links alike. Without that engine the rows say how to rename or file it later. Left alone, nothing changes.
  */
 export const DownloadOptionsPanel = memo(function DownloadOptionsPanel({
   selection,
@@ -80,7 +84,7 @@ export const DownloadOptionsPanel = memo(function DownloadOptionsPanel({
   const foldersById = useFoldersStore((state) => state.itemsById);
   const identity = selectedOption?.sourceUrl ?? null;
   const browserOffer = browserMediaActionService.isSelectionLocked();
-  const live = Boolean(identity) && browserOffer;
+  const live = Boolean(identity) && (browserOffer || getV2Engine() != null);
 
   // The name the File naming template gives this video, cleaned the same way — from the title the download gets
   // (a video file opened directly is named by its file, as the handoff does).
@@ -90,7 +94,7 @@ export const DownloadOptionsPanel = memo(function DownloadOptionsPanel({
         applyFilenameTemplate({
           template,
           title: previewTitle(selection, selectedOption, browserOffer),
-          pageUrl: browserOffer ? browserMediaActionService.getState().pageUrl : selection.sourceUrl,
+          pageUrl: browserOffer ? browserMediaActionService.getState().pageUrl : pastedLinkOffer(selection).pageUrl,
           site: null,
           qualityLabel: selectedOption?.label ?? null,
           now: new Date(),
@@ -106,7 +110,7 @@ export const DownloadOptionsPanel = memo(function DownloadOptionsPanel({
     }
   }, [identity]);
 
-  // A pasted link has no options draft (only a browser offer's handoff applies one): say what does work instead.
+  // Only the native engine's handoff applies the options: without it, say what does work instead.
   const notYet = useCallback(() => {
     ToastAndroid.show(t('downloadOptions.pastedLinkHint'), ToastAndroid.LONG);
   }, [t]);
@@ -115,13 +119,16 @@ export const DownloadOptionsPanel = memo(function DownloadOptionsPanel({
   const name = current?.titleEdited ? current.title : prefill;
   const folderId = current?.folderId ?? null;
   const folderLabel = (folderId && foldersById[folderId]?.name) || t('downloadOptions.unfiled');
-  const changed = current ? Boolean(current.titleEdited || current.folderId || (current.saveToGallery ?? 'default') !== 'default' || (current.wifiOnly ?? 'default') !== 'default') : false;
+  // The gallery and Wi-Fi row's own note: the name and the folder show theirs on their rows.
+  const changed = current ? (current.saveToGallery ?? 'default') !== 'default' || (current.wifiOnly ?? 'default') !== 'default' : false;
 
   const onRename = useCallback(() => {
     if (!live) {
       notYet();
       return;
     }
+    // One at a time: the second would open below the first, out of sight.
+    setChoosingFolder(false);
     setEditingName((open) => !open);
   }, [live, notYet]);
 
@@ -130,6 +137,7 @@ export const DownloadOptionsPanel = memo(function DownloadOptionsPanel({
       notYet();
       return;
     }
+    setEditingName(false);
     setChoosingFolder((open) => !open);
   }, [live, notYet]);
 

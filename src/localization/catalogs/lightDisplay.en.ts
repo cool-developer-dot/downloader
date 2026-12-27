@@ -11,7 +11,6 @@ export const lightDisplayEn = {
   urduInputAlwaysOn: 'Urdu input is always on',
   zoomReflow: 'Page zoom · Text reflow',
   forceDark: 'Force dark web pages',
-  filters: 'Color filters · Night light',
   brightness: 'Brightness control',
   background: 'Custom background',
 } as const;

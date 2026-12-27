@@ -33,11 +33,14 @@ window.run = async (id, task) => {
     let w = image.naturalWidth || 512, h = image.naturalHeight || 512;
     if (task.kind === 'hash') {
       const small = canvasOf(9, 8), pen = small.getContext('2d', { willReadFrequently: true });
+      pen.fillStyle = '#fff'; pen.fillRect(0, 0, 9, 8);
       pen.drawImage(image, 0, 0, 9, 8);
       const p = pen.getImageData(0, 0, 9, 8).data, grey = (x, y) => { const i = (y * 9 + x) * 4; return p[i] * 3 + p[i + 1] * 6 + p[i + 2]; };
       let hash = '';
       for (let y = 0; y < 8; y++) { let row = 0; for (let x = 0; x < 8; x++) row = row * 2 + (grey(x, y) > grey(x + 1, y) ? 1 : 0); hash += row.toString(16).padStart(2, '0'); }
-      return say(id, { hash });
+      const mean = [0, 0, 0];
+      for (let i = 0; i < p.length; i += 4) for (let c = 0; c < 3; c++) mean[c] += p[i + c] * 4 / p.length;
+      return say(id, { hash: hash + ':' + mean.map((v) => Math.min(255, Math.round(v)).toString(16).padStart(2, '0')).join('') });
     }
     const { turns, crop, width, format } = task.edit, side = turns % 2 === 1;
     const tw = side ? h : w, th = side ? w : h;
@@ -91,7 +94,7 @@ function onCanvas(task: Task): Promise<Answer> {
 }
 
 export const editPicture = async (base64: string, mimeType: string, edit: PictureEdit) => (await onCanvas({ kind: 'edit', base64, mimeType, edit })) as { base64: string; width: number; height: number };
-/** 64 bits that stay nearly the same for the same picture in another size or quality. */
+/** 64 bits and an average colour that stay nearly the same for the same picture in another size or quality. */
 export const pictureHash = async (base64: string, mimeType: string) => ((await onCanvas({ kind: 'hash', base64, mimeType })) as { hash: string }).hash;
 
 export const CanvasHost = memo(function CanvasHost() {

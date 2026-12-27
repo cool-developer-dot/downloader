@@ -1,9 +1,10 @@
 import { memo, useEffect, useState, useSyncExternalStore } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 
 import { Pressable } from '@/components/base/Pressable';
 import { Text } from '@/components/base/Text';
 import { openInTab } from '@/browser/services/pasted-link.service';
+import { DsRowScroll } from '@/design';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
 import { bookmarkOrganizerRepository, type OrganizedBookmark } from '@/storage/repositories';
@@ -44,10 +45,8 @@ export const BookmarksBar = memo(function BookmarksBar() {
       testID="bookmarks-bar"
       accessibilityLabel={t('browserBookmarks.bookmarksBar')}
       style={{ borderBottomWidth: 1, borderBottomColor: theme.colors.border, backgroundColor: theme.colors.background }}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ flexDirection: rtl.rowDirection, alignItems: 'center', paddingHorizontal: 8, gap: 4 }}>
+      <DsRowScroll
+        contentContainerStyle={{ alignItems: 'center', paddingHorizontal: 8, gap: 4 }}>
         {items.length === 0 ? (
           <Text variant="caption" color="textSecondary" style={{ paddingVertical: 14, paddingHorizontal: 8 }}>
             {t('browserBookmarks.bookmarksBarEmpty')}
@@ -67,7 +66,7 @@ export const BookmarksBar = memo(function BookmarksBar() {
             </Pressable>
           ))
         )}
-      </ScrollView>
+      </DsRowScroll>
     </View>
   );
 });

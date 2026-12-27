@@ -1,10 +1,11 @@
 import { useLocalSearchParams } from 'expo-router';
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 
 import { getVidoraMedia, isVidoraMediaAvailable } from '@modules/vidorax-media';
 import type { ArchiveExtraction, ArchiveInspection } from '@modules/vidorax-media/src/VidoraMedia.types';
 
+import { showAppDialog } from '@/components/modals/app-dialog';
 import { Box } from '@/components/base/Box';
 import { Icon, type IconName } from '@/components/base/Icon';
 import { Text } from '@/components/base/Text';
@@ -109,15 +110,15 @@ export const ArchiveImportScreen = memo(function ArchiveImportScreen() {
       return;
     }
     // P8 #461: programs inside are named before anything is extracted; they themselves never are.
-    Alert.alert(
-      t('fileSafety.archiveProgramsTitle'),
-      t('fileSafety.archiveProgramsMessage', { names: programs.slice(0, 5).join(', ') }),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        { text: t('fileSafety.extractAnyway'), style: 'destructive', onPress: () => void runExtract() },
-      ],
-      { cancelable: true },
-    );
+    void showAppDialog({
+      title: t('fileSafety.archiveProgramsTitle'),
+      message: t('fileSafety.archiveProgramsMessage', { names: programs.slice(0, 5).join(', ') }),
+      confirmLabel: t('fileSafety.extractAnyway'),
+      cancelLabel: t('common.cancel'),
+      variant: 'error',
+    }).then((sure) => {
+      if (sure) void runExtract();
+    });
   }, [runExtract, state, t]);
 
   const goBack = useCallback(() => navigation.back(), []);

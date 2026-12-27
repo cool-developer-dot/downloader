@@ -1,7 +1,8 @@
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { memo, useCallback, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 
+import { showAppDialog } from '@/components/modals/app-dialog';
 import { DsButton, DsHeader, DsRow, DsRowGroup, DsScreen, DsText } from '@/design';
 import { addFolder, listAddedFolders, removeFolder, type AddedFolderView } from '@/files/folder-access/folder-access-api';
 import { useTranslation } from '@/localization';
@@ -49,14 +50,14 @@ export const AddedFoldersScreen = memo(function AddedFoldersScreen() {
 
   const confirmRemove = useCallback(
     (folder: AddedFolderView) => {
-      Alert.alert(t('filesCore.removeTitle', { name: folder.label }), t('filesCore.removeMessage'), [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('filesCore.remove'),
-          style: 'destructive',
-          onPress: () => void removeFolder(folder.treeUri).then(reload),
-        },
-      ]);
+      void showAppDialog({
+        title: t('filesCore.removeTitle', { name: folder.label }),
+        message: t('filesCore.removeMessage'),
+        confirmLabel: t('filesCore.remove'),
+        cancelLabel: t('common.cancel'),
+      }).then((sure) => {
+        if (sure) void removeFolder(folder.treeUri).then(reload);
+      });
     },
     [reload, t],
   );

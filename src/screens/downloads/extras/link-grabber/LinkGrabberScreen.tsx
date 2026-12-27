@@ -1,12 +1,12 @@
+import { useFocusEffect } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 
-import { grabPageLinks } from '@/browser/services/page-link-grabber';
+import { readActivePageFiles } from '@/browser/services/read-page-files';
 import { selectCurrentUrl, useBrowserStore } from '@/browser/stores';
-import { tabControllerRegistry } from '@/browser/tabs/tab-controller-registry';
 import { isValidBrowserPageUrl } from '@/browser/utils/url';
 import { Pressable } from '@/components/base/Pressable';
-import { ds, DsButton, DsCard, DsChip, DsChipRow, DsIcon, DsRow, DsRowGroup, DsText } from '@/design';
+import { ds, DsButton, DsButtonRow, DsCard, DsChip, DsChipRow, DsIcon, DsRow, DsRowGroup, DsText } from '@/design';
 import { GuideScreen, type GuideBindings } from '@/guide';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
@@ -20,6 +20,7 @@ import { toast } from '../shared/toast';
 
 import {
   applyRules,
+  FILE_EXTENSIONS,
   LINK_FILTERS,
   linkFileName,
   linkHost,
@@ -76,21 +77,31 @@ export const LinkGrabberScreen = memo(function LinkGrabberScreen() {
   const [rules, setRules] = useState<LinkRules>({ include: '', exclude: '' });
   const [patternOpen, setPatternOpen] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
-  const alive = useRef(true);
+  /** The page whose links are shown, and the scan that may still fill them in. */
+  const scanned = useRef<string | null>(null);
+  const run = useRef(0);
 
   const scan = useCallback(async () => {
-    const { currentUrl: url, activeTabId } = useBrowserStore.getState();
+    const url = useBrowserStore.getState().currentUrl;
+    run.current += 1;
+    const mine = run.current;
+    if (url !== scanned.current) {
+      setLinks([]);
+      setSelected({});
+    }
+    scanned.current = url;
     if (!isValidBrowserPageUrl(url)) {
       setStatus('no-page');
       return;
     }
     setStatus('scanning');
-    const webView = tabControllerRegistry.getActive(activeTabId)?.webViewRef.current;
-    const found = await grabPageLinks(webView);
-    if (!alive.current) {
+    const found = await readActivePageFiles(FILE_EXTENSIONS);
+    if (mine !== run.current) {
       return;
     }
     if (found == null) {
+      // Asked again the next time the screen opens.
+      scanned.current = null;
       setStatus('failed');
       return;
     }
@@ -99,16 +110,22 @@ export const LinkGrabberScreen = memo(function LinkGrabberScreen() {
     setStatus('done');
   }, []);
 
-  useEffect(() => {
-    alive.current = true;
-    void scan();
-    return () => {
-      alive.current = false;
-    };
-  }, [scan]);
+  // The screen stays open under the Browser tab: back on it with another page in the browser, that page is read.
+  useFocusEffect(
+    useCallback(() => {
+      if (scanned.current === null || scanned.current !== currentUrl) void scan();
+    }, [currentUrl, scan]),
+  );
+  useEffect(
+    () => () => {
+      run.current += 1;
+    },
+    [],
+  );
 
   const visible = useMemo(() => applyRules(links, rules).filter((url) => matchesFilter(url, filter)), [filter, links, rules]);
-  const selectedLinks = useMemo(() => links.filter((url) => selected[url]), [links, selected]);
+  /** Only what the list shows: a link the rules or the chip leave out isn't added behind the user's back. */
+  const selectedLinks = useMemo(() => visible.filter((url) => selected[url]), [selected, visible]);
 
   const toggle = useCallback((url: string) => {
     setSelected((current) => {
@@ -121,6 +138,20 @@ export const LinkGrabberScreen = memo(function LinkGrabberScreen() {
       return next;
     });
   }, []);
+
+  const selectShown = useCallback(
+    (on: boolean) => {
+      setSelected((current) => {
+        const next = { ...current };
+        for (const url of visible) {
+          if (on) next[url] = true;
+          else delete next[url];
+        }
+        return next;
+      });
+    },
+    [visible],
+  );
 
   const addPattern = useCallback(
     (used: string, added: string[]) => {
@@ -174,13 +205,24 @@ export const LinkGrabberScreen = memo(function LinkGrabberScreen() {
       bindings={bindings}
       testID="link-grabber-screen"
       footer={
-        <DsButton
-          label={t('lightLinkGrabber.addSelected')}
-          fullWidth
-          onPress={addSelected}
-          disabled={selectedLinks.length === 0}
-          testID="link-grabber-add-selected"
-        />
+        <DsButtonRow>
+          {visible.length > 1 ? (
+            <DsButton
+              flex
+              label={t(selectedLinks.length > 0 ? 'bulkAdd.selectNone' : 'bulkAdd.selectAll')}
+              variant="secondary"
+              onPress={() => selectShown(selectedLinks.length === 0)}
+              testID="link-grabber-all"
+            />
+          ) : null}
+          <DsButton
+              flex
+            label={t('lightLinkGrabber.addSelected')}
+            onPress={addSelected}
+            disabled={selectedLinks.length === 0}
+            testID="link-grabber-add-selected"
+          />
+        </DsButtonRow>
       }>
       <Pressable
         onPress={() => void scan()}
@@ -216,6 +258,7 @@ export const LinkGrabberScreen = memo(function LinkGrabberScreen() {
                 leading={<CheckTile checked={checked} />}
                 title={name}
                 subtitle={linkHost(url)}
+                trailing="none"
                 onPress={() => toggle(url)}
                 accessibilityLabel={checked ? t('lightLinkGrabber.deselectA11y', { name }) : t('lightLinkGrabber.selectA11y', { name })}
               />

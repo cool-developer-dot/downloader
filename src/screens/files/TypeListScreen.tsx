@@ -11,6 +11,7 @@ import { useSelection } from '@/files/ui/use-selection';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
 import { navigation } from '@/navigation';
+import { listLocalPlaybackSummaries } from '@/playback/hooks';
 
 import { FileEntriesList } from './components/FileEntriesList';
 import { SelectionBar, type SelectedEntry } from './components/SelectionBar';
@@ -60,7 +61,10 @@ export const TypeListScreen = memo(function TypeListScreen() {
     }
     if (isSmartCollection(type)) {
       const now = Date.now();
-      const inIt = allFiles.filter((file) => inCollection(type, file, { bytes: fileBytes(file), tagged: (tagsById[file.id]?.length ?? 0) > 0, now }));
+      const watched = new Set(type === 'unwatched' ? listLocalPlaybackSummaries().filter((seen) => seen.completed).map((seen) => seen.mediaId) : []);
+      const inIt = allFiles.filter((file) =>
+        inCollection(type, file, { bytes: fileBytes(file), tagged: (tagsById[file.id]?.length ?? 0) > 0, watched: watched.has(file.id), now }),
+      );
       return folderListEntries([], inIt, type === 'large' ? { ...settings, sortKey: 'size', sortDirection: 'desc' } : settings);
     }
     if (!isTileType(type) && type !== 'other') {

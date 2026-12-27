@@ -1,50 +1,11 @@
 import { formatPlatform } from '@/screens/downloads/utils/download-format';
 import type { FavoriteItem } from '@/store/favorites';
-
-export function formatFavoriteDate(isoDate: string, now = new Date()): string {
-  const date = new Date(isoDate);
-
-  if (Number.isNaN(date.getTime())) {
-    return '';
-  }
-
-  const diffMs = Math.max(0, now.getTime() - date.getTime());
-  const diffMinutes = Math.floor(diffMs / 60_000);
-
-  if (diffMinutes < 1) {
-    return 'Just now';
-  }
-
-  if (diffMinutes < 60) {
-    return `${diffMinutes}m ago`;
-  }
-
-  const diffHours = Math.floor(diffMinutes / 60);
-
-  if (diffHours < 24) {
-    return `${diffHours}h ago`;
-  }
-
-  const diffDays = Math.floor(diffHours / 24);
-
-  if (diffDays === 1) {
-    return 'Yesterday';
-  }
-
-  if (diffDays < 7) {
-    return `${diffDays}d ago`;
-  }
-
-  return new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: 'numeric',
-  }).format(date);
-}
+import { formatRelativeDate } from '@/utils/relative-date';
 
 export function buildFavoriteMetaLine(item: FavoriteItem): string {
   const parts: string[] = [];
   const platform = formatPlatform(item.platform);
-  const dateLabel = formatFavoriteDate(item.createdAt);
+  const dateLabel = formatRelativeDate(item.createdAt);
 
   if (platform) {
     parts.push(platform);

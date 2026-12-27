@@ -15,7 +15,7 @@ const PREVIEW_COUNT = 5;
  * Reddit's public view) and keeps them on the phone with the video; they are listed here and deleted with it.
  */
 export const DownloadCommentsSection = memo(function DownloadCommentsSection({ id, sourceUrl }: { id: string; sourceUrl: string | null | undefined }) {
-  const { t } = useTranslation();
+  const { t, rtl } = useTranslation();
   const [saved, setSaved] = useState<SavedComments | null>(() => readSavedComments(id));
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -37,7 +37,13 @@ export const DownloadCommentsSection = memo(function DownloadCommentsSection({ i
     setSaved(null);
   }, [id]);
 
-  if (!web && !saved) return null;
+  if (!web && !saved) {
+    return (
+      <Text variant="body" color="textSecondary" style={{ textAlign: rtl.textAlign }} testID="download-details-comments-none">
+        {t('lightDetails.noCommentsPage')}
+      </Text>
+    );
+  }
   const comments = saved?.comments ?? [];
   const shown = expanded ? comments : comments.slice(0, PREVIEW_COUNT);
   return (

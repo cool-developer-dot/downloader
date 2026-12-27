@@ -70,9 +70,6 @@ export function useFullBackup() {
         case 'newer-version':
           announce(t('privacyBackup.restoreNewer'));
           return;
-        case 'browser-backup':
-          announce(t('privacyBackup.restoreBrowserBackup'));
-          return;
         case 'too-large':
           announce(t('privacyBackup.restoreTooLarge'));
           return;

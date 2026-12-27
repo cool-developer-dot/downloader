@@ -14,6 +14,7 @@ import { ConfirmModal } from '@/components/modals/ConfirmModal';
 import { getPageCertificate } from '@/browser/privacy/privacy.service';
 import { reloadForTab } from '@/browser/services';
 import { useBrowserStore } from '@/browser/stores';
+import { DsRowScroll } from '@/design';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation, type TranslationKey } from '@/localization';
 
@@ -104,7 +105,7 @@ export const DevtoolsPanel = memo(function DevtoolsPanel() {
               <Icon name="close" size={22} color="secondary" />
             </Pressable>
           </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 8, gap: 4 }} accessibilityRole="tablist">
+          <DsRowScroll style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: 8, gap: 4 }} accessibilityRole="tablist">
             {SECTIONS.map((s) => (
               <Pressable
                 key={s.id}
@@ -118,7 +119,7 @@ export const DevtoolsPanel = memo(function DevtoolsPanel() {
                 </Text>
               </Pressable>
             ))}
-          </ScrollView>
+          </DsRowScroll>
           <View style={{ flex: 1, paddingHorizontal: 12, paddingTop: 8 }}>
             {section === 'console' ? <ConsoleSection tabId={tabId} /> : null}
             {section === 'network' ? <NetworkSection tabId={tabId} /> : null}

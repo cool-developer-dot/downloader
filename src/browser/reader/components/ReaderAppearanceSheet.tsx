@@ -1,10 +1,11 @@
 import { memo } from 'react';
-import { Switch, View } from 'react-native';
+import { View } from 'react-native';
 
 import { Box } from '@/components/base/Box';
 import { Icon } from '@/components/base/Icon';
 import { Pressable } from '@/components/base/Pressable';
 import { Text } from '@/components/base/Text';
+import { Switch } from '@/components/inputs/Switch';
 import { SheetFrame } from '@/browser/startup/components/SheetFrame';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';

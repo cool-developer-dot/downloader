@@ -279,8 +279,8 @@ export function PresetNameModal({ onClose }: { onClose: () => void }) {
           testID="player-eq-save-name"
         />
         <DsButtonRow>
-          <DsButton label={t('playerEngine.eqSaveButton')} flex disabled={!name.trim()} onPress={save} testID="player-eq-save-button" />
           <DsButton label={t('common.cancel')} variant="secondary" flex onPress={onClose} testID="player-eq-save-cancel" />
+          <DsButton label={t('playerEngine.eqSaveButton')} flex disabled={!name.trim()} onPress={save} testID="player-eq-save-button" />
         </DsButtonRow>
       </View>
     </AppModal>

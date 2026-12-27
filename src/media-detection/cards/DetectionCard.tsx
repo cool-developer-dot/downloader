@@ -129,8 +129,8 @@ export const DetectionCard = memo(function DetectionCard({
           />
         </Box>
 
-        <Box row style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-          <Box row style={{ alignItems: 'center', gap: theme.spacing[8], flexShrink: 1 }}>
+        <Box row rtlRow style={{ justifyContent: 'space-between', alignItems: 'center' }}>
+          <Box row rtlRow style={{ alignItems: 'center', gap: theme.spacing[8], flexShrink: 1 }}>
             <Icon name="download" size={16} color="primary" />
             <Text variant="label" color="primary" numberOfLines={1}>
               {statusLabel}
@@ -161,7 +161,7 @@ export const DetectionCard = memo(function DetectionCard({
           </Box>
         ) : null}
 
-        <Box row mt={8} style={{ gap: theme.spacing[12] }}>
+        <Box row rtlRow mt={8} style={{ gap: theme.spacing[12] }}>
           <MediaThumbnail
             uri={media.thumbnailUrl}
             category={media.category}
@@ -228,7 +228,7 @@ export const DetectionCard = memo(function DetectionCard({
           </Box>
         ) : null}
 
-        <Box row mt={8} style={{ gap: theme.spacing[8] }}>
+        <Box row rtlRow mt={8} style={{ gap: theme.spacing[8] }}>
           <Pressable
             onPress={discovery.toggleExpanded}
             accessibilityRole="button"
@@ -321,7 +321,7 @@ const DetailRow = memo(function DetailRow({
     return null;
   }
   return (
-    <Box row style={{ justifyContent: 'space-between', gap: 12 }}>
+    <Box row rtlRow style={{ justifyContent: 'space-between', gap: 12 }}>
       <Text variant="caption" color="textSecondary">
         {label}
       </Text>

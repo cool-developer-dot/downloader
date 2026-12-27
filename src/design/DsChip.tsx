@@ -1,11 +1,12 @@
 import { memo, type ReactNode } from 'react';
-import { ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { Pressable } from '@/components/base/Pressable';
 import { useTheme } from '@/hooks/use-theme';
 import { useRtl } from '@/localization';
 import { withAlpha } from '@/theme';
 
+import { DsRowScroll } from './DsRowScroll';
 import { DsText } from './DsText';
 import { ds } from './tokens';
 
@@ -68,14 +69,12 @@ export const DsChipRow = memo(function DsChipRow({ children, scroll = true, styl
     );
   }
   return (
-    <ScrollView
+    <DsRowScroll
       testID={testID}
-      horizontal
-      showsHorizontalScrollIndicator={false}
       // A ScrollView grows by default: in a column it would push what follows it down.
       style={[{ marginHorizontal: -ds.space.screenX, flexGrow: 0 }, style]}
-      contentContainerStyle={{ paddingHorizontal: ds.space.screenX, gap: ds.space.chip, flexDirection: rtl.rowDirection }}>
+      contentContainerStyle={{ paddingHorizontal: ds.space.screenX, gap: ds.space.chip }}>
       {children}
-    </ScrollView>
+    </DsRowScroll>
   );
 });

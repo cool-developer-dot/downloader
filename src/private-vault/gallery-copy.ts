@@ -61,6 +61,14 @@ export function galleryRemovalMessageKey(outcome: GalleryRemovalOutcome): Transl
   }
 }
 
+/** Pure: the one message after several moves — a copy that is still in the Gallery is never hidden behind one that went. */
+export function galleryRemovalSummaryKey(outcomes: readonly GalleryRemovalOutcome[]): TranslationKey | null {
+  if (outcomes.length === 0) {
+    return null;
+  }
+  return galleryRemovalMessageKey(outcomes.find((outcome) => outcome !== 'removed' && outcome !== 'gone') ?? 'removed');
+}
+
 /** Removes the Gallery copy of a video that was just moved. Never throws. */
 export async function removeGalleryCopyAfterMove(
   galleryUri: string,

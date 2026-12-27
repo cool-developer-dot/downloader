@@ -260,7 +260,8 @@ export const SiteListSheet = memo(function SiteListSheet({
             <View style={{ flexDirection: rtl.rowDirection, gap: 12, alignItems: 'flex-start' }}>
               <View style={{ flex: 1 }}>
                 <TextField
-                  label={t('browserBlocking.addSite')}
+                  placeholder={t('browserBlocking.addSite')}
+                  accessibilityLabel={t('browserBlocking.addSite')}
                   value={draft}
                   onChangeText={(text) => {
                     setDraft(text);

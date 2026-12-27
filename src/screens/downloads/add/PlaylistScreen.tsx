@@ -35,7 +35,7 @@ type Sheet = 'playlist' | 'select' | 'cooldown' | null;
 export const PlaylistScreen = memo(function PlaylistScreen() {
   const { t, rtl } = useTranslation();
   const theme = useTheme();
-  const batch = useBatchAdd();
+  const batch = useBatchAdd('playlist');
   const cooldown = normalizeCooldownSeconds(useSettingsStore((state) => state.cooldownSeconds));
   const [sheet, setSheet] = useState<Sheet>(null);
   const [showAll, setShowAll] = useState(false);

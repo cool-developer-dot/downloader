@@ -10,7 +10,7 @@ export const PrivacyScreen = memo(function PrivacyScreen() {
   const { t } = useTranslation();
 
   return (
-    <SafeAreaScreen testID="privacy-screen" padded scrollable>
+    <SafeAreaScreen testID="privacy-screen" padded scrollable contentContainerStyle={{ paddingTop: 0 }}>
       <LegalDocumentView
         document={privacyDocument}
         accessibilityLabel={t('privacy.title')}

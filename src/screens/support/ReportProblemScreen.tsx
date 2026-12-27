@@ -209,7 +209,7 @@ export const ReportProblemScreen = memo(function ReportProblemScreen({
     : undefined;
 
   return (
-    <SafeAreaScreen testID="report-problem-screen" padded scrollable>
+    <SafeAreaScreen testID="report-problem-screen" padded scrollable contentContainerStyle={{ paddingTop: 0 }}>
       <Box
         gap={24}
         pb={40}

@@ -21,3 +21,12 @@ test('#821: pictures a few bits apart are one group; others are not listed', () 
   ]);
   assert.deepEqual(groups.map((group) => group.items), [['a', 'a-small']]);
 });
+
+test('#821: the same shapes in another colour are not the same picture', () => {
+  const groups = similarGroups([
+    { hash: 'ffff0000ffff0000:30c040', item: 'green' },
+    { hash: 'ffff0000ffff0001:2060d0', item: 'blue' },
+    { hash: 'ffff0000ffff0000:36b848', item: 'green-jpeg' },
+  ]);
+  assert.deepEqual(groups.map((group) => group.items), [['green', 'green-jpeg']]);
+});

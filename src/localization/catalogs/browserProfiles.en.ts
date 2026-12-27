@@ -32,6 +32,7 @@ export const browserProfilesEn = {
   guestMode: 'Guest mode',
   guestModeHint: 'Let someone else browse. Nothing they do is kept, and they can’t see your tabs, history or sign-ins.',
   startGuest: 'Start guest mode',
+  startGuestConfirm: 'Start',
   startGuestTitle: 'Start guest mode?',
   startGuestMessage:
     'The browser opens empty. When guest mode ends, everything from it is deleted. Your downloads and library stay in the app.',

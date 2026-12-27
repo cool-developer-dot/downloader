@@ -72,7 +72,6 @@ export const ViewersScreen = memo(function ViewersScreen() {
     f864: { onPress: view('f864', shows('image')) },
     f865: { onPress: view('f865', shows('image'), 'image', '&slideshow=1') },
     f866: { onPress: open('f866', isMedia) },
-    f867: { onPress: open('f867', isPdf) },
     f868: { onPress: view('f868', isText, 'text', '&edit=1') },
     f869: { onPress: view('f869', isText, 'code') },
     f870: { onPress: view('f870', shows('epub'), 'epub') },

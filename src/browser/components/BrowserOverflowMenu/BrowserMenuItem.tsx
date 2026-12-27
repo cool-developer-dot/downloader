@@ -57,9 +57,15 @@ export const BrowserMenuItem = memo(function BrowserMenuItem({
 
   if (isToggle) {
     return (
-      <View
+      // The whole row turns it on or off, not only the small switch at its end.
+      <Pressable
         testID={testID}
-        style={{
+        onPress={() => onToggle?.(item.id, !item.toggled)}
+        disabled={!item.enabled}
+        accessibilityRole="switch"
+        accessibilityLabel={item.accessibilityLabel}
+        accessibilityState={{ checked: Boolean(item.toggled), disabled: !item.enabled }}
+        style={({ pressed }) => ({
           minHeight: BROWSER_TOUCH_TARGET,
           paddingHorizontal: 14,
           paddingVertical: 6,
@@ -67,16 +73,19 @@ export const BrowserMenuItem = memo(function BrowserMenuItem({
           alignItems: 'center',
           gap: 12,
           opacity: item.enabled ? 1 : 0.45,
-        }}>
+          backgroundColor: pressed && item.enabled ? primary.pressed : 'transparent',
+        })}>
         {iconSlot}
         {labelSlot}
-        <Switch
-          value={Boolean(item.toggled)}
-          onValueChange={(next) => onToggle?.(item.id, next)}
-          disabled={!item.enabled}
-          accessibilityLabel={item.accessibilityLabel}
-        />
-      </View>
+        <View pointerEvents="none" importantForAccessibility="no-hide-descendants">
+          <Switch
+            value={Boolean(item.toggled)}
+            onValueChange={(next) => onToggle?.(item.id, next)}
+            disabled={!item.enabled}
+            accessibilityLabel={item.accessibilityLabel}
+          />
+        </View>
+      </Pressable>
     );
   }
 

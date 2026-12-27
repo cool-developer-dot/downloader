@@ -1,6 +1,6 @@
 import { memo, useCallback } from 'react';
-import { Alert } from 'react-native';
 
+import { showAppDialog } from '@/components/modals/app-dialog';
 import { Box } from '@/components/base/Box';
 import { Button } from '@/components/buttons/Button';
 import { useTranslation } from '@/localization';
@@ -32,23 +32,19 @@ export const StorageActions = memo(function StorageActions({
   }, []);
 
   const confirmClearCache = useCallback(() => {
-    Alert.alert(
-      t('storage.clearCacheTitle'),
-      t('storage.clearCacheMessage'),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        {
-          text: t('storage.clearCacheConfirm'),
-          style: 'destructive',
-          onPress: onClearCache,
-        },
-      ],
-    );
+    void showAppDialog({
+      title: t('storage.clearCacheTitle'),
+      message: t('storage.clearCacheMessage'),
+      confirmLabel: t('storage.clearCacheConfirm'),
+      cancelLabel: t('common.cancel'),
+    }).then((sure) => {
+      if (sure) onClearCache();
+    });
   }, [onClearCache, t]);
 
   return (
     <Box testID={testID} gap={8}>
-      <Box row gap={8}>
+      <Box row rtlRow gap={8}>
         <Box flex={1}>
           <Button
             title={t('storage.openDownloads')}
@@ -72,7 +68,7 @@ export const StorageActions = memo(function StorageActions({
           />
         </Box>
       </Box>
-      <Box row gap={8}>
+      <Box row rtlRow gap={8}>
         <Box flex={1}>
           <Button
             title={t('storage.refresh')}

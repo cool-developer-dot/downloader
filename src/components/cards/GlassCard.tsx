@@ -43,7 +43,7 @@ export const GlassCard = memo(function GlassCard({
     <View
       testID={testID}
       style={[
-        theme.elevation.md,
+        theme.elevation.none,
         {
           borderRadius: radiusValue,
           backgroundColor: theme.colors.card,

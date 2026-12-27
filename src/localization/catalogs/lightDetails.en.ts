@@ -3,7 +3,7 @@ export const lightDetailsEn = {
   title: 'Download details',
   subtitle: '{title} · {quality}',
   settingsA11y: 'Download settings',
-  heroLine: '{speed} · {done} of {total} left {remaining}',
+  heroLine: '{speed} · {done} of {total} · {remaining} left',
   doneOfTotal: '{done} of {total}',
   segmentsOne: 'Segments (1 connection)',
   segmentsMany: 'Segments ({count} connections)',
@@ -41,5 +41,7 @@ export const lightDetailsEn = {
   noThumbnail: 'This download has no thumbnail to save.',
   privateEngineOnly: 'Only videos VidoraX saved itself can go to the Private folder.',
   editEngineOnly: 'Only videos VidoraX saved itself can be edited.',
+  noSubtitles: 'This video has no saved subtitles. You can add a subtitle file while it plays, in the Player.',
+  noCommentsPage: 'This file came from a direct link, so there is no page with comments.',
   noSourceLink: 'This download has no source link to check.',
 } as const;

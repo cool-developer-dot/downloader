@@ -84,8 +84,8 @@ export const UserAgentModal = memo(function UserAgentModal({ visible, onClose }:
           <DsText variant="rowSub">{t('networkOptions.userAgentAutomaticHint')}</DsText>
         )}
         <DsButtonRow>
-          <DsButton label={t('common.save')} flex onPress={save} disabled={mode === 'custom' && !check.ok} testID="network-user-agent-save" />
           <DsButton label={t('common.cancel')} variant="secondary" flex onPress={onClose} testID="network-user-agent-cancel" />
+          <DsButton label={t('common.save')} flex onPress={save} disabled={mode === 'custom' && !check.ok} testID="network-user-agent-save" />
         </DsButtonRow>
       </View>
     </AppModal>

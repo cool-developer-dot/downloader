@@ -467,8 +467,9 @@ internal class MediaEditor(
       // P12 SPEED: Transformer's own speed change (picture and sound), frames over 60 fps dropped ([SpeedPlan]).
       .apply {
         request.speed?.let {
-          setSpeed(SpeedPlan.provider(it.speed))
-          setEffects(SpeedPlan.effects(it, plan.frameRate))
+          val hasSound = plan.hasAudio && request.audio != TrackPlan.DROP
+          if (hasSound) setSpeed(SpeedPlan.provider(it.speed))
+          setEffects(SpeedPlan.effects(it, plan.frameRate, hasSound))
         }
       }
       .build()

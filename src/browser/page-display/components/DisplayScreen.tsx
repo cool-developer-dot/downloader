@@ -1,11 +1,9 @@
 import { memo, useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
-import { Text } from '@/components/base/Text';
 import { SectionSheet } from '@/browser/settings-screens/SectionSheet';
 import { DsCard, DsText } from '@/design';
 import { GuideScreen, useGuideSwitches, type GuideBindings } from '@/guide';
-import { RadioRow } from '@/browser/startup/components/RadioRow';
 import { SheetFrame } from '@/browser/startup/components/SheetFrame';
 import { StartPageBackgroundSheet } from '@/browser/startup/components/StartPageBackgroundSheet';
 import { PercentSlider } from '@/browser/tab-sound/components/PercentSlider';
@@ -93,6 +91,7 @@ export const DisplayScreen = memo(function DisplayScreen() {
     (): ChoiceOption<PageFontStyle>[] => PAGE_FONT_STYLES.map((value) => ({ value, label: t(FONT_LABELS[value]) })),
     [t],
   );
+  const filterOptions = useMemo(() => COLOR_FILTERS.map((value) => ({ value, label: t(FILTER_LABELS[value]) })), [t]);
 
   const bindings: GuideBindings<39> = {
     f164: { onPress: () => setSheet('fontSize'), value: `${textZoom}%`, testID: 'display-font-size' },
@@ -159,26 +158,15 @@ export const DisplayScreen = memo(function DisplayScreen() {
         onClose={close}
         testID="display-font-style-sheet"
       />
-      <SheetFrame visible={sheet === 'filters'} title={t('lightDisplay.filters')} onClose={close} testID="display-filters-sheet">
-        <View style={{ gap: 16 }}>
-          <View style={{ gap: 8 }}>
-            <Text variant="label" color="textSecondary">
-              {t('browserPageDisplay.colorFilter')}
-            </Text>
-            <View accessibilityRole="radiogroup">
-              {COLOR_FILTERS.map((value) => (
-                <RadioRow
-                  key={value}
-                  label={t(FILTER_LABELS[value])}
-                  selected={filter === value}
-                  onPress={() => update('pageColorFilter', value)}
-                  testID={`display-filter-${value}`}
-                />
-              ))}
-            </View>
-          </View>
-        </View>
-      </SheetFrame>
+      <ChoiceSheet
+        visible={sheet === 'filters'}
+        title={t('browserPageDisplay.colorFilter')}
+        options={filterOptions}
+        value={filter}
+        onSelect={(value) => update('pageColorFilter', value)}
+        onClose={close}
+        testID="display-filter"
+      />
       <SheetFrame visible={sheet === 'brightness'} title={t('lightDisplay.brightness')} onClose={close} testID="display-brightness-sheet">
         <View style={{ gap: 12 }}>
           <SwitchLine

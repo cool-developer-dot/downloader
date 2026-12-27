@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, View, type ListRenderItem } from 'react-native';
 
@@ -15,7 +16,7 @@ import { metaLineOf } from './hooks/meta-line';
 import { ListCardCell } from './components/ListCardCell';
 import { useAllFiles } from './hooks/use-files-data';
 import { useFilesSettingsAction } from './hooks/use-files-settings-action';
-import {  fileTypeIcon, formatFileBytes } from './utils/file-rows';
+import { fileTypeIcon, formatFileBytes } from './utils/file-rows';
 
 /**
  * Files F9 · #856 Clean downloads (`/files/clean-downloads`): pick downloads to clear by rule — watched to the end
@@ -29,7 +30,9 @@ export const CleanDownloadsScreen = memo(function CleanDownloadsScreen() {
   const locale = intlLocaleForLanguage(language);
   const settingsAction = useFilesSettingsAction();
   const { data: files, status, reload } = useAllFiles();
-  const [rules, setRules] = useState<CleanRules>({});
+  // Opened from Cleanup Suggestions with its rule already on.
+  const watchedFirst = useLocalSearchParams<{ watched?: string }>().watched === '1';
+  const [rules, setRules] = useState<CleanRules>(() => (watchedFirst ? { watched: true } : {}));
   const [now] = useState(() => Date.now());
   // Watch history, gathered as the Player tab gathers it ("watched to the end" lives there, not on the list).
   const continueQuery = useContinueWatchingQuery();

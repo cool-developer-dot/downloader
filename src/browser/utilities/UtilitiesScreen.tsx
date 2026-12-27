@@ -3,6 +3,7 @@ import { AccessibilityInfo, Platform, ToastAndroid } from 'react-native';
 
 import { addToHomeScreen } from '@/browser/bookmarks/bookmarks.service';
 import { announceMenuNotice } from '@/browser/highlights/menu-notice';
+import { PageAlertsSettings } from '@/browser/page-alerts/PageAlertsSettings';
 import { watchPage, type WatchOutcome } from '@/browser/page-alerts/page-alerts.service';
 import { MAX_WATCHES } from '@/browser/page-alerts/page-alerts-core';
 import { savePageNote } from '@/browser/notes/notes.service';
@@ -17,7 +18,6 @@ import { navigation, routePaths } from '@/navigation';
 import { useVoiceSearch } from '@/browser/voice/use-voice-search';
 import { SectionSheet } from '@/browser/settings-screens/SectionSheet';
 import { parseNeverSites, serializeNeverSites } from '@/browser/open-in-app/open-in-app';
-import { AnnotateSettingsSection } from '@/screens/settings/browser-settings/AnnotateSettingsSection';
 import { TextListSheet } from '@/screens/settings/browser-settings/ShareSettingsSection';
 import { useSettingsStore } from '@/store/settings';
 
@@ -128,7 +128,7 @@ export const UtilitiesScreen = memo(function UtilitiesScreen() {
           }}
           testID="browser-utilities-watch-page"
         />
-        <AnnotateSettingsSection />
+        <PageAlertsSettings />
       </SectionSheet>
       <TextListSheet
         visible={sheet === 'never'}

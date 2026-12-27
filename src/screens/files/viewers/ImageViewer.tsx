@@ -7,11 +7,14 @@ import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 
 import { DsIconButton, DsText } from '@/design';
 import { fileOnPhone } from '@/files/ops/bytes';
 import { fileLabel } from '@/files/ui/file-fields';
+import { fileExtension } from '@/files/ui/file-types';
 import type { FileEntry } from '@/files/ui/files-index';
 import { useTranslation } from '@/localization';
 
 const MAX_ZOOM = 6;
 const SLIDE_MS = 4000;
+/** Behind a drawing (SVG): most have no background of their own, and black lines would vanish on the black page. */
+const DRAWING_BACKDROP = '#8E8E93';
 
 /** #864 Image viewer, #876 Zoom (pinch, double tap), #865 Slideshow: a swipe steps through the pictures of the list. */
 export const ImageViewer = memo(function ImageViewer({ files, start, slideshow, onShow }: { files: readonly FileEntry[]; start: string; slideshow: boolean; onShow: (file: FileEntry) => void }) {
@@ -61,6 +64,7 @@ function ZoomPicture({ file, onStep }: { file: FileEntry; onStep?: (steps: numbe
   const { width, height } = useWindowDimensions();
   const [uri, setUri] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const drawing = fileExtension(fileLabel(file)) === 'svg';
   const scale = useSharedValue(1);
   const from = useSharedValue(1);
   const x = useSharedValue(0);
@@ -135,7 +139,7 @@ function ZoomPicture({ file, onStep }: { file: FileEntry; onStep?: (steps: numbe
   return (
     <GestureDetector gesture={gesture}>
       <Animated.View style={[{ flex: 1 }, style]} accessible accessibilityRole="image" accessibilityLabel={fileLabel(file)}>
-        {uri ? <Image source={{ uri }} style={{ flex: 1 }} contentFit="contain" onError={() => setFailed(true)} /> : null}
+        {uri ? <Image source={{ uri }} style={{ flex: 1, backgroundColor: drawing ? DRAWING_BACKDROP : undefined }} contentFit="contain" onError={() => setFailed(true)} /> : null}
       </Animated.View>
     </GestureDetector>
   );

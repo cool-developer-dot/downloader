@@ -39,8 +39,8 @@ function VideoNotesForm({ initialText, maxLength, onSave, onClose }: VideoNotesM
           testID="player-notes-field"
         />
         <DsButtonRow>
-          <DsButton label={t('common.save')} flex onPress={() => onSave(draft)} testID="player-notes-save" />
           <DsButton label={t('common.cancel')} variant="secondary" flex onPress={onClose} testID="player-notes-cancel" />
+          <DsButton label={t('common.save')} flex onPress={() => onSave(draft)} testID="player-notes-save" />
         </DsButtonRow>
       </View>
     </AppModal>

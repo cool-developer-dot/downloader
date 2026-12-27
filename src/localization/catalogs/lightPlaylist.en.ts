@@ -2,6 +2,7 @@
 export const lightPlaylistEn = {
   title: 'Playlist',
   videos: '{count} videos',
+  videosOne: '{count} video',
   settingsA11y: 'Download settings',
   all: 'All',
   selected: 'Selected {count}',

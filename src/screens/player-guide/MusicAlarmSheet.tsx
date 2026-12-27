@@ -72,7 +72,6 @@ export const MusicAlarmSheet = memo(function MusicAlarmSheet({ onClose }: { onCl
       testID="music-alarm-sheet"
       footer={
         <DsButtonRow>
-          <DsButton label={t('common.save')} flex disabled={!song || busy} onPress={save} testID="music-alarm-save" />
           {saved ? (
             <DsButton
               label={t('playerGuide.alarmOff')}
@@ -83,6 +82,7 @@ export const MusicAlarmSheet = memo(function MusicAlarmSheet({ onClose }: { onCl
               testID="music-alarm-off"
             />
           ) : null}
+          <DsButton label={t('common.save')} flex disabled={!song || busy} onPress={save} testID="music-alarm-save" />
         </DsButtonRow>
       }>
       <View style={{ gap: 14 }}>

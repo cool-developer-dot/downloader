@@ -1,7 +1,8 @@
 import { useLocalSearchParams } from 'expo-router';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, View } from 'react-native';
+import { ActivityIndicator, FlatList, View } from 'react-native';
 
+import { showAppDialog } from '@/components/modals/app-dialog';
 import { ds, DsButton, DsHeader, DsRow, DsScreen, DsText } from '@/design';
 import type { DsIconName } from '@/design/DsIcon';
 import type { FileType } from '@/files/engine/file-types';
@@ -140,9 +141,9 @@ export const AddedFolderScreen = memo(function AddedFolderScreen() {
 
   const runImport = useCallback(async () => {
     const result = await importFolder(tree).catch(() => null);
-    Alert.alert(
-      t('filesCore.importTitle'),
-      result
+    void showAppDialog({
+      title: t('filesCore.importTitle'),
+      message: result
         ? [
             t('filesCore.importCopied', { count: result.imported }),
             result.duplicates > 0 ? translatePlural(result.duplicates, { one: 'filesCore.importAlreadyOne', other: 'filesCore.importAlready' }) : '',
@@ -150,7 +151,10 @@ export const AddedFolderScreen = memo(function AddedFolderScreen() {
             .filter(Boolean)
             .join(' ')
         : t('filesCore.importFailed'),
-    );
+      confirmLabel: t('common.ok'),
+      cancelLabel: null,
+      variant: result ? 'success' : 'warning',
+    });
   }, [t, tree]);
 
   const subtitleOf = (item: PickedDocument): string => {

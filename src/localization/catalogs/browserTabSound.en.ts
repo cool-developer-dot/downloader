@@ -23,8 +23,8 @@ export const browserTabSoundEn = {
   sleep1h: 'After 1 hour',
   sleep3h: 'After 3 hours',
   memory: 'Memory',
-  memoryValue: '{used} MB used · {awake} tabs awake, {asleep} asleep',
+  memoryValue: '{used} MB used · tabs awake: {awake}, asleep: {asleep}',
   memoryHint: 'VidoraX’s own memory. Web pages run in Android’s WebView process, which isn’t counted.',
-  memoryUnavailable: 'Memory use needs a newer version of the app · {awake} tabs awake, {asleep} asleep',
+  memoryUnavailable: 'Memory use needs a newer version of the app · tabs awake: {awake}, asleep: {asleep}',
   memoryLow: 'The phone is low on memory',
 } as const;

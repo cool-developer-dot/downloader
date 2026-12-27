@@ -42,14 +42,18 @@ export function searchStateFromParams(params: Params): { filters: SearchFilters;
   return { filters, sort: (SEARCH_SORTS as readonly string[]).includes(sort) ? (sort as SearchSort) : null };
 }
 
-/** The rest of a link: what is typed, the folder it looks in (#817), inside the files too (#814), the sheet to open. */
-export function searchOptionsFromParams(params: Params): { query: string; folder: string | null; content: boolean; open: string | null } {
-  return { query: first(params.q), folder: first(params.folder) || null, content: first(params.content) === '1', open: first(params.open) || null };
+/**
+ * The rest of a link: what is typed, the folder it looks in (#817), inside the files too (#814), as a pattern (#813;
+ * null: as it was last), the sheet to open.
+ */
+export function searchOptionsFromParams(params: Params): { query: string; folder: string | null; content: boolean; regex: boolean | null; open: string | null } {
+  const regex = first(params.regex);
+  return { query: first(params.q), folder: first(params.folder) || null, content: first(params.content) === '1', regex: regex ? regex === '1' : null, open: first(params.open) || null };
 }
 
 /** The link that opens a search again (#816 Saved search); the two functions above read it back. */
-export function searchParamsOf(search: { filters: SearchFilters; sort: SearchSort; folder: string | null; content: boolean }): Record<string, string> {
-  const { filters, sort, folder, content } = search;
+export function searchParamsOf(search: { filters: SearchFilters; sort: SearchSort; folder: string | null; content: boolean; regex: boolean }): Record<string, string> {
+  const { filters, sort, folder, content, regex } = search;
   const { date } = filters;
   const all: Record<string, string | null | undefined> = {
     types: filters.types?.join(','),
@@ -63,6 +67,7 @@ export function searchParamsOf(search: { filters: SearchFilters; sort: SearchSor
     sort: sort === 'best' ? null : sort,
     folder,
     content: content ? '1' : null,
+    regex: regex ? '1' : '0',
   };
   return Object.fromEntries(Object.entries(all).filter((entry): entry is [string, string] => Boolean(entry[1])));
 }

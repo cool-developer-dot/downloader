@@ -42,12 +42,12 @@ export const BrowserHistorySection = memo(function BrowserHistorySection({
 
   return (
     <Box testID={testID} gap={12}>
-      <Box row style={{ alignItems: 'center', justifyContent: 'space-between' }}>
+      <Box row rtlRow style={{ alignItems: 'center', justifyContent: 'space-between' }}>
         <Text variant="label" color="textSecondary" style={{ letterSpacing: 0.8 }}>
           {t('browser.home.recentHistory')}
         </Text>
 
-        <Box row gap={4}>
+        <Box row rtlRow gap={4}>
           {items.length > 0 ? (
             <Pressable
               onPress={onClearHistory}

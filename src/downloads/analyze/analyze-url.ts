@@ -16,6 +16,7 @@ import {
 } from '@/downloads/engine/hls/fetch-playlist';
 import { isSafeHttpUrl } from '@/downloads/engine/resource-guard';
 import { buildDownloadHeaders } from '@/downloads/engine/download-headers';
+import type { MediaRequestContext } from '@/downloads/types/request-context';
 import { isSafeMediaUrl } from '@/media-detection/utils';
 
 import { LOCAL_ANALYZE } from './constants';
@@ -47,12 +48,27 @@ export type AnalyzeUrlOptions = {
   /** Optional Referer for page-context media (never persisted). */
   referer?: string | null;
   userAgent?: string | null;
-  requestContext?: import('@/downloads/types/request-context').MediaRequestContext | null;
+  requestContext?: MediaRequestContext | null;
   /** Tests: whether this build may open plain http (default: asked of the native web module). */
   cleartextAllowed?: boolean;
   /** The page the link came from: the second Referer tried when a link answers 403. */
   pageUrl?: string | null;
 };
+
+const answeredWith = new WeakMap<MediaAnalysisResult, MediaRequestContext>();
+
+/**
+ * The request a link answered to (a guarded CDN's Referer and Origin, the User-Agent), for the download of what this
+ * analysis found. Kept beside the analysis, never in it: it must not reach storage or a log.
+ */
+export function requestContextOfAnalysis(analysis: MediaAnalysisResult): MediaRequestContext | null {
+  return answeredWith.get(analysis) ?? null;
+}
+
+function withRequest(analysis: MediaAnalysisResult, context: MediaRequestContext): MediaAnalysisResult {
+  answeredWith.set(analysis, context);
+  return analysis;
+}
 
 /** What a non-success answer means: the link is refused, gone, or the server is in trouble. null for a success. */
 export function reasonForHttpStatus(status: number): AnalysisUnsupportedReason | null {
@@ -181,6 +197,14 @@ async function analyzeHls(
       unsupportedReason: 'ANALYSIS_FAILED',
     };
   }
+}
+
+/**
+ * The engine's reason for a link whose first bytes were just read: the server is there, so "unreachable" only means the
+ * engine could not read this file as media (a PDF, an archive, a rare video type). It is a file, not a dead link.
+ */
+export function reasonForReadFile(cls: SourceClass['type'], reason: AnalysisUnsupportedReason): AnalysisUnsupportedReason {
+  return reason === 'NETWORK_ERROR' && (cls === 'unknown' || cls === 'media') ? 'UNSUPPORTED_FORMAT' : reason;
 }
 
 /** The analysis of a source that is not a downloadable media file, keeping what is known about it. */
@@ -347,6 +371,7 @@ export async function analyzeMediaUrl(
 
     const headerMime = parseContentType(probe.headers.contentType);
     const filename = extractFilenameFromContentDisposition(probe.headers.contentDisposition);
+    const fileSize = probe.totalBytes != null ? String(probe.totalBytes) : null;
     const cls = classifySource({
       url: finalUrl,
       contentType: probe.headers.contentType,
@@ -376,7 +401,10 @@ export async function analyzeMediaUrl(
         });
         if (found?.ok) {
           const analysis = found.analysis;
-          return { ...analysis, title: analysis.title ?? page.title, thumbnailUrl: analysis.thumbnailUrl ?? page.thumbnailUrl };
+          return withRequest(
+            { ...analysis, title: analysis.title ?? page.title, thumbnailUrl: analysis.thumbnailUrl ?? page.thumbnailUrl },
+            found.requestContext,
+          );
         }
         if (found && !found.ok && found.reason !== 'NO_MEDIA') {
           return refusal(sourceUrl, finalUrl, cls, page.live && found.reason !== 'ACCESS_DENIED' ? 'LIVE_STREAM' : found.reason, cls.mimeType, { filename });
@@ -421,10 +449,10 @@ export async function analyzeMediaUrl(
       }
       if (audio) {
         if (!audio.ok) {
-          return refusal(sourceUrl, finalUrl, cls, audio.reason, headerMime, { filename });
+          return refusal(sourceUrl, finalUrl, cls, reasonForReadFile(cls.type, audio.reason), headerMime, { filename, fileSize });
         }
         const proved = { ...cls, container: audio.container as typeof cls.container, mimeType: mimeForContainer(audio.container as typeof cls.container) ?? cls.mimeType };
-        return analyzeLocalFile(sourceUrl, finalUrl, proved, probe, filename);
+        return withRequest(analyzeLocalFile(sourceUrl, finalUrl, proved, probe, filename), audio.requestContext);
       }
     }
     let engine = await analyzeWithEngine({
@@ -444,9 +472,9 @@ export async function analyzeMediaUrl(
     }
     if (engine) {
       if (engine.ok) {
-        return engine.analysis;
+        return withRequest(engine.analysis, engine.requestContext);
       }
-      return refusal(sourceUrl, finalUrl, cls, engine.reason, headerMime, { filename });
+      return refusal(sourceUrl, finalUrl, cls, reasonForReadFile(cls.type, engine.reason), headerMime, { filename, fileSize });
     }
 
     // No engine here (older build, tests): the local analysis.
@@ -461,7 +489,7 @@ export async function analyzeMediaUrl(
     }
     return refusal(sourceUrl, finalUrl, cls, headerMime ? 'UNSUPPORTED_FORMAT' : 'NO_MEDIA', headerMime, {
       filename,
-      fileSize: probe.totalBytes != null ? String(probe.totalBytes) : parseFileSize(probe.headers.contentLength),
+      fileSize,
     });
   } catch (error) {
     if (error instanceof LocalAnalyzeNetworkError) {

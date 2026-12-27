@@ -96,6 +96,20 @@ export function requestPageSelection(tabId: string, timeoutMs = 1_200): Promise<
   });
 }
 
+let early: { tabId: string; text: Promise<string | null> } | null = null;
+
+/** Asks for the selection while the page is still in front: under the Page menu it can't answer any more. */
+export function readSelectionBeforeLeaving(tabId: string): void {
+  early = { tabId, text: requestPageSelection(tabId) };
+}
+
+/** What was selected when the browser was left for the Page menu, else what the page says now. */
+export function pageSelection(tabId: string): Promise<string | null> {
+  const kept = early;
+  early = null;
+  return kept?.tabId === tabId ? kept.text : requestPageSelection(tabId);
+}
+
 /** Google Translate with `text` typed in, in the app's language (the page version is `buildTranslatePageUrl`). */
 export function buildTranslateTextUrl(text: string, language: SupportedLanguage): string | null {
   const trimmed = text.replace(/\s+/g, ' ').trim().slice(0, 2_000);

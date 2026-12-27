@@ -101,8 +101,8 @@ export const FilenameTemplateModal = memo(function FilenameTemplateModal({ visib
           />
         ) : null}
         <DsButtonRow>
-          <DsButton label={t('common.save')} flex onPress={save} testID="organize-template-save" />
           <DsButton label={t('common.cancel')} variant="secondary" flex onPress={onClose} testID="organize-template-cancel" />
+          <DsButton label={t('common.save')} flex onPress={save} testID="organize-template-save" />
         </DsButtonRow>
       </View>
     </AppModal>

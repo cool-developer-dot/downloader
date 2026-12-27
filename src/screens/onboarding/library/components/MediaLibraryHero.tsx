@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import type { LibrarySequenceValues } from '../animations';
+import { LIBRARY_LAYOUT } from '../constants';
 import { libraryStyles } from '../styles';
 import { useTranslation } from '@/localization';
 
@@ -32,7 +33,7 @@ export const MediaLibraryHero = memo(function MediaLibraryHero({
         style={[
           styles.searchSlot,
           {
-            top: size * 0.5 - 92,
+            top: size * 0.5 + LIBRARY_LAYOUT.searchTop,
             left: (size - searchWidth) / 2,
             width: searchWidth,
           },

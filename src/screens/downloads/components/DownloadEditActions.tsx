@@ -69,7 +69,8 @@ export const DownloadEditActions = memo(function DownloadEditActions({ id }: Dow
       const label = kind === 'mp4' ? t('mediaEdit.convertMp4') : t('mediaEdit.convertAudio');
       return {
         id: `convert-${kind}`,
-        label: availability === 'ok' ? label : `${label} — ${t(AVAILABILITY_KEYS[availability])}`,
+        label,
+        note: availability === 'ok' ? undefined : t(AVAILABILITY_KEYS[availability]),
         icon: kind === 'mp4' ? 'file-video-outline' : 'music-note-outline',
         onPress: () => {
           setConvertOpen(false);
@@ -93,9 +94,6 @@ export const DownloadEditActions = memo(function DownloadEditActions({ id }: Dow
 
   return (
     <Box mt={8} gap={8} testID="download-details-edit">
-      <Text variant="label" color="textSecondary" style={{ letterSpacing: 0.5 }}>
-        {t('mediaEdit.section')}
-      </Text>
       {artist ? (
         <Text variant="bodySmall" testID="download-details-artist">
           {`${t('mediaEdit.artistLabel')}: ${artist}`}

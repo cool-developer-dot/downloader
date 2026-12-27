@@ -11,6 +11,7 @@ import {
   MAX_TEMPLATE_LENGTH,
   normalizeFilenameTemplate,
 } from '@/downloads/v2/filename-template';
+import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
 import { selectFilenameTemplate, useSettingsStore } from '@/store/settings';
@@ -36,6 +37,7 @@ export const FilenameTemplateSheet = memo(function FilenameTemplateSheet({
 }: FilenameTemplateSheetProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight(visible);
   const { t } = useTranslation();
   const saved = useSettingsStore(selectFilenameTemplate);
   const [draft, setDraft] = useState(saved);
@@ -92,7 +94,7 @@ export const FilenameTemplateSheet = memo(function FilenameTemplateSheet({
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <View style={styles.root}>
+      <View style={[styles.root, { paddingBottom: keyboardHeight }]}>
         <RNPressable
           accessibilityRole="button"
           accessibilityLabel={t('common.dismiss')}
@@ -107,7 +109,7 @@ export const FilenameTemplateSheet = memo(function FilenameTemplateSheet({
             borderTopRightRadius: ds.radius.card,
             paddingTop: 8,
             paddingHorizontal: ds.space.screenX,
-            paddingBottom: insets.bottom + 12,
+            paddingBottom: (keyboardHeight > 0 ? 0 : insets.bottom) + 12,
             gap: ds.space.stack,
           }}>
           <View style={[styles.handle, { backgroundColor: theme.colors.switchOff }]} />

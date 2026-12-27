@@ -50,7 +50,9 @@ export function openPastedLink(url: string, options: { source: 'omnibox' | 'shar
 
   // A navigation the user starts from the browser meanwhile (Back, Home, another address) wins over the deferred one.
   // The page changing its own address (a feed, a late redirect) does not: that used to drop the link without a word.
-  const epochAtPaste = controller.navigationEpochRef.current;
+  // Counted on this page only: one that was built again meanwhile starts at 0, which is not the user going elsewhere.
+  const epochRef = controller.navigationEpochRef;
+  const epochAtPaste = epochRef.current;
   let sessionId = 0;
   const load = () => {
     if (!isDirectSessionCurrent(tabId, sessionId)) {
@@ -62,7 +64,7 @@ export function openPastedLink(url: string, options: { source: 'omnibox' | 'shar
       cancelDirectAnalysis(tabId, 'tab_closed');
       return;
     }
-    if (live && live.navigationEpochRef.current !== epochAtPaste) {
+    if (live && live.navigationEpochRef === epochRef && epochRef.current !== epochAtPaste) {
       cancelDirectAnalysis(tabId, 'user_navigated');
       return;
     }

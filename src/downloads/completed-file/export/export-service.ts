@@ -15,7 +15,7 @@ import {
   assertManagedDownloadPath,
   verifyCompletedFile,
 } from '@/downloads/engine/file-paths';
-import { useDownloadsStore } from '@/store/downloads';
+import { selectDownloadRow, useDownloadsStore } from '@/store/downloads';
 
 import {
   resolveCompletedActions,
@@ -109,7 +109,7 @@ export async function saveCompletedFileToDevice(
 
   try {
     return await withCompletedFileOperation(id, 'exporting', async () => {
-      const item = useDownloadsStore.getState().itemsById[id];
+      const item = selectDownloadRow(useDownloadsStore.getState(), id);
       if (!item || item.status !== 'COMPLETED') {
         throw new CompletedFileExportError('NOT_COMPLETED');
       }
@@ -306,7 +306,7 @@ export function resolveExportActionsForId(downloadId: string): {
   canExport: boolean;
   alreadySaved: boolean;
 } {
-  const item = useDownloadsStore.getState().itemsById[downloadId];
+  const item = selectDownloadRow(useDownloadsStore.getState(), downloadId);
   const transfer = useDownloadsStore.getState().transferById[downloadId];
   const present =
     item?.status === 'COMPLETED' && transfer?.localState === 'complete';

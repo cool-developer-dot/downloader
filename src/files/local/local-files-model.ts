@@ -2,6 +2,7 @@
  * Files made in VidoraX itself: a copy, a new text file, a ZIP and what came out of one, an edited picture. Their ids
  * start with `local:`, and in the Files lists they have the shape of a library item. Pure.
  */
+import { fileTypeOf } from '@/files/engine/file-types';
 import type { MediaLibraryItem } from '@/library/types';
 
 const PREFIX = 'local:';
@@ -86,7 +87,7 @@ export function localFileToItem(file: LocalFile, uri: string): MediaLibraryItem 
     folderId: file.folderId,
     folderName: null,
     localAvailability: 'available',
-    thumbnailUri: file.mimeType?.startsWith('image/') ? uri : null,
+    thumbnailUri: ['image', 'video'].includes(fileTypeOf(file.mimeType, file.name)) ? uri : null,
     lastPlayedAt: null,
     progressPercent: null,
     positionSeconds: null,

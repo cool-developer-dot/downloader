@@ -2,6 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { FlatList, useWindowDimensions, View, type ListRenderItem } from 'react-native';
 
+import { showAppDialog } from '@/components/modals/app-dialog';
 import { ds, DsButton, DsButtonRow, DsChip, DsChipRow, DsHeader, DsIconButton, DsRow, DsScreen, DsText } from '@/design';
 import { copyFilesTo, moveFilesTo } from '@/files/ops/file-ops';
 import { JobStopped } from '@/files/ops/jobs';
@@ -19,7 +20,7 @@ import { pickFolder } from '../ask';
 import { ListCardCell } from '../components/ListCardCell';
 import { SelectRow } from '../components/SelectRow';
 import { useFolderView } from '../hooks/use-files-data';
-import {  fileTypeIcon } from '../utils/file-rows';
+import { fileTypeIcon, formatFileBytes } from '../utils/file-rows';
 
 const COMPARED: Record<Compared, TranslationKey> = {
   same: 'filesGuide.sameFile',
@@ -81,7 +82,7 @@ export const TwoFoldersScreen = memo(function TwoFoldersScreen() {
     const target = folders[other] === ROOT_FOLDER ? null : folders[other];
     try {
       const count = await (mode === 'copy' ? copyFilesTo : moveFilesTo)(files, target, title(other));
-      announce(count > 0 ? t('filesGuide.pasted', { count }) : t('filesGuide.pastedNone'));
+      announce(count > 0 ? t(mode === 'copy' ? 'filesGuide.copiedDone' : 'filesGuide.movedDone', { count }) : t('filesGuide.sentNone'));
     } catch (error) {
       if (!(error instanceof JobStopped)) announce(t('filesGuide.splitFailed'));
     }
@@ -98,9 +99,23 @@ export const TwoFoldersScreen = memo(function TwoFoldersScreen() {
       return filesOf[side].filter((file) => found.get(file.id) === 'only-here');
     };
     const idOf = (side: Side) => (folders[side] === ROOT_FOLDER ? null : folders[side]);
+    const [fromFirst, fromSecond] = [missing('first'), missing('second')];
+    const wanted = [...fromFirst, ...fromSecond];
+    if (wanted.length === 0) {
+      announce(t('settingsGuide.syncNothing'));
+      return;
+    }
+    const bytes = formatFileBytes(wanted.reduce((sum, file) => sum + fileBytes(file), 0)) ?? '0 B';
+    const sure = await showAppDialog({
+      title: t('guide.f956'),
+      message: t('filesGuide.syncAsk', { count: wanted.length, size: bytes }),
+      confirmLabel: t('fileManager.copy'),
+      cancelLabel: t('common.cancel'),
+    });
+    if (!sure) return;
     try {
-      const count = (await copyFilesTo(missing('first'), idOf('second'), title('second'))) + (await copyFilesTo(missing('second'), idOf('first'), title('first')));
-      announce(count > 0 ? t('filesGuide.pasted', { count }) : t('settingsGuide.syncNothing'));
+      const count = (await copyFilesTo(fromFirst, idOf('second'), title('second'))) + (await copyFilesTo(fromSecond, idOf('first'), title('first')));
+      announce(t('filesGuide.copiedDone', { count }));
     } catch (error) {
       if (!(error instanceof JobStopped)) announce(t('filesGuide.splitFailed'));
     }
@@ -129,7 +144,7 @@ export const TwoFoldersScreen = memo(function TwoFoldersScreen() {
         <DsHeader title={t('guide.f755')} onBack={() => navigation.back()} />
         <DsChipRow>
           <DsChip label={t('guide.f955')} selected={compare} onPress={() => setCompare((on) => !on)} testID="files-two-compare" />
-          <DsChip label={t('guide.f956')} onPress={() => void sync()} disabled={folders.first === folders.second} testID="files-two-sync" />
+          <DsChip label={t('guide.f956')} onPress={() => void sync()} disabled={folders.first === folders.second || !first.data.listing || !second.data.listing} testID="files-two-sync" />
         </DsChipRow>
         <View style={{ flex: 1, gap: 12, flexDirection: width > height ? 'row' : 'column' }}>
           {pane('first')}
@@ -137,8 +152,8 @@ export const TwoFoldersScreen = memo(function TwoFoldersScreen() {
         </View>
         {picked.ids.size > 0 ? (
           <DsButtonRow>
-            <DsButton label={t('filesGuide.copyTo', { folder: title(other) })} onPress={() => void send('copy')} disabled={folders.first === folders.second} testID="files-two-copy" />
-            <DsButton label={t('filesGuide.moveTo', { folder: title(other) })} variant="secondary" onPress={() => void send('move')} disabled={folders.first === folders.second} testID="files-two-move" />
+            <DsButton flex label={t('filesGuide.copyTo', { folder: title(other) })} onPress={() => void send('copy')} disabled={folders.first === folders.second} testID="files-two-copy" />
+            <DsButton flex label={t('filesGuide.moveTo', { folder: title(other) })} variant="secondary" onPress={() => void send('move')} disabled={folders.first === folders.second} testID="files-two-move" />
           </DsButtonRow>
         ) : null}
       </View>
@@ -209,9 +224,15 @@ const Pane = memo(function Pane({ side, title, folderId, parentId, subfolders, f
         renderItem={render}
         extraData={picked}
         ListEmptyComponent={
-          <DsText variant="body" align="center" style={{ padding: 16 }}>
-            {t('filesGuide.folderEmpty')}
-          </DsText>
+          folderId === ROOT_FOLDER ? (
+            <View style={{ alignItems: 'center', padding: 16 }}>
+              <DsButton label={t('filesGuide.chooseFolder')} variant="secondary" onPress={() => void choose()} testID={`files-two-${side}-choose-first`} />
+            </View>
+          ) : (
+            <DsText variant="body" align="center" style={{ padding: 16 }}>
+              {t('filesGuide.folderEmpty')}
+            </DsText>
+          )
         }
         contentContainerStyle={{ paddingHorizontal: 8, paddingBottom: 8 }}
         testID={`files-two-${side}`}

@@ -519,6 +519,14 @@ const EDITS = {
   ],
   [VIEW]: [
     {
+      // View.post keeps the message until the view is on the window again, so a page under another screen never answered.
+      name: 'deliver page messages while the WebView is off the window',
+      from: `            WebView webView = this;
+            webView.post(new Runnable() {`,
+      to: `            WebView webView = this;
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(new Runnable() {`,
+    },
+    {
       name: 'let the hook add items to the text-selection menu',
       from: `      if(menuCustomItems == null ){
         return super.startActionMode(callback, type);

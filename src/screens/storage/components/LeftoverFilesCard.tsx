@@ -1,6 +1,7 @@
 import { memo, useCallback } from 'react';
-import { Alert, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 
+import { showAppDialog } from '@/components/modals/app-dialog';
 import { Box } from '@/components/base/Box';
 import { Icon } from '@/components/base/Icon';
 import { Text } from '@/components/base/Text';
@@ -30,16 +31,14 @@ export const LeftoverFilesCard = memo(function LeftoverFilesCard({
   const size = ltr(formatBytesLabel(bytes) ?? '0 B');
 
   const confirm = useCallback(() => {
-    Alert.alert(t('storage.leftoversConfirmTitle'), t('storage.leftoversConfirmMessage', { size }), [
-      { text: t('common.cancel'), style: 'cancel' },
-      {
-        text: t('storage.leftoversClean'),
-        style: 'destructive',
-        onPress: () => {
-          void clean().then(() => onCleaned?.());
-        },
-      },
-    ]);
+    void showAppDialog({
+      title: t('storage.leftoversConfirmTitle'),
+      message: t('storage.leftoversConfirmMessage', { size }),
+      confirmLabel: t('storage.leftoversClean'),
+      cancelLabel: t('common.cancel'),
+    }).then((sure) => {
+      if (sure) void clean().then(() => onCleaned?.());
+    });
   }, [clean, onCleaned, size, t]);
 
   if (!available || (bytes <= 0 && freedBytes == null && !failed)) {

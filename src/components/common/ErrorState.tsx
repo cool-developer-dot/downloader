@@ -36,7 +36,7 @@ export const ErrorState = memo(function ErrorState({
           {message}
         </Text>
       </Box>
-      {onRetry ? <Button title={resolvedRetry} onPress={onRetry} variant="outline" /> : null}
+      {onRetry ? <Button title={resolvedRetry} onPress={onRetry} variant="outline" style={{ alignSelf: 'center' }} /> : null}
     </Box>
   );
 });

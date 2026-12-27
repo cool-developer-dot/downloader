@@ -1,4 +1,4 @@
-import { forwardRef, memo, useCallback, useMemo, useState, type ReactNode } from 'react';
+import { forwardRef, memo, useCallback, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   TextInput,
   type TextInputProps,
@@ -11,6 +11,7 @@ import { Box } from '@/components/base/Box';
 import { Icon, type IconName } from '@/components/base/Icon';
 import { Pressable } from '@/components/base/Pressable';
 import { Text } from '@/components/base/Text';
+import { useKeyboardOnOpen } from '@/hooks/use-keyboard-on-open';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
 import { fieldForcesLtr, inputDirectionStyle } from '@/utils/text-direction';
@@ -53,6 +54,7 @@ export const TextField = memo(
       inputStyle,
       placeholder,
       accessibilityLabel,
+      autoFocus = false,
       ...rest
     },
     ref,
@@ -61,6 +63,10 @@ export const TextField = memo(
     const spellCheck = useSettingsStore((s) => s.spellCheck !== false);
     const { t, rtl } = useTranslation();
     const [isFocused, setIsFocused] = useState(false);
+    const inputRef = useRef<TextInput>(null);
+    useImperativeHandle(ref, () => inputRef.current as TextInput, []);
+    // Every field that focuses itself is in a dialog or a sheet, where Android's own autoFocus leaves the keyboard shut.
+    const stopOpeningKeyboard = useKeyboardOnOpen(inputRef, autoFocus && !disabled && !readOnly);
 
     const fieldState: FieldState = useMemo(() => {
       if (disabled) {
@@ -108,9 +114,12 @@ export const TextField = memo(
           }}>
           {leftIcon ? <Icon name={leftIcon} size="sm" color="secondary" /> : null}
           <TextInput
-            ref={ref}
+            ref={inputRef}
             value={value}
-            onChangeText={onChangeText}
+            onChangeText={(text) => {
+              stopOpeningKeyboard();
+              onChangeText?.(text);
+            }}
             editable={!disabled && !readOnly}
             placeholder={placeholder}
             placeholderTextColor={theme.colors.textDisabled}

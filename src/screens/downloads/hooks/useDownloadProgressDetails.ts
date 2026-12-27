@@ -11,7 +11,7 @@ import {
   totalSpeedBps,
 } from '@/downloads/v2/progress-stats';
 import { getProgressStats, useProgressStatsRevision } from '@/downloads/v2/progress-stats-store';
-import { useDownloadsStore } from '@/store/downloads';
+import { selectDownloadRow, useDownloadsStore } from '@/store/downloads';
 
 import { formatDownloadFileSize, formatTransferSpeed } from '../utils/download-format';
 
@@ -40,7 +40,7 @@ const NONE: DownloadProgressDetails = {
  */
 export function useDownloadProgressDetails(id: string | null | undefined): DownloadProgressDetails {
   'use no memo'; // Reads the stats map outside React (re-read on `revision`): compiled, the React Compiler can keep the first read.
-  const status = useDownloadsStore((state) => (id ? state.itemsById[id]?.status : undefined));
+  const status = useDownloadsStore((state) => (id ? selectDownloadRow(state, id)?.status : undefined));
   const engineOwned = useDownloadsStore((state) => (id ? isEngineOwned(state, id) : false));
   const live = Boolean(id && engineOwned && status && LIVE_STATUSES.has(status));
   // Finished and v1 rows never follow the stats clock: they would only re-render once a second for nothing.

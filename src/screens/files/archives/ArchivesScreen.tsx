@@ -243,6 +243,7 @@ export const ArchivesScreen = memo(function ArchivesScreen() {
             {archive && entries ? (
               <DsButtonRow>
                 <DsButton
+                  flex
                   label={paths ? t('filesGuide.extractSome', { count: checked.size }) : t('filesGuide.extractAll')}
                   icon="package"
                   onPress={() => void extract(archive, 'here', entries, paths)}
@@ -250,7 +251,7 @@ export const ArchivesScreen = memo(function ArchivesScreen() {
                   disabled={busy || list.length === 0}
                   testID="files-archive-extract"
                 />
-                <DsButton label={t('guide.f847')} variant="secondary" onPress={() => void extract(archive, 'ask', entries, paths)} disabled={busy || list.length === 0} testID="files-archive-extract-to" />
+                <DsButton flex label={t('guide.f847')} variant="secondary" onPress={() => void extract(archive, 'ask', entries, paths)} disabled={busy || list.length === 0} testID="files-archive-extract-to" />
               </DsButtonRow>
             ) : null}
           </View>

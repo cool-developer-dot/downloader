@@ -8,7 +8,8 @@ import {
   type AnalyzeFlowKind,
   type AnalyzePhase,
 } from '@/downloads/analyze/analyze-state-machine';
-import { analyzeMediaUrl, LocalAnalyzeNetworkError } from '@/downloads/analyze';
+import { analyzeMediaUrl, LocalAnalyzeNetworkError, requestContextOfAnalysis } from '@/downloads/analyze';
+import { getV2Engine } from '@/downloads/v2/engine-port';
 import { isWebPageAnalysis } from '@/downloads/analyze/format';
 import {
   classifyPasteInput,
@@ -22,11 +23,13 @@ import {
   safePageHostname,
 } from '@/media-detection/services/page-flow-diagnostics.service';
 import { resolvePastePlatformKind } from '@/media-detection/services/platform-page-url';
+import { directOfferIdentity } from '@/media-detection/direct-analyzer/direct-offer-policy';
 import { pendingNavigationService } from '@/browser/services';
 import { openLinkFromClipboard } from '@/browser/services/paste-clipboard-link';
 import { useBrowserStore } from '@/browser/stores';
 import { notifyQualitySelectionClosed, type QualitySelectionDownloadCreated } from './download-created-bus';
 import { qualityConfirmRoute } from './confirm-route';
+import { pastedLinkOffer } from './pasted-link';
 import { runPreDownloadGate } from '@/media-detection/services/pre-download-gate.service';
 import { refreshMediaFromPage } from '@/media-detection/services/media-refresh.service';
 import {
@@ -51,6 +54,7 @@ import {
   normalizeAnalysisToSelection,
   selectDefaultQualityOption,
   toCreateDownloadInput,
+  plainLinkOutcome,
   unsupportedReasonCopy,
   type AnalyzedMediaSelection,
   type QualityOption,
@@ -512,6 +516,16 @@ export function useQualitySelection(
           return;
         }
 
+        // What the link answered to (a guarded CDN's Referer): its download and its preview ask the same way.
+        requestContextRef.current = requestContextOfAnalysis(analysis) ?? requestContextRef.current;
+
+        // Dead, refused or unreachable: say so, instead of offering the server's error page as a file.
+        if (!analysis.variants?.length && plainLinkOutcome(analysis.unsupportedReason) === 'failed') {
+          setPhase('failed');
+          setErrorMessage(unsupportedReasonCopy(analysis.unsupportedReason, analysis.mediaType));
+          return;
+        }
+
         applyAnalysis(analysis);
       } catch (error) {
         if (!mountedRef.current || requestId !== requestIdRef.current) {
@@ -768,21 +782,24 @@ export function useQualitySelection(
       return false;
     }
 
-    // A verified browser offer hands the exact chosen variant to the v2 engine: no re-resolve, no v1 transfer.
-    if (route === 'browser_offer') {
+    // A verified browser offer, and a pasted link the engine verified, hand the exact chosen variant to the native
+    // engine: no re-resolve, no JavaScript transfer. A pasted link is its own page, as in Batch Add.
+    const fromBrowser = route === 'browser_offer';
+    if (fromBrowser || getV2Engine()) {
       creatingRef.current = true;
       setCreating(true);
       setCreateError(null);
       setPhase('creating_download');
       try {
         const ctaState = browserMediaActionService.getState();
+        const pasted = fromBrowser ? null : pastedLinkOffer(selection);
         const handoff = await enqueueVerifiedBrowserVariant({
-          selection,
+          selection: pasted?.selection ?? selection,
           option: selectedOption,
           requestContext: requestContextRef.current,
-          pageUrl: ctaState.pageUrl,
-          contentIdentity: ctaState.contentIdentity,
-          isOfferCurrent: () => isQualityFreezeStillCurrent(tabIdForScope),
+          pageUrl: pasted ? pasted.pageUrl : ctaState.pageUrl,
+          contentIdentity: pasted ? directOfferIdentity(pasted.pageUrl) : ctaState.contentIdentity,
+          isOfferCurrent: pasted ? () => true : () => isQualityFreezeStillCurrent(tabIdForScope),
         });
         if (!mountedRef.current) {
           return false;
@@ -807,7 +824,7 @@ export function useQualitySelection(
         } else {
           AccessibilityInfo.announceForAccessibility(handoff.deduped ? 'Already in your downloads' : 'Download started');
         }
-        onDownloadCreated?.({ downloadId: handoff.downloadId, duplicate: handoff.duplicate });
+        onDownloadCreated?.({ downloadId: handoff.downloadId, duplicate: handoff.duplicate, pasted: pasted != null });
         close({ consumed: true });
         return true;
       } catch {

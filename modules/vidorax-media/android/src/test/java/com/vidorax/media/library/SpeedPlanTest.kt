@@ -2,6 +2,7 @@ package com.vidorax.media.library
 
 import androidx.media3.common.C
 import androidx.media3.effect.FrameDropEffect
+import androidx.media3.effect.SpeedChangeEffect
 import expo.modules.kotlin.exception.CodedException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -83,9 +84,9 @@ class SpeedPlanTest {
     assertEquals(60f, SpeedPlan.frameRateCap(3f, null))
     // Slowed down: every frame is kept (shown longer).
     assertNull(SpeedPlan.frameRateCap(0.5f, 60f))
-    assertTrue(SpeedPlan.effects(SpeedSettings(4f, null, null), 30f).videoEffects.single() is FrameDropEffect)
-    assertTrue(SpeedPlan.effects(SpeedSettings(0.5f, null, null), 30f).videoEffects.isEmpty())
-    assertTrue(SpeedPlan.effects(SpeedSettings(0.5f, null, null), 30f).audioProcessors.isEmpty())
+    assertTrue(SpeedPlan.effects(SpeedSettings(4f, null, null), 30f, hasSound = true).videoEffects.single() is FrameDropEffect)
+    assertTrue(SpeedPlan.effects(SpeedSettings(0.5f, null, null), 30f, hasSound = true).videoEffects.isEmpty())
+    assertTrue(SpeedPlan.effects(SpeedSettings(0.5f, null, null), 30f, hasSound = true).audioProcessors.isEmpty())
   }
 
   @Test
@@ -96,5 +97,16 @@ class SpeedPlanTest {
     assertEquals(C.TIME_UNSET, provider.getNextSpeedChangeTimeUs(0))
     // Transformer compares providers with equals().
     assertEquals(SpeedPlan.provider(0.75f), provider)
+  }
+
+  @Test
+  fun aSilentVideoChangesSpeedByThePictureAlone() {
+    // Transformer's setSpeed takes the times from the sound, so without sound it waited for ever (seen on a Galaxy A17).
+    val slower = SpeedPlan.effects(SpeedSettings(0.5f, null, null), 30f, hasSound = false).videoEffects
+    assertTrue(slower.single() is SpeedChangeEffect)
+    val faster = SpeedPlan.effects(SpeedSettings(4f, null, null), 30f, hasSound = false).videoEffects
+    assertTrue(faster[0] is SpeedChangeEffect)
+    assertTrue(faster[1] is FrameDropEffect)
+    assertEquals(500_000L, (faster[0] as SpeedChangeEffect).getDurationAfterEffectApplied(2_000_000L))
   }
 }

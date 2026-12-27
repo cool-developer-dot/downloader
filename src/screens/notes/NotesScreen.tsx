@@ -5,7 +5,6 @@ import * as Clipboard from 'expo-clipboard';
 import { Box } from '@/components/base/Box';
 import { Pressable } from '@/components/base/Pressable';
 import { Text } from '@/components/base/Text';
-import { Button } from '@/components/buttons/Button';
 import { SafeAreaScreen } from '@/components/common/SafeAreaScreen';
 import { ScreenHeader } from '@/components/headers/ScreenHeader';
 import { SearchField } from '@/components/inputs/SearchField';
@@ -14,6 +13,7 @@ import { ConfirmModal } from '@/components/modals/ConfirmModal';
 import { deleteNote, listNotes, updateNote, useNotesVersion } from '@/browser/notes/notes.service';
 import { openInTab } from '@/browser/services/pasted-link.service';
 import { SheetFrame } from '@/browser/startup/components/SheetFrame';
+import { DsButton, DsButtonRow } from '@/design';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
 import { navigation } from '@/navigation';
@@ -102,51 +102,60 @@ export const NotesScreen = memo(function NotesScreen() {
         testID="notes-edit-sheet"
         footer={
           editing ? (
-            <View style={{ flexDirection: rtl.rowDirection, gap: 8, flexWrap: 'wrap' }}>
-              <Button
-                title={t('browserShare.noteSave')}
+            <View style={{ gap: 8 }}>
+              <DsButton
+                label={t('browserShare.noteSave')}
+                fullWidth
                 onPress={() => {
                   void updateNote(editing.id, draft);
                   close();
                 }}
                 testID="notes-save"
               />
-              <Button
-                title={t('browserShare.noteCopy')}
-                variant="outline"
-                onPress={() => void Clipboard.setStringAsync(draft)}
-                testID="notes-copy"
-              />
-              <Button
-                title={t('browserShare.noteShare')}
-                variant="outline"
-                onPress={() => void Share.share({ message: draft }).catch(() => undefined)}
-                testID="notes-share"
-              />
-              {editing.pageUrl ? (
-                <Button
-                  title={t('browserShare.noteOpenPage')}
-                  variant="outline"
-                  onPress={() => {
-                    close();
-                    // Notes sits inside the Browser tab: back to the Browser under it, never a second one (§4.54).
-                    navigation.returnToBrowser();
-                    openInTab(editing.pageUrl);
-                  }}
-                  testID="notes-open-page"
+              <DsButtonRow>
+                <DsButton
+                  label={t('browserShare.noteCopy')}
+                  variant="secondary"
+                  flex
+                  onPress={() => void Clipboard.setStringAsync(draft)}
+                  testID="notes-copy"
                 />
-              ) : null}
-              <Button
-                title={t('browserShare.noteDelete')}
-                variant="outline"
-                onPress={() => setConfirmDelete(true)}
-                testID="notes-delete"
-              />
+                <DsButton
+                  label={t('browserShare.noteShare')}
+                  variant="secondary"
+                  flex
+                  onPress={() => void Share.share({ message: draft }).catch(() => undefined)}
+                  testID="notes-share"
+                />
+              </DsButtonRow>
+              <DsButtonRow>
+                {editing.pageUrl ? (
+                  <DsButton
+                    label={t('browserShare.noteOpenPage')}
+                    variant="secondary"
+                    flex
+                    onPress={() => {
+                      close();
+                      // Notes sits inside the Browser tab: back to the Browser under it, never a second one (§4.54).
+                      navigation.returnToBrowser();
+                      openInTab(editing.pageUrl);
+                    }}
+                    testID="notes-open-page"
+                  />
+                ) : null}
+                <DsButton
+                  label={t('browserShare.noteDelete')}
+                  variant="secondary"
+                  flex
+                  onPress={() => setConfirmDelete(true)}
+                  testID="notes-delete"
+                />
+              </DsButtonRow>
             </View>
           ) : undefined
         }>
         <TextField
-          label={t('browserShare.noteEdit')}
+          accessibilityLabel={t('browserShare.noteEdit')}
           value={draft}
           onChangeText={setDraft}
           multiline

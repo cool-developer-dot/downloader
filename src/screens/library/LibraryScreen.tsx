@@ -94,8 +94,6 @@ export const LibraryScreen = memo(function LibraryScreen() {
     closeItemActions,
     actionSheetVisible,
     actionItemId,
-    actionError,
-    actionStatusMessage,
     openItemExternal,
     shareItem,
     saveItemToDevice,
@@ -138,6 +136,7 @@ export const LibraryScreen = memo(function LibraryScreen() {
         {
           id: 'open',
           label: t('library.openWith'),
+          icon: 'open-in-new',
           onPress: () => {
             closeItemActions();
             if (file) void openAnyFileWith(file).then((result) => announceOpen(result, t));
@@ -146,6 +145,7 @@ export const LibraryScreen = memo(function LibraryScreen() {
         {
           id: 'share',
           label: t('library.share'),
+          icon: 'share-variant',
           onPress: () => {
             closeItemActions();
             if (file) void shareAnyFile(file).then((result) => announceShare(result, t));
@@ -154,6 +154,7 @@ export const LibraryScreen = memo(function LibraryScreen() {
         {
           id: 'delete',
           label: t('library.deleteFromVidoraX'),
+          icon: 'trash-can-outline',
           onPress: () => {
             closeItemActions();
             requestDeleteItem(id);
@@ -165,6 +166,7 @@ export const LibraryScreen = memo(function LibraryScreen() {
       {
         id: 'open',
         label: t('library.openWith'),
+        icon: 'open-in-new',
         onPress: () => {
           closeItemActions();
           void openItemExternal(id);
@@ -180,6 +182,7 @@ export const LibraryScreen = memo(function LibraryScreen() {
       {
         id: 'share',
         label: t('library.share'),
+        icon: 'share-variant',
         onPress: () => {
           closeItemActions();
           void shareItem(id);
@@ -189,6 +192,7 @@ export const LibraryScreen = memo(function LibraryScreen() {
       {
         id: 'save',
         label: t('library.saveToDevice'),
+        icon: 'content-save-outline',
         onPress: () => {
           closeItemActions();
           void saveItemToDevice(id);
@@ -198,6 +202,7 @@ export const LibraryScreen = memo(function LibraryScreen() {
       {
         id: 'delete',
         label: t('library.deleteFromVidoraX'),
+        icon: 'trash-can-outline',
         onPress: () => {
           closeItemActions();
           requestDeleteItem(id);
@@ -297,17 +302,13 @@ export const LibraryScreen = memo(function LibraryScreen() {
 
   // P9 #708: how many times the video was played, after the menu's usual line.
   const actionPlays = actionItemId ? (playCounts[actionItemId]?.playCount ?? 0) : 0;
-  const actionSubtitle = actionError
-    ? actionError
-    : actionStatusMessage === 'saved'
-      ? t('library.savedToDevice')
-      : actionStatusMessage === 'already_saved'
-        ? t('library.alreadySavedToDevice')
-        : actionPlays > 0
-          ? `${t('library.actionsSubtitle')} · ${
-              actionPlays === 1 ? t('libraryStats.playedOnce') : t('libraryStats.playedTimes', { count: actionPlays })
-            }`
-          : t('library.actionsSubtitle');
+  const actionSubtitle =
+    actionPlays > 0
+      ? actionPlays === 1
+        ? t('libraryStats.playedOnce')
+        : t('libraryStats.playedTimes', { count: actionPlays })
+      : undefined;
+  const actionTitle = visibleItems.find((item) => item.id === actionItemId)?.displayName ?? t('library.actionsTitle');
 
   const folderList = useMemo(
     () =>
@@ -320,12 +321,12 @@ export const LibraryScreen = memo(function LibraryScreen() {
 
   const folderCountLabel = (folderKind: LibraryKind) =>
     folderKind === 'audio'
-      ? counts.audio > 0
+      ? counts.audio > 0 || searchDraft
         ? t('playerDesign.countAudio', { count: counts.audio })
         : t('playerDesign.folderAudioEmpty')
       : counts.videos === 1
         ? t('playerDesign.countVideosOne')
-        : counts.videos > 0
+        : counts.videos > 0 || searchDraft
           ? t('playerDesign.countVideos', { count: counts.videos })
           : t('playerDesign.folderVideosEmpty');
 
@@ -482,7 +483,7 @@ export const LibraryScreen = memo(function LibraryScreen() {
       <ActionSheetModal
         visible={actionSheetVisible}
         onClose={closeItemActions}
-        title={t('library.actionsTitle')}
+        title={actionTitle}
         subtitle={actionSubtitle}
         actions={completedActionsWithThumbnail}
         testID="library-completed-actions"

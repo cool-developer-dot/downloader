@@ -5,6 +5,7 @@ import { Icon, type IconName } from '@/components/base/Icon';
 import { Pressable } from '@/components/base/Pressable';
 import { Text } from '@/components/base/Text';
 import { useTheme } from '@/hooks/use-theme';
+import { useRtl } from '@/localization';
 
 export type ChipVariant = 'filled' | 'outlined';
 
@@ -30,6 +31,7 @@ export const Chip = memo(function Chip({
   testID,
 }: ChipProps) {
   const theme = useTheme();
+  const rtl = useRtl();
 
   const backgroundColor =
     variant === 'filled'
@@ -52,7 +54,7 @@ export const Chip = memo(function Chip({
       accessibilityState={{ selected, disabled }}
       style={[
         {
-          flexDirection: 'row',
+          flexDirection: rtl.rowDirection,
           alignItems: 'center',
           gap: theme.spacing[8],
           paddingHorizontal: theme.spacing[12],

@@ -179,6 +179,14 @@ export type BrowserMediaActionViewModel = BrowserMediaActionState & {
  * Unified Browser media-action layer: correlate → verify → download CTA.
  * CTA is an entry point only — hide after successful Phase 1 enqueue.
  */
+/** The page's own offer (which names no player) belongs to the blob player now on that page. */
+function adoptPagePlayer(tabId: string): void {
+  const page = useMediaDetectionStore.getState().lastNavigation;
+  if (page && !resolveSocialPlatform(page)) {
+    browserMediaActionService.adoptBlobPlayer(liveMediaIdentityOf(tabId, page), page);
+  }
+}
+
 /** The content identity of the video the page on this tab shows now (social or general context), or null. */
 function liveMediaIdentityOf(tabId: string, pageUrl: string | null | undefined): string | null {
   if (pageUrl && resolveSocialPlatform(pageUrl)) {
@@ -276,6 +284,9 @@ export function useBrowserMediaAction(
   // Quality sheet confirm → Phase 1 create: consume CTA for the offered fingerprint.
   useEffect(() => {
     return registerQualitySelectionDownloadListener((created) => {
+      if (created?.pasted) {
+        return;
+      }
       const handoff = qualityHandoffRef.current;
       const fp =
         handoff?.fingerprint ??
@@ -1275,6 +1286,7 @@ export function useBrowserMediaAction(
       browserMediaActionService.getActiveTabId() ??
       useBrowserStore.getState().activeTabId ??
       '__default__';
+    adoptPagePlayer(protectedTabId);
     const playback = getMsePlaybackState(protectedTabId);
     const protection = classifyMsePlayback({
       state: playback,
@@ -1428,6 +1440,7 @@ export function useBrowserMediaAction(
       }
     } else if (pageUrl) {
       // General pipeline: same sticky invalidation rule.
+      adoptPagePlayer(tabId);
       const gPick = selectCurrentMediaForActiveGeneralTab({
         candidates: discovery.candidates.length
           ? discovery.candidates

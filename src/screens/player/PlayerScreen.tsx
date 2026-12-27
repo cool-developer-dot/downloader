@@ -25,6 +25,7 @@ import { SafeAreaScreen } from '@/components/common/SafeAreaScreen';
 import { ErrorState } from '@/components/common/ErrorState';
 import { Loader } from '@/components/common/Loader';
 import { useTheme } from '@/hooks/use-theme';
+import { useKidsMode } from '@/kids/kids-mode';
 import { localizePlayerError, useTranslation, type TranslationKey } from '@/localization';
 import { completedActionErrorMessageKey } from '@/downloads/completed-file/action-errors';
 import {
@@ -122,9 +123,10 @@ import { GuideGroups, GuideTopBar } from '@/guide';
 import { DS_TAB_ROUTES, DsTabBarView } from '@/navigation/components/DsTabBar';
 import { routePaths, tabRouteNames } from '@/navigation/constants';
 import type { NavigationTarget } from '@/navigation';
-import { AUDIOBOOK_JUMP_SECONDS, useIsAudiobook } from '@/player/extras/audiobook';
+import { isBrowserMediaId, openBrowserMediaWith } from '@/player/extras/browser-media';
+import { AUDIOBOOK_JUMP_SECONDS, useIsAudiobook, useIsSong } from '@/player/extras/audiobook';
 import { usePlaybackExtras } from '@/player/extras/playback-extras';
-import { markQueueMove, nextAfterBroken } from '@/player/extras/skip-broken';
+import { markQueueMove, movingBack, nextAfterBroken } from '@/player/extras/skip-broken';
 
 import { PlayerControls } from './components/PlayerControls';
 import { PlayerLockedOverlay } from './components/PlayerLockControl';
@@ -416,6 +418,13 @@ const PlayerSessionView = memo(function PlayerSessionView({
       return;
     }
     try {
+      if (activeMediaId && isBrowserMediaId(activeMediaId)) {
+        const outcome = await openBrowserMediaWith(activeMediaId);
+        if (outcome === 'no-app' || outcome === 'failed') {
+          setExternalOpenError(t(outcome === 'no-app' ? 'files.noCompatibleApp' : 'files.openFailed'));
+        }
+        return;
+      }
       const { openCompletedFile } = await import('@/downloads/completed-file/action-service');
       const result = await openCompletedFile(mediaId);
       if (!result.ok) setExternalOpenError(t(completedActionErrorMessageKey(result.error.code) as TranslationKey));
@@ -481,6 +490,7 @@ const PlayerSessionView = memo(function PlayerSessionView({
   // put back when it closes.
   const pipSupported = useMemo(() => pictureInPictureSupported(), []);
   const [pipActive, setPipActive] = useState(false);
+  const isSong = useIsSong(activeMediaId);
   const pipArmedNow = shouldArmPictureInPicture({
     supported: pipSupported,
     isPlaying: session.isPlaying,
@@ -489,7 +499,8 @@ const PlayerSessionView = memo(function PlayerSessionView({
     isSurfaceRevealed: session.isSurfaceRevealed,
   });
   // P3: the subtitle file picker sends VidoraX to the background; that is not "leaving", so no PiP window meanwhile.
-  const pipAutoEnter = pipActive || (pipArmedNow && !subtitles.picking);
+  // A song plays on without a window: it has no picture to float.
+  const pipAutoEnter = pipActive || (pipArmedNow && !isSong && !subtitles.picking);
   const subtitlePicking = subtitles.picking;
   useEffect(() => {
     setPictureInPictureArmed(pipAutoEnter);
@@ -995,9 +1006,9 @@ const PlayerSessionView = memo(function PlayerSessionView({
   // session switches to that media.
   const { previousId, nextId } = usePlayQueueNeighbours(activeMediaId);
   const goToMedia = useCallback(
-    (id: string) => {
+    (id: string, back = false) => {
       bumpControls();
-      markQueueMove(id);
+      markQueueMove(id, back);
       appRouter.setParams({ id });
     },
     [bumpControls],
@@ -1016,7 +1027,7 @@ const PlayerSessionView = memo(function PlayerSessionView({
   );
   const onPrevious = useMemo(() => {
     if (audiobook) return () => jump(-AUDIOBOOK_JUMP_SECONDS);
-    return previousId ? () => goToMedia(previousId) : null;
+    return previousId ? () => goToMedia(previousId, true) : null;
   }, [audiobook, goToMedia, jump, previousId]);
   const onNext = useMemo(() => {
     if (audiobook) return () => jump(AUDIOBOOK_JUMP_SECONDS);
@@ -1082,7 +1093,8 @@ const PlayerSessionView = memo(function PlayerSessionView({
     goToMedia,
     autoPlayNext: queueCtx.autoPlayNext,
     folderNextId: queueCtx.folderNextId,
-    advanceCancelled: queueCtx.advanceCancelled,
+    // Not while a tool's sheet for this video is open (Merge, GIF, Speed, Convert…): moving on would close it and lose the choices.
+    advanceCancelled: queueCtx.advanceCancelled || p10EditTools.sheetOpen || p12Export.sheetOpen,
   });
   useContinueAfterAutoAdvance({
     controller,
@@ -1395,6 +1407,7 @@ const PlayerSessionView = memo(function PlayerSessionView({
   // #692: the full-screen buttons the user chose (nothing saved: all of them, in today's places).
   const topBarButtons = useMemo(() => fullscreenTopButtons(controlsLayout), [controlsLayout]);
   const videoButtons = useMemo(() => fullscreenVideoButtons(controlsLayout), [controlsLayout]);
+  const kids = useKidsMode((state) => state.on);
   const dockButtons = useMemo(() => fullscreenDockButtons(controlsLayout), [controlsLayout]);
 
   const openOptions = useCallback(() => {
@@ -1553,7 +1566,8 @@ const PlayerSessionView = memo(function PlayerSessionView({
   // the Playback / Picture / More groups and the tab bar. Full screen and landscape keep the black stage with the
   // controls on the video. The video surface sits at the same place in the tree in both, so switching never remounts
   // the player's view. In picture-in-picture the window is the small PiP window: the picture alone.
-  const pageLayout = !isFullscreen && !pipActive && !showError && window.height >= window.width;
+  // In Kids mode it is always that black stage: the page's options and tabs are the parents'.
+  const pageLayout = !kids && !isFullscreen && !pipActive && !showError && window.height >= window.width;
   // #721's box: full screen, controls hidden. A top subtitle (P4) keeps below it.
   const infoBoxVisible = showInfo && !pageLayout && !overlayVisible && !session.isSeeking && !startupCoverVisible;
   // Locked on the page: the controls under the lock overlay are hidden from TalkBack too, not only from touch.
@@ -1640,7 +1654,7 @@ const PlayerSessionView = memo(function PlayerSessionView({
     },
     repeat: { endActionLabel: repeat.endActionLabel, abLabel: repeat.abLabel },
     queue: {
-      countLabel: t('videoPlayer.queueCount', { count: queueCtx.queue.length }),
+      countLabel: queueCtx.queue.length === 1 ? t('videoPlayer.queueCountOne') : t('videoPlayer.queueCount', { count: queueCtx.queue.length }),
       size: queueCtx.queue.length,
       shuffled: queueCtx.shuffled,
       autoPlayNext: queueCtx.autoPlayNext,
@@ -1665,7 +1679,7 @@ const PlayerSessionView = memo(function PlayerSessionView({
     ui: optionsUi,
   };
   // The one-tap buttons on the video (lock, mute and speed as the user's Customize controls say; audio only and
-  // subtitles always). Everything else is in the ⋮ panel.
+  // subtitles always). Everything else is in the ⋮ panel. A child gets the lock and the mute button only.
   const subtitlesShowing = subtitles.current.kind !== 'off';
   const quickActions: PlayerQuickAction[] = [
     ...(videoButtons.lock
@@ -1683,18 +1697,22 @@ const PlayerSessionView = memo(function PlayerSessionView({
           },
         ]
       : []),
-    {
-      id: 'audioOnly',
-      icon: 'headphones',
-      accessibilityLabel: t('playerEngine.audioOnly'),
-      active: engine.audioOnly,
-      disabled: Boolean(session.error),
-      onPress: () => {
-        bumpControls();
-        engine.sheets.audio.engine.setAudioOnly(!engine.audioOnly);
-      },
-    },
-    ...(dockButtons.includes('speed')
+    ...(kids
+      ? []
+      : [
+          {
+            id: 'audioOnly',
+            icon: 'headphones' as const,
+            accessibilityLabel: t('playerEngine.audioOnly'),
+            active: engine.audioOnly,
+            disabled: Boolean(session.error),
+            onPress: () => {
+              bumpControls();
+              engine.sheets.audio.engine.setAudioOnly(!engine.audioOnly);
+            },
+          },
+        ]),
+    ...(!kids && dockButtons.includes('speed')
       ? [
           {
             id: 'speed',
@@ -1706,14 +1724,18 @@ const PlayerSessionView = memo(function PlayerSessionView({
           },
         ]
       : []),
-    {
-      id: 'subtitles',
-      icon: 'captions',
-      accessibilityLabel: t('videoPlayer.chipSubsA11y'),
-      active: subtitlesShowing,
-      disabled: Boolean(session.error),
-      onPress: openSubtitles,
-    },
+    ...(kids
+      ? []
+      : [
+          {
+            id: 'subtitles',
+            icon: 'captions' as const,
+            accessibilityLabel: t('videoPlayer.chipSubsA11y'),
+            active: subtitlesShowing,
+            disabled: Boolean(session.error),
+            onPress: openSubtitles,
+          },
+        ]),
   ];
 
   usePendingPlayerOption(optionsContext, cast.button);
@@ -1774,16 +1796,16 @@ const PlayerSessionView = memo(function PlayerSessionView({
   useEffect(() => {
     if (brokenNextId) {
       announcePlayer(t('playerGuide.skippedCorrupt', { title }));
-      goToMedia(brokenNextId);
+      goToMedia(brokenNextId, movingBack());
     }
     // `title` is this file's; it must not run again when the next one's name arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [brokenNextId, goToMedia]);
 
-  // #734: only while the intro still plays, and only on something long enough to have one.
+  // #734: only while the intro still plays, and only on a video long enough to have one.
   const introLeft = extras.introSeconds - session.positionSeconds;
   const skipIntroVisible =
-    extras.skipIntro && canCommand && !castOn && introLeft > 3 && (session.durationSeconds ?? 0) > extras.introSeconds * 3;
+    extras.skipIntro && !isSong && canCommand && !castOn && introLeft > 3 && (session.durationSeconds ?? 0) > extras.introSeconds * 3;
   const oneHand = extras.oneHand && isFullscreen;
 
   // #721 with the controls showing: between the volume button and the speed chip (P8: after the first dock button),
@@ -1856,7 +1878,7 @@ const PlayerSessionView = memo(function PlayerSessionView({
           viewRef={videoViewRef}
         />
         {/* Faran's P17 #574: Audio only — no picture is decoded; its place shows the title. */}
-        <AudioOnlyCover visible={engine.audioOnly && !pipActive} title={title} />
+        <AudioOnlyCover visible={(engine.audioOnly || isSong) && !pipActive} title={title} songId={isSong ? activeMediaId : null} quiet={pageLayout && overlayVisible} />
         {/* P13 #667: the TV plays this video — "Casting to <device>" in place of the paused picture. */}
         <CastingOverlay
           visible={(castOn || cast.connecting) && !pipActive}
@@ -1938,9 +1960,9 @@ const PlayerSessionView = memo(function PlayerSessionView({
                     bumpControls();
                     void toggleFullscreen();
                   }}
-                  onOpenOptions={openOptionsUnlocked}
+                  onOpenOptions={kids ? undefined : openOptionsUnlocked}
                   buttons={topBarButtons}
-                  cast={cast.button}
+                  cast={kids ? null : cast.button}
                   save={
                     incomingToken
                       ? {
@@ -2033,8 +2055,9 @@ const PlayerSessionView = memo(function PlayerSessionView({
             onCancel={onCancelNextEpisode}
           />
           <SkipIntroButton
-            visible={skipIntroVisible && !locked && !pipActive && !showError && !startupCoverVisible}
-            bottom={pageLayout ? (overlayVisible ? 56 : 12) : overlayVisible ? 120 : 16}
+            // On the small card it would cover Next: there it waits until the controls fade.
+            visible={skipIntroVisible && !locked && !pipActive && !showError && !startupCoverVisible && !(pageLayout && overlayVisible)}
+            bottom={pageLayout ? 12 : overlayVisible ? 120 : 16}
             onPress={() => {
               seekExact(extras.introSeconds);
               bumpControls();
@@ -2051,7 +2074,8 @@ const PlayerSessionView = memo(function PlayerSessionView({
       {pageLayout ? (
         <ScrollView
           style={styles.page}
-          contentContainerStyle={styles.pageContent}
+          // The Frame by Frame bar floats over the end of the page: the last buttons can still be scrolled above it.
+          contentContainerStyle={[styles.pageContent, frameMode ? { paddingBottom: 120 } : null]}
           showsVerticalScrollIndicator={false}
           importantForAccessibility={pageA11yHidden ? 'no-hide-descendants' : 'auto'}
           accessibilityElementsHidden={pageA11yHidden}
@@ -2155,13 +2179,12 @@ const PlayerSessionView = memo(function PlayerSessionView({
           {session.error === 'UNSUPPORTED_MEDIA' ||
           session.error === 'PLAYBACK_FAILED' ||
           // A phone file that never got ready is one this device cannot read: another app may.
-          (!isStreamMediaId(activeMediaId) && session.error === 'PREPARATION_TIMEOUT') ||
-          // A file from another app that this device cannot read may still open in that kind of app.
-          (incomingToken != null && session.error === 'CORRUPT_MEDIA') ? (
+          (!isStreamMediaId(activeMediaId) && (session.error === 'PREPARATION_TIMEOUT' || session.error === 'CORRUPT_MEDIA')) ? (
             <Button
               title={t('library.openWith')}
               onPress={() => { void openExternal(); }}
               disabled={externalOpenBusy}
+              fullWidth
               testID="player-open-externally"
             />
           ) : null}
@@ -2177,6 +2200,7 @@ const PlayerSessionView = memo(function PlayerSessionView({
                     : t('player.saveToLibrary')
               }
               variant="outline"
+              fullWidth
               disabled={saveState !== 'idle'}
               onPress={() => {
                 void onSaveToLibrary();
@@ -2187,6 +2211,7 @@ const PlayerSessionView = memo(function PlayerSessionView({
           ) : null}
           <Button
             title={t('common.goBack')}
+            fullWidth
             variant="outline"
             onPress={() => {
               void leavePlayer();
@@ -2195,6 +2220,7 @@ const PlayerSessionView = memo(function PlayerSessionView({
           />
           <Button
             title={t('support.getHelp')}
+            fullWidth
             variant="outline"
             onPress={() => {
               openSupportWithContext(getPlayerSupportContext(session.error));
@@ -2225,6 +2251,7 @@ const PlayerSessionView = memo(function PlayerSessionView({
         context={optionsContext}
         landscape={window.width > window.height}
         endAction={repeat.endAction}
+        autoPlayNext={queueCtx.autoPlayNext}
         onSelectEndAction={repeat.setEndAction}
         onOpenSubtitles={openSubtitles}
         onOpenAllSettings={() => setOptionsOpen(true)}

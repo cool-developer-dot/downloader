@@ -104,6 +104,7 @@ export function usePlayerExportExtras(input: PlayerExportExtrasInput) {
         return;
       }
       const share = await showAppDialog({
+        variant: 'success',
         title: t('videoPlayer.gifSavedTitle'),
         message: t('videoPlayer.gifSavedMessage', {
           width: gif.width,

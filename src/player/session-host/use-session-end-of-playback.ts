@@ -11,7 +11,7 @@ import { getAutoPlayNext } from '../auto-next-preference';
 import { isRealPlayToEnd, readPlayerDuration } from '../end-of-playback';
 import { isSleepAtEndOfVideo } from '../engine/sleep-limits';
 import { getPlaybackExtras } from '../extras/playback-extras';
-import { markQueueMove, nextAfterBroken } from '../extras/skip-broken';
+import { markQueueMove, movingBack, nextAfterBroken } from '../extras/skip-broken';
 import { setPlayQueueCurrent, usePlayQueueStore } from '../play-queue';
 import { loadQueueMediaIndex, nextInFolder } from '../queue-media';
 import { getEndOfPlaybackAction } from '../repeat-preference';
@@ -19,9 +19,9 @@ import type { PlayerErrorCode } from '../types';
 import { openPlayerSession, usePlayerSessionHostStore } from './player-session-store';
 import { markSessionAutoAdvance, runSessionEndOfPlayback } from './session-end-of-playback';
 
-function openNext(mediaId: string): void {
+function openNext(mediaId: string, back = false): void {
   markSessionAutoAdvance(mediaId);
-  markQueueMove(mediaId);
+  markQueueMove(mediaId, back);
   setPlayQueueCurrent(mediaId);
   openPlayerSession(mediaId);
 }
@@ -69,6 +69,6 @@ export function useSessionEndOfPlayback(input: {
       ids: usePlayQueueStore.getState().ids,
       skipCorrupt: getPlaybackExtras().skipCorrupt,
     });
-    if (next) openNext(next);
+    if (next) openNext(next, movingBack());
   }, [error, mediaId]);
 }

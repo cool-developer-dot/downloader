@@ -26,7 +26,7 @@ export const BrowserBookmarkGrid = memo(function BrowserBookmarkGrid({
   onOpenSite,
   testID = 'browser-bookmark-grid',
 }: BrowserBookmarkGridProps) {
-  const { t } = useTranslation();
+  const { t, rtl } = useTranslation();
   const { width } = useWindowDimensions();
   const gap = resolveQuickAccessGap(width);
 
@@ -60,7 +60,7 @@ export const BrowserBookmarkGrid = memo(function BrowserBookmarkGrid({
     <Box
       testID={testID}
       style={{
-        flexDirection: 'row',
+        flexDirection: rtl.rowDirection,
         flexWrap: 'wrap',
         gap,
       }}>

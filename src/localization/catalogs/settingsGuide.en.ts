@@ -3,6 +3,7 @@ export const settingsGuideEn = {
   incrementalText: 'After the first full backup, each new backup keeps only the parts that changed (settings, playlists, bookmarks, Files…). To go back, restore the full backup first, then the newer ones in order.',
   backupUnchanged: 'Nothing changed since the last backup.',
   cardSaved: 'Backup saved on the memory card',
+  sentWithoutHistory: 'Sent without browsing history, which made it too big to share. Backup saves everything.',
   cardPhone: 'Saved, but that folder is on the phone. Choose a folder on the memory card next time.',
   weekly: 'Once a week when you open VidoraX, into the folder of the last backup',
   restoreNote: 'Choose any VidoraX backup file',

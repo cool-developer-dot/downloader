@@ -12,6 +12,7 @@ export const archiveImportUr: CatalogStrings<typeof archiveImportEn> = {
   noVideos: 'اس آرکائیو میں کوئی ویڈیو نہیں۔',
   done: '{imported} ویڈیوز آپ کی لائبریری میں شامل ہو گئیں۔ {duplicates} پہلے سے موجود تھیں۔ {subtitles} سب ٹائٹلز محفوظ ہوئے۔',
   someFailed: '{count} فائلیں شامل نہیں ہو سکیں۔',
+  someFailedOne: '{count} فائل شامل نہیں ہو سکی۔',
   openLibrary: 'لائبریری کھولیں',
   refusedNotZip: 'یہ فائل ZIP آرکائیو نہیں ہے۔',
   refusedRarSevenZip: 'RAR اور 7z آرکائیوز کی سہولت نہیں ہے۔ صرف ZIP فائلیں کھولی جا سکتی ہیں۔',

@@ -46,7 +46,7 @@ export const TrustCopy = memo(function TrustCopy({ opacity, translateY }: TrustC
           { fontFamily: fontFamilies.body, color: surfaces.subtitle },
         ]}
         maxFontSizeMultiplier={TRUST_LAYOUT.maxFontMultiplier}
-        numberOfLines={2}>
+        numberOfLines={3}>
         {t('onboarding.trustSubtitle')}
       </Text>
     </Animated.View>

@@ -76,6 +76,12 @@ export function translate(
   params?: InterpolationParams,
   language: SupportedLanguage = getActiveLanguage(),
 ): string {
+  // "1 link found", not "1 links found": a text with a count has its singular beside it, under the same name + `One`.
+  const single = params && Number(params.count) === 1 ? flattenedCatalogs[language]?.[`${key}One`] : undefined;
+  if (single) {
+    return interpolate(single, params);
+  }
+
   const requested = flattenedCatalogs[language]?.[key] ?? lookupCatalogValue(catalogs[language], key);
   if (requested) {
     return interpolate(requested, params);

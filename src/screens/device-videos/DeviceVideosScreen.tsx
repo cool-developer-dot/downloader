@@ -8,33 +8,17 @@ import { Text } from '@/components/base/Text';
 import { SafeAreaScreen } from '@/components/common/SafeAreaScreen';
 import { ScreenHeader } from '@/components/headers/ScreenHeader';
 import { useTheme } from '@/hooks/use-theme';
-import { useTranslation } from '@/localization';
+import { useRtl, useTranslation } from '@/localization';
+import { formatDuration, formatFileSize } from '@/media-detection/utils/format';
 import { openPlayer } from '@/navigation';
 import { deviceMediaId, listDeviceVideos } from '@/player/device-media';
 import { ensureDeviceVideoPermission } from '@/player/device-media-permission';
 import type { DeviceVideo } from '@modules/vidorax-media/src/VidoraMedia.types';
 
-function formatDuration(ms: number | null): string {
-  if (!ms || ms <= 0) {
-    return '';
-  }
-  const total = Math.round(ms / 1000);
-  const minutes = Math.floor(total / 60);
-  const seconds = total % 60;
-  return `${minutes}:${String(seconds).padStart(2, '0')}`;
-}
-
-function formatSize(bytes: number): string {
-  if (bytes <= 0) {
-    return '';
-  }
-  const mb = bytes / 1_000_000;
-  return mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${mb.toFixed(1)} MB`;
-}
-
 /** Videos already on the phone, played in VidoraX. Read-only: nothing here is copied, moved or deleted. */
 export const DeviceVideosScreen = memo(function DeviceVideosScreen() {
   const theme = useTheme();
+  const rtl = useRtl();
   const { t } = useTranslation();
   const [items, setItems] = useState<DeviceVideo[]>([]);
   const [permissionGranted, setPermissionGranted] = useState(true);
@@ -66,7 +50,7 @@ export const DeviceVideosScreen = memo(function DeviceVideosScreen() {
 
   const renderItem = useCallback(
     ({ item }: { item: DeviceVideo }) => {
-      const meta = [formatDuration(item.durationMs), formatSize(item.sizeBytes)]
+      const meta = [item.durationMs ? formatDuration(item.durationMs / 1000) : null, item.sizeBytes > 0 ? formatFileSize(item.sizeBytes) : null]
         .filter(Boolean)
         .join(' · ');
       return (
@@ -76,7 +60,7 @@ export const DeviceVideosScreen = memo(function DeviceVideosScreen() {
           accessibilityLabel={item.title}
           onPress={() => openPlayer(deviceMediaId(item), items.map(deviceMediaId))}
           style={({ pressed }) => ({
-            flexDirection: 'row',
+            flexDirection: rtl.rowDirection,
             alignItems: 'center',
             gap: 12,
             paddingHorizontal: 16,
@@ -160,6 +144,8 @@ export const DeviceVideosScreen = memo(function DeviceVideosScreen() {
           refreshControl={
             <RefreshControl
               refreshing={loading}
+              colors={[theme.colors.primary]}
+              progressBackgroundColor={theme.colors.card}
               onRefresh={() => {
                 void load();
               }}

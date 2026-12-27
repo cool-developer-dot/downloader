@@ -18,6 +18,7 @@ export const browserSitePermissionsUr: CatalogStrings<typeof browserSitePermissi
   manage: 'سائٹ اجازتیں',
   manageHint: 'مقام، کیمرا، مائیکروفون اور اطلاعات ہمیشہ بند رہتی ہیں',
   siteCount: '{count} سائٹیں',
+  siteCountOne: '{count} سائٹ',
   empty: 'ابھی تک کسی سائٹ نے کچھ نہیں مانگا',
   location: 'مقام',
   camera: 'کیمرا',

@@ -5,7 +5,7 @@ export const lightDetailsUr: CatalogStrings<typeof lightDetailsEn> = {
   title: 'ڈاؤن لوڈ کی تفصیلات',
   subtitle: '{title} · {quality}',
   settingsA11y: 'ڈاؤن لوڈ کی ترتیبات',
-  heroLine: '{speed} · {total} میں سے {done} باقی {remaining}',
+  heroLine: '{speed} · {total} میں سے {done} · {remaining} باقی',
   doneOfTotal: '{total} میں سے {done}',
   segmentsOne: 'حصے (1 کنکشن)',
   segmentsMany: 'حصے ({count} کنکشنز)',
@@ -43,5 +43,7 @@ export const lightDetailsUr: CatalogStrings<typeof lightDetailsEn> = {
   noThumbnail: 'اس ڈاؤن لوڈ کا محفوظ کرنے کے لیے کوئی تھمب نیل نہیں۔',
   privateEngineOnly: 'صرف وہ ویڈیوز پرائیویٹ فولڈر میں جا سکتی ہیں جو VidoraX نے خود محفوظ کیں۔',
   editEngineOnly: 'صرف وہ ویڈیوز ایڈٹ ہو سکتی ہیں جو VidoraX نے خود محفوظ کیں۔',
+  noSubtitles: 'اس ویڈیو کے محفوظ سب ٹائٹل نہیں ہیں۔ چلاتے وقت پلیئر میں سب ٹائٹل فائل شامل کی جا سکتی ہے۔',
+  noCommentsPage: 'یہ فائل براہِ راست لنک سے آئی ہے، اس لیے تبصروں والا کوئی صفحہ نہیں۔',
   noSourceLink: 'اس ڈاؤن لوڈ کا چیک کرنے کے لیے کوئی سورس لنک نہیں۔',
 };

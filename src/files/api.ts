@@ -14,7 +14,7 @@ import { useMediaFolderAssignmentsStore } from '@/store/organization/folder-assi
 import { useFoldersStore } from '@/store/organization/folders';
 import type { MediaFolderItem } from '@/api/types';
 
-import { isLocalFileId, loadLocalFileItems, localFile, useLocalFilesStore } from './local/local-files';
+import { isLocalFileId, loadLocalFileItems, localFile, moveLocalFile, useLocalFilesStore } from './local/local-files';
 import { loadSystemDownloadItems, useSystemDownloadsRevision } from './system-downloads/system-downloads';
 import { useBinStore } from './trash/bin-store';
 import { fileTypeOf as fileTypeOfImpl, type FileType } from './engine/file-types';
@@ -98,9 +98,10 @@ export async function listFolder(
   return { folders: result.folders, files: result.files };
 }
 
-export async function folderStats(ids: readonly string[]): Promise<Record<string, { itemCount: number; totalBytes: number }>> {
+/** `leftOut`: files that aren't counted (the hidden ones, while they are hidden). */
+export async function folderStats(ids: readonly string[], leftOut?: ReadonlySet<string>): Promise<Record<string, { itemCount: number; totalBytes: number }>> {
   const [folders, items] = await Promise.all([loadFolders(), loadItems()]);
-  return computeFolderStats(ids, folders, items);
+  return computeFolderStats(ids, folders, leftOut?.size ? items.filter((item) => !leftOut.has(item.id)) : items);
 }
 
 export async function folderPath(folderId: string): Promise<FolderEntry[]> {
@@ -169,11 +170,16 @@ function mapStorageError(error: unknown): never {
 
 const BAD_NAME = /[/\\:*?"<>|]/;
 
-export async function createFolder(name: string, parentId: string | null): Promise<FolderEntry> {
+function checkedFolderName(name: string): string {
   const trimmed = name.trim();
   if (!trimmed || trimmed.length > 120 || BAD_NAME.test(trimmed)) {
     throw new FilesError('INVALID_NAME');
   }
+  return trimmed;
+}
+
+export async function createFolder(name: string, parentId: string | null): Promise<FolderEntry> {
+  const trimmed = checkedFolderName(name);
   const folders = await loadFolders();
   const problem = canCreateUnder(parentId, indexFolders(folders));
   if (problem) {
@@ -191,6 +197,25 @@ export async function createFolder(name: string, parentId: string | null): Promi
   } catch (error) {
     return mapStorageError(error);
   }
+}
+
+export async function renameFolder(id: string, name: string): Promise<void> {
+  const trimmed = checkedFolderName(name);
+  try {
+    await useFoldersStore.getState().renameFolder(id, trimmed);
+  } catch (error) {
+    mapStorageError(error);
+  }
+}
+
+/** The folder goes; what is in it moves up into the folder above. No file is deleted. */
+export async function deleteFolder(id: string): Promise<void> {
+  const folder = (await loadFolders()).find((entry) => entry.id === id);
+  if (!folder) return;
+  for (const file of Object.values(useLocalFilesStore.getState().files)) {
+    if (file.folderId === id) moveLocalFile(file.id, folder.parentId);
+  }
+  await useFoldersStore.getState().deleteFolder(id);
 }
 
 export async function moveFolder(id: string, newParentId: string | null): Promise<void> {

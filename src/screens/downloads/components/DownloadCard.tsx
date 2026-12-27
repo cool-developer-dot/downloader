@@ -7,10 +7,12 @@ import { Pressable } from '@/components/base/Pressable';
 import type { ActionSheetItem } from '@/components/bottom-sheets/ActionSheet';
 import { ActionSheetModal } from '@/components/bottom-sheets/ActionSheetModal';
 import { ds, DsCard, DsIcon, DsIconButton, DsProgressBar, DsText, DsThumb } from '@/design';
+import { failureText } from '@/downloads/failure-text';
 import { showInFolderTarget } from '@/downloads/v2/save-location';
 import { useExternalCopiesStore } from '@/downloads/v2/save-location-store';
 import { showItemInFolder } from '@/downloads/v2/show-in-folder';
 import { useRtl, useTranslation } from '@/localization';
+import { atEnd, startEndStyle } from '@/localization/rtl';
 import type { TranslationKey } from '@/localization/types';
 import { navigation, routePaths } from '@/navigation';
 import { useDownloadsStore } from '@/store/downloads';
@@ -218,7 +220,7 @@ export const DownloadCard = memo(function DownloadCard({
     recording || !hasKnownTotal ? stateLabel : t('lightDownloads.progressStatus', { percent, status: stateLabel });
   const eta = recording ? null : formatEtaClock(transfer?.etaSeconds);
   const trailingLine = eta ? t('lightDownloads.eta', { time: eta }) : null;
-  const errorLine = item.status === 'FAILED' ? item.errorMessage?.trim() || null : null;
+  const errorLine = item.status === 'FAILED' ? failureText(item) : null;
 
   const canOpenFile = actions.includes('open');
   const canShareFile = actions.includes('share');
@@ -260,7 +262,7 @@ export const DownloadCard = memo(function DownloadCard({
             width={THUMB_WIDTH}
             testID={testID ? `${testID}-thumb` : undefined}
           />
-          <View style={{ flex: 1, minWidth: 0, paddingEnd: 28 }}>
+          <View style={{ flex: 1, minWidth: 0, ...startEndStyle(rtl, 0, 28) }}>
             <DsText variant="rowTitle" numberOfLines={2}>
               {title}
             </DsText>
@@ -352,7 +354,7 @@ export const DownloadCard = memo(function DownloadCard({
         </View>
       ) : null}
 
-      <View style={{ position: 'absolute', top: 0, end: 0 }}>
+      <View style={{ position: 'absolute', top: 0, ...atEnd(rtl, 0) }}>
         <DsIconButton
           variant="plain"
           icon="ellipsis-vertical"

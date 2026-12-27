@@ -96,6 +96,7 @@ export const BackupScreen = memo(function BackupScreen() {
   const sendNewest = async () => {
     const result = await shareNewestBackup(t('fileManager.backupShareTitle'));
     if (result === 'too-large') announce(t('fileManager.backupTooBigToShare'));
+    else if (result === 'shared-without-history') announce(t('settingsGuide.sentWithoutHistory'));
     else if (result === 'failed') announce(t('fileManager.backupFailed'));
   };
 

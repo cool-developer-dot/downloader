@@ -1,3 +1,5 @@
+import { translate } from '@/localization/translate';
+
 import { describePlatformPage } from '../platform';
 import type { PlatformPageKind } from '../platform/types';
 import { isSafeMediaUrl } from '../utils';
@@ -30,31 +32,19 @@ export function resolvePastePlatformKind(url: string): PlatformPageKind {
 }
 
 export function platformResolutionStatusCopy(
-  platform: PlatformPageKind,
+  _platform: PlatformPageKind,
   phase: 'resolving' | 'loading' | 'waiting' | 'playback',
 ): string {
   switch (phase) {
     case 'resolving':
-      if (platform === 'tiktok') {
-        return 'Resolving TikTok video…';
-      }
-      if (platform === 'instagram') {
-        return 'Detecting Instagram Reel…';
-      }
-      return 'Resolving page…';
+      return translate('lightVideoSheet.stepPage');
     case 'loading':
-      return 'Opening in Browser…';
+      return translate('lightVideoSheet.stepBrowser');
     case 'waiting':
-      if (platform === 'tiktok') {
-        return 'Waiting for TikTok video…';
-      }
-      if (platform === 'instagram') {
-        return 'Waiting for Instagram video…';
-      }
-      return 'Waiting for media…';
+      return translate('lightVideoSheet.stepWaiting');
     case 'playback':
-      return 'Open and play this video once so VidoraX can detect the media.';
+      return translate('lightVideoSheet.stepPlayOnce');
     default:
-      return 'Analyzing media…';
+      return translate('lightVideoSheet.stepMedia');
   }
 }

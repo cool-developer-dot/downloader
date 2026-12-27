@@ -2,6 +2,8 @@
 export type QualitySelectionDownloadCreated = {
   downloadId: string | null;
   duplicate: 'ALREADY_DOWNLOADED' | 'ALREADY_DOWNLOADING' | null;
+  /** The sheet was for a pasted link: this is not the video of the page the browser has open. */
+  pasted?: boolean;
 };
 
 type DownloadCreatedListener = (created?: QualitySelectionDownloadCreated) => void;

@@ -5,13 +5,15 @@
  *
  * It wraps Settings Backup (#471) rather than replacing it: the settings section is what `settingsBackupJson` writes,
  * read back by `parseSettingsBackup` and applied by `importSettingsValues`, exactly as Settings → Export / Import
- * settings (which stay as they are) do. A Settings Backup file restores here too.
+ * settings (which stay as they are) do. A Settings Backup file and the browser's own backup file restore here too.
  */
 
 import { refreshPlayCounts } from '@/library/library-stats-store';
+import { translate } from '@/localization/translate';
 import { loadVideoBookmarks, useVideoBookmarksStore } from '@/player/video-bookmarks-store';
 import { notifyPlaylistsChanged } from '@/playlists/playlist-changes';
 import { importSettingsValues } from '@/screens/settings/backup-reset/useSettingsBackupReset';
+import { getActiveProfileId, GUEST_PROFILE_ID } from '@/storage/profile/active-profile';
 import { useSettingsStore } from '@/store/settings';
 import { settingsBackupJson } from '@/store/settings/backup';
 import { initialSettingsState } from '@/store/settings/state';
@@ -45,6 +47,13 @@ function currentSettings(): Values {
   return values;
 }
 
+/** Every browser profile's data; nothing in guest mode: a guest does not get to save the owner's profiles. */
+async function collectBrowserBackup(now: Date): Promise<AppBackupSections['browser']> {
+  if (getActiveProfileId() === GUEST_PROFILE_ID) return undefined;
+  const { collectBackup } = await import('@/browser/profiles/data-transfer.service');
+  return (await collectBackup(now)).profiles;
+}
+
 /** Everything a backup holds, read now. */
 export async function collectAppBackup(now: Date = new Date()): Promise<AppBackupSections> {
   // The settings exactly as Settings Backup writes them.
@@ -55,7 +64,8 @@ export async function collectAppBackup(now: Date = new Date()): Promise<AppBacku
   // F17: the File Manager's folders, tags, notes and settings (never media, Private or the bin's items).
   const { collectFilesBackup } = await import('./files-section.runtime');
   const files = await collectFilesBackup().catch(() => undefined);
-  return { settings, preferences, ...userData, ...(files ? { files } : {}) };
+  const browser = await collectBrowserBackup(now).catch(() => undefined);
+  return { settings, preferences, ...userData, ...(files ? { files } : {}), ...(browser ? { browser } : {}) };
 }
 
 /** Saves the backup where the user picks (or shares it). */
@@ -73,7 +83,7 @@ export async function exportAppBackup(shareTitle: string): Promise<TextExportRes
 
 export type PickedAppBackup =
   | { status: 'picked'; backup: AppBackup; ignored: string[] }
-  | { status: 'cancelled' | 'too-large' | 'failed' | 'not-backup' | 'newer-version' | 'browser-backup' };
+  | { status: 'cancelled' | 'too-large' | 'failed' | 'not-backup' | 'newer-version' };
 
 /** Opens the system file picker and reads the backup (nothing is applied yet). */
 export async function pickAppBackup(): Promise<PickedAppBackup> {
@@ -87,9 +97,7 @@ export async function pickAppBackup(): Promise<PickedAppBackup> {
       status:
         parsed.reason === 'newer-version'
           ? 'newer-version'
-          : parsed.reason === 'browser-backup'
-            ? 'browser-backup'
-            : 'not-backup',
+          : 'not-backup',
     };
   }
   return { status: 'picked', backup: parsed.backup, ignored: parsed.ignored };
@@ -128,6 +136,15 @@ export async function restoreAppBackup(backup: AppBackup, mode: RestoreMode): Pr
   let settings = 0;
   if (sections.settings) {
     settings = importSettingsValues(restoredSettingsValues(sections.settings, settingsDefaults(), mode));
+  }
+
+  // After the settings, so the active profile keeps its own browser settings. Added to what is there, never replaced.
+  if (sections.browser && getActiveProfileId() !== GUEST_PROFILE_ID) {
+    const { restoreBrowserBackup } = await import('@/browser/profiles/data-transfer.service');
+    await restoreBrowserBackup(
+      { exportedAt: backup.exportedAt ?? '', settings: {}, profiles: sections.browser },
+      translate('browserProfiles.defaultName'),
+    ).catch(() => null);
   }
 
   // What open screens show now includes the restore.

@@ -53,10 +53,12 @@ test('#816: a saved search opens again as it was', () => {
     recent: true,
     tagColor: 'red',
   };
-  const params = searchParamsOf({ filters, sort: 'size', folder: 'f1', content: true });
+  const params = searchParamsOf({ filters, sort: 'size', folder: 'f1', content: true, regex: true });
   assert.deepEqual(searchStateFromParams(params), { filters, sort: 'size' });
-  assert.deepEqual(searchOptionsFromParams({ ...params, q: 'trip' }), { query: 'trip', folder: 'f1', content: true, open: null });
-  assert.deepEqual(searchParamsOf({ filters: {}, sort: 'best', folder: null, content: false }), {});
+  assert.deepEqual(searchOptionsFromParams({ ...params, q: 'trip' }), { query: 'trip', folder: 'f1', content: true, regex: true, open: null });
+  // Plain words stay plain words, also when Regex was turned on since.
+  assert.deepEqual(searchParamsOf({ filters: {}, sort: 'best', folder: null, content: false, regex: false }), { regex: '0' });
+  assert.equal(searchOptionsFromParams({ q: 'trip' }).regex, null);
 });
 
 test('#813: a pattern looks in the names only, and a broken one matches nothing', () => {

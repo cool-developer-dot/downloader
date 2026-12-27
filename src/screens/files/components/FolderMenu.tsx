@@ -12,6 +12,7 @@ import { navigation, routePaths } from '@/navigation';
 import { useAppLockStore } from '@/security/app-lock';
 
 import { announce } from '../announce';
+import { askFolderDelete, askFolderRename } from '../ask';
 import { SwatchPicker } from './SwatchPicker';
 
 export type FolderMenuProps = {
@@ -22,7 +23,7 @@ export type FolderMenuProps = {
 };
 
 /**
- * Files F10 · #910 / F7 · #778: a folder's ⋮ — Color (8 swatches), and Lock folder, or Remove lock while it is open
+ * Files F10 · #910 / F7 · #778: a folder's ⋮ — Color (8 swatches), Rename, Delete, and Lock folder, or Remove lock while it is open
  * (after the PIN). Locking needs App Lock's PIN, so without App Lock it offers the setup.
  */
 export const FolderMenu = memo(function FolderMenu({ folder, onClose, testID = 'files-folder-menu' }: FolderMenuProps) {
@@ -66,10 +67,28 @@ export const FolderMenu = memo(function FolderMenu({ folder, onClose, testID = '
       list('sidebar', 'filesGuide.toQuick', 'filesGuide.fromQuick'),
       list('tabs', 'filesGuide.toTab', 'filesGuide.closeTab'),
     ];
+    const rename: ActionSheetItem = {
+      id: 'rename',
+      label: t('common.rename'),
+      onPress: () => {
+        onClose();
+        void askFolderRename(folder);
+      },
+    };
+    const remove: ActionSheetItem = {
+      id: 'delete',
+      label: t('common.delete'),
+      destructive: true,
+      onPress: () => {
+        onClose();
+        void askFolderDelete(folder);
+      },
+    };
     if (!isLocked) {
       return [
         ...places,
         color,
+        rename,
         {
           id: 'lock',
           label: t('fileManager.lockFolder'),
@@ -84,6 +103,7 @@ export const FolderMenu = memo(function FolderMenu({ folder, onClose, testID = '
             announce(t('fileManager.folderLockedToast'));
           },
         },
+        remove,
       ];
     }
     // The lock comes off only once the folder was opened with the PIN this session.
@@ -91,6 +111,7 @@ export const FolderMenu = memo(function FolderMenu({ folder, onClose, testID = '
       ? [
           ...places,
           color,
+          rename,
           {
             id: 'remove-lock',
             label: t('fileManager.removeLock'),

@@ -6,6 +6,7 @@ import type { DownloadItem } from '@/api/types';
 import { projectV2Download, projectV2LibraryItem } from './projection';
 import {
   isEngineOwned,
+  catalogPageTotal,
   mergeEngineRowsIntoPage,
   reduceEngineEntries,
   reduceEngineProgress,
@@ -182,5 +183,18 @@ describe('a large library mirrors in linear time', () => {
     assert.deepEqual(next.orderedIds, []);
     // Before: every entry copied the whole libraryOnlyIds map (12.5 M key copies for 5,000 videos).
     assert.ok(elapsed < 1_500, `took ${elapsed} ms`);
+  });
+});
+
+describe('catalogPageTotal', () => {
+  test('leaves out catalog rows the engine owns on the first page', () => {
+    // 22 old catalog rows, all of them moved into the engine's library: its own 28 rows are the whole list.
+    assert.equal(catalogPageTotal(28, { catalogTotal: 22, ownedOnPage: 22, append: false }), 0);
+    assert.equal(catalogPageTotal(0, { catalogTotal: 40, ownedOnPage: 3, append: false }), 37);
+  });
+
+  test('continues from the total on screen on a later page', () => {
+    assert.equal(catalogPageTotal(65, { catalogTotal: 40, ownedOnPage: 0, append: true }), 65);
+    assert.equal(catalogPageTotal(65, { catalogTotal: 40, ownedOnPage: 5, append: true }), 60);
   });
 });

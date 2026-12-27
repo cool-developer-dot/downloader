@@ -208,12 +208,14 @@ export function partsOf(file: FileEntry, all: readonly FileEntry[]): FileEntry[]
   return parts.length > 0 && parts.every((part, index) => Number(PART.exec(part.fileName)![2]) === index + 1) ? parts : null;
 }
 
-export async function joinFiles(parts: readonly FileEntry[]): Promise<LocalFile> {
+/** `taken`: the names in the parts' folder, so the joined file gets a free one beside the original. */
+export async function joinFiles(parts: readonly FileEntry[], taken: readonly string[]): Promise<LocalFile> {
   const name = PART.exec(parts[0]!.fileName)?.[1] ?? parts[0]!.fileName;
   const joined = await addJob('join', name, totalOf(parts), async (step) =>
     createLocalFile({
       name,
       folderId: parts[0]!.folderId,
+      taken,
       write: (target) =>
         writingFile(target, async (sink) => {
           let done = 0;

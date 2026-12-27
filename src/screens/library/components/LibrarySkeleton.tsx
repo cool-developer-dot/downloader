@@ -12,7 +12,7 @@ function LibrarySkeletonRow() {
       px={libraryTokens.spacing.screenX}
       py={libraryTokens.spacing.rowY}
       gap={libraryTokens.spacing.cardGap}>
-      <Box row gap={12} style={{ alignItems: 'flex-start' }}>
+      <Box row rtlRow gap={12} style={{ alignItems: 'flex-start' }}>
         <Skeleton
           width={libraryTokens.thumbnailSize}
           height={libraryTokens.thumbnailSize}

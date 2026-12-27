@@ -36,7 +36,8 @@ function createMediaTexts(key: string, maxLength: number) {
   };
   return {
     maxLength,
-    use: (id: string | null | undefined) => useStore((state) => (id ? (state.byId[id] ?? '') : '')),
+    // Named like a hook: React Compiler caches any other call, and a cached hook crashes the screen on its next render.
+    useText: (id: string | null | undefined) => useStore((state) => (id ? (state.byId[id] ?? '') : '')),
     get: (id: string) => useStore.getState().byId[id] ?? '',
     set: (id: string, text: string) => {
       const { [id]: _old, ...rest } = useStore.getState().byId;

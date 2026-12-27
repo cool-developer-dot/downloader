@@ -7,6 +7,7 @@
  */
 import type { SystemDownload } from '@modules/vidorax-media/src/VidoraMedia.types';
 
+import { fileTypeOf } from '@/files/engine/file-types';
 import type { MediaLibraryItem } from '@/library/types';
 
 const PREFIX = 'sysdl:';
@@ -52,8 +53,8 @@ export function systemDownloadToItem(download: SystemDownload): MediaLibraryItem
     folderId: null,
     folderName: null,
     localAvailability: 'available',
-    // A picture is its own thumbnail; Android's link is readable by VidoraX.
-    thumbnailUri: isPicture(download) ? download.uri : null,
+    // A picture is its own thumbnail and a video shows its first frame; Android's link is readable by VidoraX.
+    thumbnailUri: isPicture(download) || fileTypeOf(download.mimeType, name) === 'video' ? download.uri : null,
     lastPlayedAt: null,
     progressPercent: null,
     positionSeconds: null,

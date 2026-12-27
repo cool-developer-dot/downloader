@@ -41,4 +41,5 @@ export const downloadSourcesEn = {
   // #347 Batch Add
   batchMirrorsHint: 'To add mirrors, put them after the link on the same line, separated by |',
   batchMirrorsAdded: '+{count} mirrors',
+  batchMirrorsAddedOne: '+{count} mirror',
 } as const;

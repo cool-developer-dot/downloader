@@ -16,6 +16,11 @@ const LONG_PRESS_MS = 350;
 /** Within this distance of the list's top or bottom edge, the list scrolls by itself. */
 const AUTO_SCROLL_EDGE = 64;
 const AUTO_SCROLL_STEP = 10;
+/**
+ * The finger has to travel this far before it selects more: the list shifts a little as selecting starts, so a finger
+ * that only rests is soon over the next row.
+ */
+const DEAD_ZONE = 16;
 
 export type DragSelectListProps<T> = Omit<FlatListProps<T>, 'renderItem' | 'ListHeaderComponent' | 'onScroll' | 'ref'> & {
   renderItem: ListRenderItem<T>;
@@ -244,6 +249,7 @@ function DragCell({
   children: ReactElement | null;
 }) {
   const active = useSharedValue(false);
+  const from = useSharedValue<{ x: number; y: number } | null>(null);
   const gesture = useMemo(
     () =>
       Gesture.Pan()
@@ -251,11 +257,17 @@ function DragCell({
         .activateAfterLongPress(LONG_PRESS_MS)
         .onStart((event) => {
           active.set(true);
+          from.set({ x: event.absoluteX, y: event.absoluteY });
           lastX.set(event.absoluteX);
           lastY.set(event.absoluteY);
           runOnJS(onStart)(index);
         })
         .onUpdate((event) => {
+          const start = from.value;
+          if (start) {
+            if (Math.hypot(event.absoluteX - start.x, event.absoluteY - start.y) < DEAD_ZONE) return;
+            from.set(null);
+          }
           lastX.set(event.absoluteX);
           lastY.set(event.absoluteY);
           const top = viewportTop.value;
@@ -271,7 +283,7 @@ function DragCell({
             runOnJS(onEnd)();
           }
         }),
-    [active, autoScroll, enabled, index, lastX, lastY, onEnd, onMove, onStart, viewportHeight, viewportTop],
+    [active, autoScroll, enabled, from, index, lastX, lastY, onEnd, onMove, onStart, viewportHeight, viewportTop],
   );
   return (
     <GestureDetector gesture={gesture}>

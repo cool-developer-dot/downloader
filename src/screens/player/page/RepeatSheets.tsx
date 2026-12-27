@@ -85,7 +85,7 @@ export const AbRepeatSheet = memo(function AbRepeatSheet({
   onDeleteLoop,
   onClose,
 }: AbRepeatSheetProps) {
-  const { t } = useTranslation();
+  const { t, rtl } = useTranslation();
   const loop = abLoopOf(points, durationSeconds);
   const anySet = points.a != null || points.b != null;
   const status = anySet ? abPointsLabel(t, points, durationSeconds) : t('videoPlayer.abNotSet');
@@ -126,7 +126,7 @@ export const AbRepeatSheet = memo(function AbRepeatSheet({
           testID="player-ab-set-b"
         />
       </View>
-      <View style={styles.row}>
+      <View style={[styles.row, { flexDirection: rtl.rowDirection }]}>
         <DsButton
           label={t('videoPlayer.abClear')}
           variant="secondary"
@@ -166,7 +166,7 @@ export const AbRepeatSheet = memo(function AbRepeatSheet({
                 span: loopSpanLabel(saved.startMs / 1000, saved.endMs / 1000),
               })}
               trailing={
-                <View style={styles.rowActions}>
+                <View style={[styles.rowActions, { flexDirection: rtl.rowDirection }]}>
                   <DsIconButton
                     icon="pencil"
                     variant="plain"
@@ -234,6 +234,7 @@ function LoopNameForm({ title, initialName, onSave, onClose }: LoopNameModalProp
           testID="player-loop-name-field"
         />
         <DsButtonRow>
+          <DsButton label={t('common.cancel')} variant="secondary" flex onPress={onClose} testID="player-loop-name-cancel" />
           <DsButton
             label={t('common.save')}
             flex
@@ -245,7 +246,6 @@ function LoopNameForm({ title, initialName, onSave, onClose }: LoopNameModalProp
             }}
             testID="player-loop-name-save"
           />
-          <DsButton label={t('common.cancel')} variant="secondary" flex onPress={onClose} testID="player-loop-name-cancel" />
         </DsButtonRow>
       </View>
     </AppModal>

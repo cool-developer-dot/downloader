@@ -4,6 +4,7 @@ import type { lightPlaylistEn } from './lightPlaylist.en';
 export const lightPlaylistUr: CatalogStrings<typeof lightPlaylistEn> = {
   title: 'پلے لسٹ',
   videos: '{count} ویڈیوز',
+  videosOne: '{count} ویڈیو',
   settingsA11y: 'ڈاؤن لوڈ کی ترتیبات',
   all: 'سب',
   selected: '{count} منتخب',

@@ -81,7 +81,7 @@ export type PlayerRepeatInput = {
   /** P6 #534: Auto Play Next, and the next video of the folder when there is no queue. */
   autoPlayNext?: boolean;
   folderNextId?: string | null;
-  /** P6 #733: the Next Episode card was cancelled for this video. */
+  /** P6 #733: the Next Episode card was cancelled for this video, or a tool's sheet for it is open. */
   advanceCancelled?: boolean;
 };
 

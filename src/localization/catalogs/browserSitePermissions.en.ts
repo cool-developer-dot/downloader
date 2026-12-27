@@ -16,6 +16,7 @@ export const browserSitePermissionsEn = {
   manage: 'Site permissions',
   manageHint: 'Location, camera, microphone and notifications are always blocked',
   siteCount: '{count} sites',
+  siteCountOne: '{count} site',
   empty: 'No site has asked for anything yet',
   location: 'Location',
   camera: 'Camera',

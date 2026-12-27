@@ -5,6 +5,7 @@ import { isExternalUiOpen } from './external-ui';
 import {
   canOfferGalleryRemoval,
   galleryRemovalMessageKey,
+  galleryRemovalSummaryKey,
   getGalleryCopyPort,
   normalizeRemovalOutcome,
   removeGalleryCopyAfterMove,
@@ -40,6 +41,13 @@ describe('Also remove the Gallery copy (H21)', () => {
     assert.equal(galleryRemovalMessageKey('declined'), 'privateVault.galleryCopyKept');
     assert.equal(galleryRemovalMessageKey('not_ours'), 'privateVault.galleryCopyNotRemoved');
     assert.equal(galleryRemovalMessageKey('failed'), 'privateVault.galleryCopyNotRemoved');
+  });
+
+  test('several moves end in one message, and a copy that stayed is never hidden behind one that went', () => {
+    assert.equal(galleryRemovalSummaryKey([]), null);
+    assert.equal(galleryRemovalSummaryKey(['removed', 'gone']), 'privateVault.galleryCopyRemoved');
+    assert.equal(galleryRemovalSummaryKey(['removed', 'declined', 'removed']), 'privateVault.galleryCopyKept');
+    assert.equal(galleryRemovalSummaryKey(['removed', 'failed']), 'privateVault.galleryCopyNotRemoved');
   });
 
   test('the removal runs as an external UI (Android may show its delete dialog), with exactly that copy', async () => {

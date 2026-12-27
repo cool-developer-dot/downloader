@@ -20,7 +20,8 @@ import type { DirectSourceKind } from '@/media-detection/direct-analyzer/media-u
 import { buildMediaRequestContextSync } from '@/media-detection/services/request-context.service';
 
 export type EngineAnalysis =
-  | { ok: true; analysis: MediaAnalysisResult }
+  /** `requestContext`: the request the link answered to (its Referer, Origin, User-Agent) — the download sends the same. */
+  | { ok: true; analysis: MediaAnalysisResult; requestContext: MediaRequestContext }
   | { ok: false; reason: AnalysisUnsupportedReason; code: string };
 
 /** What the engine's refusal means to the person who pasted the link. `code` is the verifier's reason code. */
@@ -39,7 +40,7 @@ export function reasonForRefusal(code: string): AnalysisUnsupportedReason {
 }
 
 export type EngineAudioProbe =
-  | { ok: true; container: string; contentType: string | null; sizeBytes: number | null }
+  | { ok: true; container: string; contentType: string | null; sizeBytes: number | null; requestContext: MediaRequestContext }
   | { ok: false; reason: AnalysisUnsupportedReason; code: string };
 
 /**
@@ -81,7 +82,13 @@ export async function probeAudioWithEngine(input: {
   if (result.kind !== 'progressive' || !AUDIO_FILE_CONTAINERS.has(result.container)) {
     return { ok: false, reason: 'UNSUPPORTED_FORMAT', code: 'NOT_AN_AUDIO_FILE' };
   }
-  return { ok: true, container: result.container, contentType: result.contentType ?? null, sizeBytes: result.sizeBytes ?? null };
+  return {
+    ok: true,
+    container: result.container,
+    contentType: result.contentType ?? null,
+    sizeBytes: result.sizeBytes ?? null,
+    requestContext: input.origin ? { ...context, headers: { ...context.headers, Origin: input.origin } } : context,
+  };
 }
 
 const AUDIO_FILE_CONTAINERS = new Set(['mp3', 'm4a', 'aac', 'ogg', 'opus', 'flac', 'wav']);
@@ -157,14 +164,16 @@ export async function analyzeWithEngine(input: {
   if (!verification.ok) {
     return { ok: false, reason: reasonForRefusal(verification.reason), code: verification.reason };
   }
+  const { requestContext } = verification.offer;
   const analysis = { ...verification.offer.analysis, sourceUrl: input.sourceUrl, finalUrl: input.finalUrl };
   const proved = input.container;
   if (!proved || input.kind === 'hls' || input.kind === 'dash') {
-    return { ok: true, analysis };
+    return { ok: true, analysis, requestContext };
   }
   const unnamed = (container: string | null | undefined) => !container || container === 'unknown';
   return {
     ok: true,
+    requestContext,
     analysis: {
       ...analysis,
       container: unnamed(analysis.container) ? proved : analysis.container,

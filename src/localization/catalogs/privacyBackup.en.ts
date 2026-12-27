@@ -29,7 +29,6 @@ export const privacyBackupEn = {
   backupShared: 'Backup shared',
   backupFailed: 'Couldn’t make the backup.',
   restoreNewer: 'This backup was made by a newer version of VidoraX. Update VidoraX to restore it.',
-  restoreBrowserBackup: 'This is a browser backup. Restore it in the browser’s settings, under Profiles.',
   restoreTooLarge: 'This file is too large to be a VidoraX backup.',
   restoreNotBackup: 'This file isn’t a VidoraX backup.',
   restoreFailed: 'Couldn’t restore the backup.',
@@ -46,16 +45,15 @@ export const privacyBackupEn = {
   previewPlaylists: 'Playlists: {count} ({videos})',
   previewBookmarks: 'Video bookmarks: {count}',
   previewPlayCounts: 'Play counts: {videos}',
+  previewBrowserBookmarks: 'Browser bookmarks: {count}',
+  previewBrowserHistory: 'Browser history: {count}',
   countVideosOne: '1 video',
   countVideos: '{count} videos',
   merge: 'Merge',
-  mergeHint: 'Merge adds what’s in the file. Nothing on this phone is deleted.',
   replace: 'Replace',
-  replaceHint:
-    'Replace makes this phone match the file for everything the file holds: other playlists, bookmarks and play counts are deleted, and other settings go back to their defaults.',
   confirmMergeTitle: 'Merge this backup?',
   confirmMergeMessage: 'What’s in the file is added to VidoraX, and its settings are applied. Nothing is deleted.',
   confirmReplaceTitle: 'Replace with this backup?',
   confirmReplaceMessage:
-    'For everything the file holds, what’s on this phone is replaced: playlists, video bookmarks and play counts that aren’t in the file are deleted, and settings that aren’t in it go back to their defaults. This can’t be undone. App Lock and Private aren’t touched.',
+    'For everything the file holds, what’s on this phone is replaced: playlists, video bookmarks and play counts that aren’t in the file are deleted, and settings that aren’t in it go back to their defaults. This can’t be undone. App Lock and Private aren’t touched. Browser bookmarks and history are only added to, never deleted.',
 } as const;

@@ -22,6 +22,7 @@ export const LibrarySelectionBar = memo(function LibrarySelectionBar({ count, on
         {count > 0 ? t('playlists.selectedCount', { count }) : t('playlists.selectionHint')}
       </DsText>
       <DsButtonRow>
+        <DsButton label={t('common.cancel')} variant="secondary" flex onPress={onCancel} testID="library-selection-cancel" />
         <DsButton
           label={t('playlists.addToPlaylist')}
           icon="list"
@@ -30,7 +31,6 @@ export const LibrarySelectionBar = memo(function LibrarySelectionBar({ count, on
           onPress={onAdd}
           testID="library-selection-add"
         />
-        <DsButton label={t('common.cancel')} variant="secondary" flex onPress={onCancel} testID="library-selection-cancel" />
       </DsButtonRow>
     </View>
   );

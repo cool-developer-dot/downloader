@@ -2,6 +2,7 @@ import { router, type Href } from 'expo-router';
 
 import type { RoutePath } from '../constants/route-paths';
 
+import { closeScreensOverBrowserPage } from './browser-page';
 import { resolveFallbackRoute } from './resolve-fallback-route';
 import { opensInTabsBelow } from './tabs-in-front';
 
@@ -18,6 +19,7 @@ function logNavigationWarning(action: string, target: NavigationTarget | string,
 }
 
 export function safeNavigate(target: NavigationTarget): boolean {
+  closeScreensOverBrowserPage(target);
   if (opensInTabsBelow(target)) return dismissTo(target);
   try {
     router.navigate(toHref(target));

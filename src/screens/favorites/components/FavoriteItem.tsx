@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { Pressable } from '@/components/base/Pressable';
 import { ds, DsCard, DsIcon, DsIconButton, DsText, DsThumb } from '@/design';
 import { useRtl, useTranslation } from '@/localization';
+import { atEnd, startEndStyle } from '@/localization/rtl';
 import type { FavoriteItem as FavoriteEntry } from '@/store/favorites';
 
 import {
@@ -64,7 +65,7 @@ export const FavoriteItem = memo(function FavoriteItem({
         style={{ margin: -ds.space.cardPad, padding: ds.space.cardPad }}>
         <View style={{ flexDirection: rtl.rowDirection, alignItems: 'flex-start', gap: ds.space.rowGap }}>
           <DsThumb uri={item.thumbnailUrl || null} kind="video" width={THUMB_WIDTH} />
-          <View style={{ flex: 1, minWidth: 0, paddingEnd: 28 }}>
+          <View style={{ flex: 1, minWidth: 0, ...startEndStyle(rtl, 0, 28) }}>
             <View style={{ flexDirection: rtl.rowDirection, alignItems: 'center', gap: 6 }}>
               <DsText variant="rowTitle" numberOfLines={2} style={{ flexShrink: 1 }}>
                 {title}
@@ -83,7 +84,7 @@ export const FavoriteItem = memo(function FavoriteItem({
         </View>
       </Pressable>
 
-      <View style={{ position: 'absolute', top: 0, end: 0 }}>
+      <View style={{ position: 'absolute', top: 0, ...atEnd(rtl, 0) }}>
         <DsIconButton
           variant="plain"
           icon="x"

@@ -1,7 +1,8 @@
 import * as Clipboard from 'expo-clipboard';
 import * as Device from 'expo-device';
-import { Alert, Linking, Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 
+import { showAppDialog } from '@/components/modals/app-dialog';
 import { getAppIdentityMetadata } from '@/constants/app-identity';
 import { translate } from '@/localization';
 
@@ -47,19 +48,14 @@ export async function openSupportEmail(): Promise<boolean> {
     await Linking.openURL(buildSupportMailtoUrl(collectSupportEmailDeviceInfo()));
     return true;
   } catch {
-    Alert.alert(
-      translate('settings.noEmailAppTitle'),
-      translate('settings.noEmailAppMessage', { email: SUPPORT_EMAIL_ADDRESS }),
-      [
-        { text: translate('common.cancel'), style: 'cancel' },
-        {
-          text: translate('settings.copyEmailAddress'),
-          onPress: () => {
-            void Clipboard.setStringAsync(SUPPORT_EMAIL_ADDRESS).catch(() => undefined);
-          },
-        },
-      ],
-    );
+    void showAppDialog({
+      title: translate('settings.noEmailAppTitle'),
+      message: translate('settings.noEmailAppMessage', { email: SUPPORT_EMAIL_ADDRESS }),
+      confirmLabel: translate('settings.copyEmailAddress'),
+      cancelLabel: translate('common.cancel'),
+    }).then((copy) => {
+      if (copy) void Clipboard.setStringAsync(SUPPORT_EMAIL_ADDRESS).catch(() => undefined);
+    });
     return false;
   }
 }

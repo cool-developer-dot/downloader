@@ -19,6 +19,8 @@ export type DirectOfferSlice = {
   status: string;
   contentIdentity: string | null;
   selectionLocked: boolean;
+  /** The page the offer in place belongs to. */
+  pageUrl?: string | null;
 };
 
 export type DirectPublishInput = {
@@ -46,7 +48,7 @@ export type DirectPublishInput = {
 
 export type DirectPublishDecision =
   | { action: 'publish' }
-  | { action: 'wait'; reason: 'NAVIGATION_PENDING' | 'TAB_NOT_ACTIVE' | 'DETECTION_NAVIGATION_PENDING' }
+  | { action: 'wait'; reason: 'NAVIGATION_PENDING' | 'TAB_NOT_ACTIVE' | 'DETECTION_NAVIGATION_PENDING' | 'PREVIOUS_OFFER_PENDING' }
   | { action: 'stale'; reason: 'CLOSED_TAB' | 'NAVIGATED_AWAY' | 'OTHER_MEDIA_PLAYING' }
   | { action: 'skip'; reason: 'ALREADY_CONSUMED' | 'ALREADY_OFFERED' | 'WEBVIEW_OFFER_PRESENT' };
 
@@ -123,6 +125,10 @@ export function decideDirectPublish(input: DirectPublishInput): DirectPublishDec
     return { action: 'skip', reason: 'ALREADY_CONSUMED' };
   }
   if (LIVE_OFFER_STATUSES.has(input.offer.status) || input.offer.selectionLocked) {
+    // The page before this one left its offer (or its download) in place; the navigation's reset is about to clear it.
+    if (input.offer.pageUrl && !matchesDirectPage(input.offer.pageUrl, input.pageUrls, input.contentTokens)) {
+      return { action: 'wait', reason: 'PREVIOUS_OFFER_PENDING' };
+    }
     return input.offerIdentity != null && input.offer.contentIdentity === input.offerIdentity
       ? { action: 'skip', reason: 'ALREADY_OFFERED' }
       : { action: 'skip', reason: 'WEBVIEW_OFFER_PRESENT' };

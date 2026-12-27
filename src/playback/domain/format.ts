@@ -1,6 +1,5 @@
 import { formatPlaybackTime } from '../../player/format-time';
-import { intlLocaleForLanguage } from '@/localization/config';
-import { getActiveLanguage, translate } from '@/localization/translate';
+import { translate } from '@/localization/translate';
 import { clampProgressPercent, computeProgressPercent } from './progress';
 
 export function formatResumeLabel(positionSeconds: number): string {
@@ -51,40 +50,5 @@ export function formatRemainingLabel(
 }
 
 /** Relative last-played label (does not alter stored timestamps). */
-export function formatLastPlayedLabel(
-  isoDate: string | null | undefined,
-  now = new Date(),
-): string {
-  if (!isoDate) {
-    return '';
-  }
-  const date = new Date(isoDate);
-  if (Number.isNaN(date.getTime())) {
-    return '';
-  }
-  const diffMs = Math.max(0, now.getTime() - date.getTime());
-  const diffMinutes = Math.floor(diffMs / 60_000);
-  if (diffMinutes < 1) {
-    return translate('dates.justNow');
-  }
-  if (diffMinutes < 60) {
-    return translate('dates.minutesAgo', { count: diffMinutes });
-  }
-  const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24) {
-    return translate('dates.hoursAgo', { count: diffHours });
-  }
-  const diffDays = Math.floor(diffHours / 24);
-  if (diffDays === 1) {
-    return translate('dates.yesterday');
-  }
-  if (diffDays < 7) {
-    return translate('dates.daysAgo', { count: diffDays });
-  }
-  return new Intl.DateTimeFormat(intlLocaleForLanguage(getActiveLanguage()), {
-    month: 'short',
-    day: 'numeric',
-  }).format(date);
-}
-
+export { formatRelativeDate as formatLastPlayedLabel } from '@/utils/relative-date';
 export { formatPlaybackTime };

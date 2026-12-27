@@ -47,13 +47,14 @@ export async function joinParts(): Promise<void> {
   if (stoppedByReadOnly()) return;
   const first = await pickFile({ title: translate('guide.f966'), filter: isPart, empty: translate('filesGuide.joinNone') });
   if (!first) return;
-  const parts = partsOf(first, (await listAllFiles()).filter((file) => file.folderId === first.folderId));
+  const beside = (await listAllFiles()).filter((file) => file.folderId === first.folderId);
+  const parts = partsOf(first, beside);
   if (!parts || parts.length < 2) {
     announce(translate('filesGuide.joinMissing'));
     return;
   }
   try {
-    const joined = await joinFiles(parts);
+    const joined = await joinFiles(parts, beside.map(fileLabel));
     announce(translate('filesGuide.archiveMade', { name: joined.name }));
   } catch (error) {
     said(error);

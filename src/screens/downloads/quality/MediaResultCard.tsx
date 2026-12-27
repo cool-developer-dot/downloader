@@ -13,10 +13,11 @@ import {
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
 import type { TranslationKey } from '@/localization/types';
-import { formatDuration } from '@/media-detection/utils';
+import { fileExtension } from '@/files/ui/file-types';
+import { formatDuration, formatFileSize } from '@/media-detection/utils';
 
 export type MediaResultCardProps = {
-  /** A link to a file that is not a video or audio (a picture, a document…): "File found", nothing being measured. */
+  /** A link to a file that is not a video or audio (a picture, a document…): "File found", with what is known of it. */
   asFile?: boolean;
   selection: AnalyzedMediaSelection;
   selectedOption: DownloadQualityOption | null;
@@ -71,7 +72,7 @@ export const MediaResultCard = memo(function MediaResultCard({
     '—';
 
   const qualityLabel = selectedOption?.label ?? '—';
-  const sizeLabel = asFile ? '—' : formatSizeLabel(selectedOption, t);
+  const sizeLabel = formatSizeLabel(selectedOption, t);
   const durationLabel = formatDuration(selection.duration) ?? '—';
   const audioLabel = formatAudioStatus(selectedOption, t) ?? '—';
 
@@ -86,10 +87,15 @@ export const MediaResultCard = memo(function MediaResultCard({
     if (platform.includes('FACEBOOK')) {
       return 'Facebook Video';
     }
-    return selection.platform?.trim() || null;
+    return platform === 'OTHER' ? null : selection.platform?.trim() || null;
   }, [selection.platform]);
 
-  const rows = [
+  const fileSize = Number(selection.raw.fileSize);
+  const fileRows = [
+    { label: t('downloads.infoFormat'), value: fileExtension(title)?.toUpperCase() ?? '' },
+    { label: t('downloads.infoFileSize'), value: fileSize > 0 ? formatFileSize(fileSize) ?? '' : '' },
+  ].filter((row) => row.value);
+  const rows = asFile ? fileRows : [
     { label: t('downloads.infoFormat'), value: formatLabel },
     { label: t('downloads.infoQuality'), value: qualityLabel },
     { label: t('downloads.infoFileSize'), value: sizeLabel },

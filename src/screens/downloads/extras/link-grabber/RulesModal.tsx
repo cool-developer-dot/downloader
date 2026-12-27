@@ -51,6 +51,7 @@ export const RulesModal = memo(function RulesModal({ visible, rules, onApply, on
           testID="link-grabber-rules-exclude"
         />
         <DsButtonRow>
+          <DsButton label={t('common.cancel')} variant="secondary" flex onPress={onClose} testID="link-grabber-rules-cancel" />
           <DsButton
             label={t('lightLinkGrabber.rulesApply')}
             flex
@@ -60,7 +61,6 @@ export const RulesModal = memo(function RulesModal({ visible, rules, onApply, on
             }}
             testID="link-grabber-rules-apply"
           />
-          <DsButton label={t('common.cancel')} variant="secondary" flex onPress={onClose} testID="link-grabber-rules-cancel" />
         </DsButtonRow>
       </View>
     </AppModal>

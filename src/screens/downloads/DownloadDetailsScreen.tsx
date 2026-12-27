@@ -10,6 +10,7 @@ import { ConfirmModal } from '@/components/modals/ConfirmModal';
 import { AppModal } from '@/components/modals/AppModal';
 import { TextField } from '@/components/inputs/TextField';
 import { DsButton, DsButtonRow, DsCard, DsProgressBar, DsScreen, DsText } from '@/design';
+import { failureText } from '@/downloads/failure-text';
 import { useDownloadBandwidth } from '@/downloads/v2/bandwidth';
 import { fileIntegrity, mayPlayWhileDownloading } from '@/downloads/v2/file-integrity';
 import { formatRecordedTime } from '@/downloads/v2/live-recording';
@@ -252,7 +253,7 @@ const DetailsBody = memo(function DetailsBody({
   const heroPercent =
     knownTotalBytes == null && !completed && progressPercent <= 0 ? '—' : `${Math.round(completed ? 100 : progressPercent)}%`;
 
-  // "8.4 MB/s · 14.6 MB of 23.5 MB left 8.9 MB": the design's one line, from what is known.
+  // "8.4 MB/s · 14.6 MB of 23.5 MB · 8.9 MB left": the design's one line, from what is known.
   const heroLine = useMemo(() => {
     if (recordingLine) {
       return recordingLine;
@@ -521,7 +522,7 @@ const DetailsBody = memo(function DetailsBody({
       {failedForGood ? (
         <NoticeCard
           title={t('downloads.failedBanner')}
-          body={sanitizeErrorMessage(item.errorMessage)}
+          body={sanitizeErrorMessage(failureText(item))}
           onHelp={() => openSupportWithContext(getDownloadSupportContext(item.errorCode))}
           testID="download-details-failed"
         />
@@ -988,7 +989,7 @@ export const DownloadDetailsScreen = memo(function DownloadDetailsScreen() {
                 error={renameError ?? undefined}
                 disabled={renameBusy}
               />
-              <Box row gap={12}>
+              <Box row rtlRow gap={12}>
                 <Box flex={1}>
                   <Button title={t('common.save')} onPress={() => void confirmRenameFolder()} loading={renameBusy} disabled={renameBusy} fullWidth />
                 </Box>
@@ -1019,7 +1020,7 @@ export const DownloadDetailsScreen = memo(function DownloadDetailsScreen() {
                           {folder.name}
                         </Text>
                       </Box>
-                      <Box row gap={8}>
+                      <Box row rtlRow gap={8}>
                         <Button title={t('files.rename')} variant="outline" size="small" onPress={() => startRenameFolder(id)} disabled={renameBusy || createBusy} />
                         <Button title={t('common.delete')} variant="destructive" size="small" onPress={() => requestDeleteFolder(id)} disabled={renameBusy || createBusy} />
                       </Box>

@@ -9,6 +9,7 @@ import { BROWSER_CHROME_CHANNEL } from '@/browser/bridge/browser-chrome.channel'
 import { classifyMediaUrl, resolvePageUrl, resourceKey } from '@/media-detection/direct-analyzer/media-url';
 
 import { classifyIntakeLink, MAX_BATCH_LINKS } from './link-intake';
+import { buildPageFilesScript, selectPageFiles } from './page-files';
 
 /** What the page script sends at most: URLs, their length, and the whole message (the bridge reads ≤ 50,000). */
 export const PAGE_LINKS_MAX_RAW = 400;
@@ -105,6 +106,8 @@ export function selectGrabbedLinks(raw: readonly unknown[], pageUrl: string, max
 /**
  * #280 "Download Images": the script that asks the page for its pictures — what each `<img>` shows now, at least
  * `PAGE_IMAGE_MIN_SIDE` px on both sides (so no icons or tracking dots), answered like the links above.
+ * Most sites load a picture only when it is scrolled to: one not loaded yet counts with the size the page gives it, and
+ * by the address it will load (`src`, or `data-src` on pages that do this with their own script).
  */
 export const PAGE_IMAGE_MIN_SIDE = 80;
 export function buildPageImagesScript(requestId: string): string {
@@ -114,8 +117,16 @@ export function buildPageImagesScript(requestId: string): string {
     for (var i = 0; i < images.length && links.length < ${PAGE_LINKS_MAX_RAW}; i++) {
       var node = images[i];
       var url = String(node.currentSrc || node.src || '');
+      var wide = node.naturalWidth || 0, high = node.naturalHeight || 0;
+      var later = node.getAttribute('data-src') || node.getAttribute('data-lazy-src') || node.getAttribute('data-original') || '';
+      if (!wide || (later && wide < ${PAGE_IMAGE_MIN_SIDE})) {
+        var box = node.getBoundingClientRect();
+        wide = parseInt(node.getAttribute('width') || '', 10) || box.width;
+        high = parseInt(node.getAttribute('height') || '', 10) || box.height;
+        if (later) { try { url = new URL(later, location.href).href; } catch (e) {} }
+      }
       if (!/^https?:/i.test(url) || url.length > ${PAGE_LINK_MAX_LENGTH} || seen[url]) continue;
-      if (node.naturalWidth < ${PAGE_IMAGE_MIN_SIDE} || node.naturalHeight < ${PAGE_IMAGE_MIN_SIDE}) continue;
+      if (wide < ${PAGE_IMAGE_MIN_SIDE} || high < ${PAGE_IMAGE_MIN_SIDE}) continue;
       if (chars + url.length > ${PAGE_LINKS_MAX_CHARS}) break;
       seen[url] = true;
       chars += url.length;
@@ -173,6 +184,11 @@ export function grabPageLinks(target: PageScriptTarget | null | undefined, timeo
 /** The same for the page's pictures (#280). */
 export function grabPageImages(target: PageScriptTarget | null | undefined, timeoutMs = 4_000): Promise<string[] | null> {
   return askPage(target, buildPageImagesScript, selectPageImages, timeoutMs);
+}
+
+/** Link grabber's screen: every file the page links to, not only its videos. */
+export function grabPageFiles(target: PageScriptTarget | null | undefined, extensions: readonly string[], timeoutMs: number): Promise<string[] | null> {
+  return askPage(target, (requestId) => buildPageFilesScript(requestId, extensions), selectPageFiles, timeoutMs);
 }
 
 function askPage(

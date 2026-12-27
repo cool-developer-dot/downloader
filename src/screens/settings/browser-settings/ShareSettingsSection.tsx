@@ -143,7 +143,8 @@ export const TextListSheet = memo(function TextListSheet({
             <View style={{ flexDirection: rtl.rowDirection, gap: 12, alignItems: 'flex-start' }}>
               <View style={{ flex: 1 }}>
                 <TextField
-                  label={t('browserShare.snippetField')}
+                  placeholder={t('browserShare.snippetField')}
+                  accessibilityLabel={t('browserShare.snippetField')}
                   value={draft}
                   onChangeText={setDraft}
                   multiline

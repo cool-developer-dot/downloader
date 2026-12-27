@@ -46,7 +46,7 @@ export const FavoriteEmptyState = memo(function FavoriteEmptyState({
             variant="primary"
             icon="download"
             onPress={onActionPress}
-            style={{ marginTop: 14, minWidth: 168 }}
+            style={{ marginTop: 14, minWidth: 168, alignSelf: 'center' }}
             testID={`${testID}-action`}
           />
         ) : null}

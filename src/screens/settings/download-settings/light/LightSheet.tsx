@@ -3,6 +3,7 @@ import { Modal, Pressable as RNPressable, ScrollView, StyleSheet, View } from 'r
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DsIconButton, DsText, ds } from '@/design';
+import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
 import { useTourBlocker } from '@/tour/tour-store';
@@ -25,6 +26,8 @@ export const LightSheet = memo(function LightSheet({ visible, title, subtitle, o
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { t, rtl } = useTranslation();
+  // A Modal is not resized for the keyboard: the sheet lifts itself, so a field in it is never typed into blind.
+  const keyboardHeight = useKeyboardHeight(visible);
 
   useTourBlocker(visible);
 
@@ -34,7 +37,7 @@ export const LightSheet = memo(function LightSheet({ visible, title, subtitle, o
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <View style={styles.root}>
+      <View style={[styles.root, { paddingBottom: keyboardHeight }]}>
         <RNPressable
           accessibilityRole="button"
           accessibilityLabel={t('common.dismiss')}
@@ -48,7 +51,7 @@ export const LightSheet = memo(function LightSheet({ visible, title, subtitle, o
             borderTopLeftRadius: ds.radius.card,
             borderTopRightRadius: ds.radius.card,
             paddingTop: 8,
-            paddingBottom: insets.bottom + 12,
+            paddingBottom: (keyboardHeight > 0 ? 0 : insets.bottom) + 12,
             maxHeight: '85%',
           }}>
           <View style={[styles.handle, { backgroundColor: theme.colors.divider }]} />

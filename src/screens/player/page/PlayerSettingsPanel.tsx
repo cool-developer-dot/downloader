@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DsIcon, DsText, isDsIconName, type DsIconName } from '@/design';
 import { useTheme } from '@/hooks/use-theme';
-import { useTranslation, type TranslationKey } from '@/localization';
+import { useRtl, useTranslation, type TranslationKey } from '@/localization';
 import { END_OF_PLAYBACK_ACTIONS, type EndOfPlaybackAction } from '@/player/end-of-playback';
 import { playerOptions, type PlayerOptionContext } from '@/player/options';
 import { endOfPlaybackLabel } from '@/player/repeat-labels';
@@ -73,6 +73,8 @@ export type PlayerSettingsPanelProps = {
   /** Landscape: a panel along the end edge; portrait: a sheet from the bottom. */
   landscape: boolean;
   endAction: EndOfPlaybackAction;
+  /** Auto Play Next is on: the video that ends is followed by the next one, so "Stop" would be wrong. */
+  autoPlayNext: boolean;
   onSelectEndAction: (action: EndOfPlaybackAction) => void;
   /** Subtitles: the Subtitles page (tracks, file, style). */
   onOpenSubtitles: () => void;
@@ -103,12 +105,14 @@ export const PlayerSettingsPanel = memo(function PlayerSettingsPanel({
   context,
   landscape,
   endAction,
+  autoPlayNext,
   onSelectEndAction,
   onOpenSubtitles,
   onOpenAllSettings,
   onClose,
 }: PlayerSettingsPanelProps) {
   const theme = useTheme();
+  const rtl = useRtl();
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
   const { t } = useTranslation();
@@ -202,7 +206,7 @@ export const PlayerSettingsPanel = memo(function PlayerSettingsPanel({
                   borderTopRightRadius: 20,
                 },
           ]}>
-          <View style={styles.titleRow}>
+          <View style={[styles.titleRow, { flexDirection: rtl.rowDirection }]}>
             <DsText variant="cardTitle" color="#FFFFFF" accessibilityRole="header">
               {t('videoPlayer.panelTitle')}
             </DsText>
@@ -226,7 +230,7 @@ export const PlayerSettingsPanel = memo(function PlayerSettingsPanel({
                     {t(group.title)}
                   </DsText>
                 ) : null}
-                <View style={styles.grid}>
+                <View style={[styles.grid, { flexDirection: rtl.rowDirection }]}>
                   {group.items.map((item) => (
                     <Pressable
                       key={item.key}
@@ -265,7 +269,7 @@ export const PlayerSettingsPanel = memo(function PlayerSettingsPanel({
               <DsText variant="section" color="rgba(255,255,255,0.7)" style={styles.groupTitle}>
                 {t('videoPlayer.endOfPlayback')}
               </DsText>
-              <View style={styles.segment} accessibilityRole="radiogroup" testID="player-panel-end-action">
+              <View style={[styles.segment, { flexDirection: rtl.rowDirection }]} accessibilityRole="radiogroup" testID="player-panel-end-action">
                 {END_OF_PLAYBACK_ACTIONS.map((action) => {
                   const selected = action === endAction;
                   return (
@@ -277,7 +281,7 @@ export const PlayerSettingsPanel = memo(function PlayerSettingsPanel({
                       style={[styles.segmentItem, selected ? { backgroundColor: theme.colors.primary } : null]}
                       testID={`player-panel-end-${action}`}>
                       <DsText variant="chip" color="#FFFFFF" align="center" numberOfLines={1}>
-                        {endOfPlaybackLabel(t, action)}
+                        {action === 'stop' && autoPlayNext ? t('videoPlayer.endPlayNext') : endOfPlaybackLabel(t, action)}
                       </DsText>
                     </Pressable>
                   );
@@ -292,7 +296,7 @@ export const PlayerSettingsPanel = memo(function PlayerSettingsPanel({
               }}
               accessibilityRole="button"
               accessibilityHint={t('videoPlayer.panelAllSettingsHint')}
-              style={({ pressed }) => [styles.allSettings, pressed ? { opacity: 0.6 } : null]}
+              style={({ pressed }) => [styles.allSettings, { flexDirection: rtl.rowDirection }, pressed ? { opacity: 0.6 } : null]}
               testID="player-panel-all-settings">
               <DsIcon name="settings" size={20} color="#FFFFFF" />
               <DsText variant="body" color="#FFFFFF" style={styles.allSettingsLabel}>
@@ -323,7 +327,7 @@ const styles = StyleSheet.create({
   },
   closeButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   groupGap: { marginTop: 14 },
-  groupTitle: { marginBottom: 8, marginStart: 4 },
+  groupTitle: { marginBottom: 8, marginHorizontal: 4 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 12 },
   cell: { alignItems: 'center', gap: 6, paddingHorizontal: 2 },
   iconCircle: {

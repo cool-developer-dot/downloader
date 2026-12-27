@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { memo, useCallback, useEffect, useReducer } from 'react';
-import { AppState, View } from 'react-native';
+import { AppState, ScrollView, View } from 'react-native';
 
 import { ds, DsButton, DsCard, DsHeader, DsScreen, DsText } from '@/design';
 import { useFilesExtra } from '@/files/ui/files-extras';
@@ -21,6 +21,7 @@ import { selectAppLockEnabled, useAppLockStore } from '@/security/app-lock';
 import { announce } from '../files/announce';
 import { PrivatePinGate } from './PrivatePinGate';
 import { PrivateVaultList } from './PrivateVaultList';
+import { VaultGuide } from './VaultGuide';
 
 /**
  * Private (#459, #413), designs 28 and 29 (Files F10). Opens locked every time: the App Lock PIN is asked even when
@@ -124,7 +125,7 @@ export const PrivateScreen = memo(function PrivateScreen() {
         </View>
       }>
       {!enabled ? (
-        <View style={{ paddingHorizontal: ds.space.screenX, paddingTop: 12 }}>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: ds.space.screenX, paddingTop: 12, paddingBottom: 24 }}>
           <DsCard testID="private-needs-app-lock">
             <View style={{ gap: 8 }}>
               <DsText variant="bodyStrong">{t('privateVault.needsAppLockTitle')}</DsText>
@@ -138,7 +139,9 @@ export const PrivateScreen = memo(function PrivateScreen() {
               />
             </View>
           </DsCard>
-        </View>
+          {/* Read-only mode, hidden files… are about the other files and need no PIN: they must not wait for App Lock. */}
+          <VaultGuide />
+        </ScrollView>
       ) : session.unlocked ? (
         <PrivateVaultList key={session.generation} />
       ) : (

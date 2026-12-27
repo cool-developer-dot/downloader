@@ -137,6 +137,7 @@ export function applyFilenameTemplate(input: FilenameTemplateInput): string {
     site: templateSiteLabel(input.pageUrl, input.site),
     date: validDate ? formatTemplateDate(input.now) : '',
     time: validDate ? formatTemplateTime(input.now) : '',
-    quality: input.qualityLabel?.trim() ?? '',
+    // A label without a number ("Original Quality") says nothing about the file: left out, like an unknown one.
+    quality: /\d/.test(input.qualityLabel ?? '') ? input.qualityLabel!.trim() : '',
   });
 }

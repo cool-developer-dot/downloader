@@ -12,7 +12,7 @@ export const VideoToolsScreen = memo(function VideoToolsScreen() {
   const { info, sheet: infoSheet } = useGuideInfo();
   const { run, withMedia, sheet } = usePlayerRun();
   const bindings: GuideBindings<24> = {
-    xTrim: { onPress: withMedia('xTrim', 'video', (id) => navigation.push(trimHref(id))) },
+    xTrim: { onPress: withMedia('xTrim', 'video', (id) => navigation.push(trimHref(id)), true) },
     xMerge: { onPress: run('xMerge', 'p12.mergeVideos') },
     xCompress: { onPress: run('xCompress', 'p10.compress') },
     xConvert: { onPress: run('xConvert', 'p10.converter') },

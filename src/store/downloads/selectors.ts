@@ -165,6 +165,17 @@ export function selectCompletedCatalogSignature(state: DownloadsStore): string {
 }
 
 /**
+ * One download or library video by id. `itemsById` alone holds only what the Downloads list shows now: not a copy made
+ * by an edit, not a video whose download record is gone, and nothing a filter or a search hides.
+ */
+export function selectDownloadRow(
+  state: Pick<DownloadsStore, 'engineRowsById' | 'itemsById'>,
+  id: string,
+): DownloadItem | undefined {
+  return state.engineRowsById[id] ?? state.itemsById[id];
+}
+
+/**
  * Every known download row: the visible v1 catalog page plus every mirrored v2 engine row (the engine wins on id).
  * Library-side callers use this so a Downloads status filter can never hide a completed v2 item.
  */

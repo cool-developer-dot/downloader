@@ -84,7 +84,8 @@ export const LiveConvertScreen = memo(function LiveConvertScreen() {
       const label = kind === 'mp4' ? t('mediaEdit.convertMp4') : t('mediaEdit.convertAudio');
       return {
         id: `convert-${kind}`,
-        label: availability === 'ok' ? label : `${label} — ${t(AVAILABILITY_KEYS[availability])}`,
+        label,
+        note: availability === 'ok' ? undefined : t(AVAILABILITY_KEYS[availability]),
         onPress: () => {
           setConvert(null);
           if (availability === 'ok') {

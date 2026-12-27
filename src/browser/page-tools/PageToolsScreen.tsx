@@ -6,8 +6,9 @@ import { findInPage } from '@/browser/find/find-in-page.service';
 import { ReaderAppearanceSheet } from '@/browser/reader/components/ReaderAppearanceSheet';
 import { selectionMenuService } from '@/browser/selection/selection-menu.service';
 import { GuideOther, GuideScreen, type GuideBindings } from '@/guide';
+import type { DsIconName } from '@/design';
 import { useBrowserMenuActions } from '@/browser/components/BrowserOverflowMenu/browser-menu-actions';
-import { PAGE_TOOL_SECTIONS } from '@/browser/components/BrowserOverflowMenu/menu-layout';
+import { PAGE_TOOL_SECTIONS, type PageToolId } from '@/browser/components/BrowserOverflowMenu/menu-layout';
 import type { BrowserMenuActionId, BrowserMenuFeedback } from '@/browser/components/BrowserOverflowMenu/types';
 import { isIncognitoTabId } from '@/browser/incognito/incognito-state';
 import { normalizeTextZoom, parseSiteDisplays } from '@/browser/page-display/page-display-settings';
@@ -20,8 +21,8 @@ import { useTranslation, type TranslationKey } from '@/localization';
 import { navigation } from '@/navigation';
 import { useSettingsStore } from '@/store/settings';
 
-import { PageImagesSheet } from './PageImagesSheet';
-import { buildTranslateTextUrl, openTabAfterCurrent, requestPageSelection, searchSelection } from './page-selection.service';
+import { usePageImages } from './page-images.store';
+import { buildTranslateTextUrl, openTabAfterCurrent, pageSelection, searchSelection } from './page-selection.service';
 
 const SECTION_LABELS: Record<(typeof PAGE_TOOL_SECTIONS)[number]['id'], TranslationKey> = {
   page: 'lightPageTools.sectionPage',
@@ -30,10 +31,18 @@ const SECTION_LABELS: Record<(typeof PAGE_TOOL_SECTIONS)[number]['id'], Translat
   tab: 'lightPageTools.sectionTab',
 };
 
+const TOOL_ICONS: Record<PageToolId, DsIconName> = {
+  search_site: 'search', devtools: 'code',
+  reading_list_add: 'list-checks', copy_link: 'copy', qr_code: 'qr-code', save_page_note: 'notebook-pen', grab_links: 'link',
+  save_site: 'save', watch_page: 'eye', open_external: 'external-link',
+  saved_pages: 'file-down', notes: 'notebook', highlights: 'highlighter', continue_watching: 'circle-play', recently_watched: 'history',
+  duplicate_tab: 'layers', move_to_window: 'app-window', profile: 'user',
+};
+
 /** These open a screen of their own (a `>` row); the others act on the page at once (TAP). */
 const OPENS_A_SCREEN = new Set<string>(['saved_pages', 'notes', 'highlights', 'continue_watching', 'recently_watched', 'profile', 'devtools', 'grab_links', 'save_site', 'qr_code']);
 
-type Sheet = 'reader' | 'images' | null;
+type Sheet = 'reader' | null;
 
 function toast(message: string): void {
   ToastAndroid.show(message, ToastAndroid.SHORT);
@@ -79,7 +88,7 @@ export const PageToolsScreen = memo(function PageToolsScreen() {
   useEffect(() => {
     if (!hasPage) return;
     let live = true;
-    void requestPageSelection(activeTabId).then((text) => {
+    void pageSelection(activeTabId).then((text) => {
       if (live) setSelection(text);
     });
     return () => {
@@ -176,7 +185,13 @@ export const PageToolsScreen = memo(function PageToolsScreen() {
     f176: { onPress: () => handleItemPress('print_page'), ...saveOnly, hint: t('guideNotes.saveAsPdf') },
     f177: { onPress: () => handleItemPress('print_page'), ...saveOnly },
     f178: { onPress: () => handleItemPress('save_offline'), ...saveOnly, testID: 'page-tools-save-offline' },
-    f280: { onPress: () => setSheet('images'), ...pageOnly },
+    f280: {
+      onPress: () => {
+        back();
+        usePageImages.getState().show();
+      },
+      ...pageOnly,
+    },
     f72: { onPress: searchSelected, testID: 'page-tools-search' },
     f73: { onPress: copySelection, testID: 'page-tools-copy' },
     f74: { onPress: shareSelection, testID: 'page-tools-share' },
@@ -199,6 +214,7 @@ export const PageToolsScreen = memo(function PageToolsScreen() {
           items={section.items.map((item) => ({
             id: `page-tools-more-${item.id}`,
             label: item.label,
+            icon: TOOL_ICONS[item.id as PageToolId],
             onPress: () => handleItemPress(item.id as BrowserMenuActionId),
             disabled: !item.enabled,
             control: OPENS_A_SCREEN.has(item.id) ? 'row' : 'button',
@@ -206,7 +222,6 @@ export const PageToolsScreen = memo(function PageToolsScreen() {
         />
       ))}
       <ReaderAppearanceSheet visible={sheet === 'reader'} onClose={closeSheet} />
-      <PageImagesSheet visible={sheet === 'images'} onClose={closeSheet} />
     </GuideScreen>
   );
 });

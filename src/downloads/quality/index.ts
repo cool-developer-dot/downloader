@@ -23,6 +23,7 @@ export {
   formatQualityFileSize,
   formatStreamPresentation,
   formatTrackSummary,
+  plainLinkOutcome,
   resolveDisplayHost,
   resolveDisplayTitle,
   unsupportedReasonCopy,

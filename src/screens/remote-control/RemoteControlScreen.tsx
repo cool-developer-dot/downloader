@@ -1,8 +1,9 @@
 import * as Clipboard from 'expo-clipboard';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo, Alert, Platform, ToastAndroid, View } from 'react-native';
+import { AccessibilityInfo, Platform, ToastAndroid, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 
+import { showAppDialog } from '@/components/modals/app-dialog';
 import { Box } from '@/components/base/Box';
 import { Text } from '@/components/base/Text';
 import { Button } from '@/components/buttons/Button';
@@ -77,10 +78,14 @@ export const RemoteControlScreen = memo(function RemoteControlScreen() {
   }, [status.url, t]);
 
   const confirmForgetAll = useCallback(() => {
-    Alert.alert(t('remoteControl.forgetAllTitle'), t('remoteControl.forgetAllMessage'), [
-      { text: t('common.cancel'), style: 'cancel' },
-      { text: t('remoteControl.forgetAll'), style: 'destructive', onPress: () => void forgetAllRemoteClients() },
-    ]);
+    void showAppDialog({
+      title: t('remoteControl.forgetAllTitle'),
+      message: t('remoteControl.forgetAllMessage'),
+      confirmLabel: t('remoteControl.forgetAll'),
+      cancelLabel: t('common.cancel'),
+    }).then((sure) => {
+      if (sure) void forgetAllRemoteClients();
+    });
   }, [t]);
 
   const qr = useMemo(() => {

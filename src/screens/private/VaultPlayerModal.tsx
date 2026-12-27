@@ -33,7 +33,10 @@ export const VaultPlayerModal = memo(function VaultPlayerModal({ uri, preparing,
     <Modal visible={visible} animationType="fade" onRequestClose={onClose} statusBarTranslucent supportedOrientations={['portrait', 'landscape']}>
       <View style={{ flex: 1, backgroundColor: theme.colors.black }} testID="private-player">
         {uri ? (
-          <VaultVideo uri={uri} />
+          // Clear of the system bars: the time and the settings button sit at the video's very bottom.
+          <View style={{ flex: 1, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }}>
+            <VaultVideo uri={uri} />
+          </View>
         ) : (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 }}>
             <ActivityIndicator color={theme.colors.white} />

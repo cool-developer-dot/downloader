@@ -4,6 +4,7 @@ import { FlatList, View } from 'react-native';
 import { Icon } from '@/components/base/Icon';
 import { Pressable } from '@/components/base/Pressable';
 import { Text } from '@/components/base/Text';
+import { EmptyState } from '@/components/common/EmptyState';
 import { SafeAreaScreen } from '@/components/common/SafeAreaScreen';
 import { ScreenHeader } from '@/components/headers/ScreenHeader';
 import { ConfirmModal } from '@/components/modals/ConfirmModal';
@@ -13,13 +14,14 @@ import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
 import { navigation } from '@/navigation';
 import type { SavedPage } from '@/storage/repositories/saved-pages.repository';
+import { formatDay } from '@/utils/relative-date';
 
 /** B17 #178 — the pages saved for reading offline (this profile): open read-only, delete. */
 export const SavedPagesScreen = memo(function SavedPagesScreen() {
   const theme = useTheme();
   const { t, rtl } = useTranslation();
   const changes = useSavedPagesVersion();
-  const [pages, setPages] = useState<SavedPage[]>([]);
+  const [pages, setPages] = useState<SavedPage[] | null>(null);
   const [toDelete, setToDelete] = useState<SavedPage | null>(null);
 
   useEffect(() => {
@@ -40,9 +42,7 @@ export const SavedPagesScreen = memo(function SavedPagesScreen() {
         keyExtractor={(p) => p.id}
         contentContainerStyle={{ padding: 16, gap: 8 }}
         ListEmptyComponent={
-          <Text variant="bodySmall" color="textSecondary" style={{ textAlign: rtl.textAlign, paddingVertical: 24 }}>
-            {t('browserCapture.savedPagesEmpty')}
-          </Text>
+          pages ? <EmptyState icon="file-download-outline" title={t('browserCapture.savedPagesEmpty')} description={t('browserCapture.savedPagesEmptyHint')} /> : null
         }
         renderItem={({ item }) => (
           <View style={{ flexDirection: rtl.rowDirection, alignItems: 'center', borderRadius: theme.radius.md, backgroundColor: theme.colors.card }}>
@@ -55,7 +55,7 @@ export const SavedPagesScreen = memo(function SavedPagesScreen() {
                 {item.title}
               </Text>
               <Text variant="caption" color="textSecondary" numberOfLines={1} style={{ textAlign: rtl.textAlign }}>
-                {t('browserCapture.savedPageSize', { size: formatBytes(item.size), date: item.createdAt.slice(0, 10) })}
+                {t('browserCapture.savedPageSize', { size: formatBytes(item.size), date: formatDay(item.createdAt) ?? '' })}
               </Text>
             </Pressable>
             <Pressable

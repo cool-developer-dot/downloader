@@ -6,7 +6,7 @@ import { Icon } from '@/components/base/Icon';
 import { Pressable } from '@/components/base/Pressable';
 import { Text } from '@/components/base/Text';
 import { useTheme } from '@/hooks/use-theme';
-import { useTranslation } from '@/localization';
+import { useRtl, useTranslation } from '@/localization';
 import type { BrowserHistoryEntry } from '@/storage/types';
 import { buildFaviconUrl } from '@/screens/bookmarks/utils/bookmark-format';
 
@@ -26,6 +26,7 @@ export const BrowserHomeHistoryRow = memo(function BrowserHomeHistoryRow({
   testID,
 }: BrowserHomeHistoryRowProps) {
   const theme = useTheme();
+  const rtl = useRtl();
   const { t } = useTranslation();
   const [faviconFailed, setFaviconFailed] = useState(false);
 
@@ -64,7 +65,7 @@ export const BrowserHomeHistoryRow = memo(function BrowserHomeHistoryRow({
         })}
         style={({ pressed }) => ({
           flex: 1,
-          flexDirection: 'row',
+          flexDirection: rtl.rowDirection,
           alignItems: 'center',
           gap: 10,
           minWidth: 0,

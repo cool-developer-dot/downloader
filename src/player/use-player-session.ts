@@ -38,6 +38,7 @@ import { emitPlaybackEvent } from './playback-events';
 import { isCastingMedia, useCastStore } from './cast/cast-store';
 import { useAudioOnly } from './engine/audio-settings';
 import { releasePlayerEngine } from './engine/native-player';
+import { useIsSong } from './extras/audiobook';
 import {
   adaptVideoPlayer,
   createPlayerController,
@@ -56,6 +57,7 @@ import {
   createRequestAnimationFrameScheduler,
   hasNothingToPlay,
   hasOnlyUndecodableVideo,
+  isSoundOnlyWebm,
   revealsWithoutFirstFrame,
   scheduleCompositionSyncedReveal,
   shouldAssignPlaybackSource,
@@ -170,10 +172,11 @@ export function usePlayerSession(
   });
 
   // Settings → Player → "Keep playing in background" (off by default). Faran's P17 #574 Audio only keeps the sound
-  // playing with the screen off too, whatever the setting.
+  // playing with the screen off too, whatever the setting. So does a song: there is no picture to stop for.
   const backgroundSetting = useSettingsStore(selectBackgroundPlayback);
   const audioOnly = useAudioOnly();
-  const backgroundPlayback = backgroundSetting || audioOnly;
+  const isSong = useIsSong(mediaId);
+  const backgroundPlayback = backgroundSetting || audioOnly || isSong;
   const backgroundPlaybackRef = useRef(backgroundPlayback);
   useEffect(() => {
     backgroundPlaybackRef.current = backgroundPlayback;
@@ -254,7 +257,8 @@ export function usePlayerSession(
 
   // Audio has no first frame to wait for: reveal as soon as the source is ready.
   const revealAudioOnlySource = useCallback(() => {
-    if (!revealsWithoutFirstFrame(sourceRef.current?.mimeType)) {
+    const mimeType = sourceRef.current?.mimeType;
+    if (!revealsWithoutFirstFrame(mimeType) && !isSoundOnlyWebm({ mimeType, videoTracks: player.availableVideoTracks, audioTracks: player.availableAudioTracks })) {
       return;
     }
     safeSetSession((prev) => {
@@ -267,7 +271,7 @@ export function usePlayerSession(
       });
       return { ...prev, hasFirstFrame: true, isSurfaceRevealed: true, isLoading: false };
     });
-  }, [safeSetSession]);
+  }, [player, safeSetSession]);
 
   const markFirstFrameRendered = useCallback(() => {
     if (
@@ -837,10 +841,12 @@ export function usePlayerSession(
     // (~3×/s) or re-save progress.
     safeSetSession((prev) => {
       const nextDuration = duration ?? prev.durationSeconds;
-      if (prev.positionSeconds === position && prev.durationSeconds === nextDuration) {
+      // The last update after the end stops a frame short of it: a finished video reads "00:10", not "00:09".
+      const shown = prev.isCompleted && nextDuration != null && nextDuration - position < 1 ? nextDuration : position;
+      if (prev.positionSeconds === shown && prev.durationSeconds === nextDuration) {
         return prev;
       }
-      return { ...prev, positionSeconds: position, durationSeconds: nextDuration };
+      return { ...prev, positionSeconds: shown, durationSeconds: nextDuration };
     });
 
     const id = sourceRef.current?.mediaId;

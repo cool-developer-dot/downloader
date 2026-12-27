@@ -142,6 +142,17 @@ const MANAGER_SOURCE = `    fun createViewInstance(context: ThemedReactContext, 
 `;
 
 const VIEW_SOURCE = `    @Override
+    public void onMessage(String message, String sourceUrl) {
+        if (mRNCWebViewClient != null) {
+            WebView webView = this;
+            webView.post(new Runnable() {
+                @Override
+                public void run() {
+                }
+            });
+        }
+    }
+
     public ActionMode startActionMode(ActionMode.Callback callback, int type) {
       if(menuCustomItems == null ){
         return super.startActionMode(callback, type);
@@ -258,6 +269,9 @@ test('patches a pristine install', (t) => {
     /callInjectedJavaScriptBeforeContentLoaded\(\) \{\n\s+if \(RNCWebViewHooks\.hasDocumentStartScript\(this\)\) \{\n\s+injectJavascriptObject\(\);\n\s+return;\n\s+\}/,
   );
   assert.match(hooks, /WebViewCompat\.addDocumentStartJavaScript\(webView, mainFrameOnly, ALL_ORIGINS\)/);
+  // A page under another screen still answers: View.post would wait until it is on the window again.
+  assert.match(view, /new android\.os\.Handler\(android\.os\.Looper\.getMainLooper\(\)\)\.post\(new Runnable\(\) \{/);
+  assert.ok(!view.includes('webView.post('));
   // B8: the selection menu goes through the hook (Android's own items kept); custom menuItems still replace it.
   assert.match(
     view,

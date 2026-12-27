@@ -3,6 +3,7 @@
  * and writes the profiles' data and the files, always where the user picks (the system folder or file picker, no
  * storage permission) and never anywhere else.
  */
+import { bookmarkChanges } from '@/browser/bookmarks/bookmarks.service';
 import {
   BACKUP_LIMITS,
   backupJson,
@@ -207,6 +208,8 @@ export async function restoreBrowserBackup(backup: BrowserBackup, defaultName: s
   useHistoryStore.getState().reset();
   useBookmarksStore.getState().reset();
   useRecentSearchesStore.getState().reset();
+  // The bookmark lists read the database themselves: without this they still showed what was there before.
+  bookmarkChanges.changed();
   void useHistoryStore.getState().load(1);
   void useBookmarksStore.getState().load(1);
   void useRecentSearchesStore.getState().load(1);

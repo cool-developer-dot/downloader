@@ -30,7 +30,17 @@ async function fetchList(url: string): Promise<string> {
 }
 
 /** #674 IPTV M3U: the channels of the user's own list, from a link or a file; a tap plays one as a network stream. */
-export const IptvPanel = memo(function IptvPanel({ onPlay }: { onPlay: (url: string) => void }) {
+export const IptvPanel = memo(function IptvPanel({
+  checking,
+  problem,
+  onPlay,
+}: {
+  /** The link of the channel being opened. */
+  checking: string | null;
+  /** Why the last one didn't open: said on its own row. */
+  problem: { url: string; text: string } | null;
+  onPlay: (channel: IptvChannel) => void;
+}) {
   const { t } = useTranslation();
   const channels = useChannels((state) => state.channels);
   const [link, setLink] = useState('');
@@ -105,7 +115,21 @@ export const IptvPanel = memo(function IptvPanel({ onPlay }: { onPlay: (url: str
           <DsText variant="rowSub">{t('playerGuide.iptvCount', { count: found.length })}</DsText>
           <DsRowGroup testID="iptv-channels">
             {found.slice(0, SHOWN).map((channel, i) => (
-              <DsRow key={`${i}-${channel.url}`} icon="tv" title={channel.name} subtitle={channel.group ?? undefined} onPress={() => onPlay(channel.url)} testID={`iptv-channel-${i}`} />
+              <DsRow
+                key={`${i}-${channel.url}`}
+                icon="tv"
+                title={channel.name}
+                subtitle={
+                  checking === channel.url
+                    ? t('playerEngine.streamChecking')
+                    : problem?.url === channel.url
+                      ? problem.text
+                      : (channel.group ?? undefined)
+                }
+                disabled={checking != null && checking !== channel.url}
+                onPress={() => onPlay(channel)}
+                testID={`iptv-channel-${i}`}
+              />
             ))}
           </DsRowGroup>
         </>

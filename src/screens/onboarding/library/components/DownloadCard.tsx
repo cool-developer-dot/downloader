@@ -184,6 +184,8 @@ export const DownloadCard = memo(function DownloadCard({
 const styles = StyleSheet.create({
   card: {
     position: 'absolute',
+    left: 0,
+    top: 0,
     width: LIBRARY_LAYOUT.cardWidth,
     minHeight: LIBRARY_LAYOUT.cardHeight,
     borderRadius: 14,

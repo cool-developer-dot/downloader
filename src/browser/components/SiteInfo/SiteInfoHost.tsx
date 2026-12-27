@@ -5,7 +5,6 @@ import type { PageCertificate } from '@modules/vidorax-web';
 
 import { Box } from '@/components/base/Box';
 import { Icon } from '@/components/base/Icon';
-import { Pressable } from '@/components/base/Pressable';
 import { Text } from '@/components/base/Text';
 import { Divider } from '@/components/common/Divider';
 import { Switch } from '@/components/inputs/Switch';
@@ -30,6 +29,7 @@ import {
 import { announceProfileMessage } from '@/browser/profiles/profile-feedback';
 import { reloadForTab } from '@/browser/services';
 import { useBrowserStore } from '@/browser/stores';
+import { DsButton, DsButtonRow } from '@/design';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
 import { navigation, routePaths } from '@/navigation';
@@ -261,48 +261,40 @@ export const SiteInfoHost = memo(function SiteInfoHost() {
             />
               </SiteDataControls>
             )}
-            <Box row rtlRow gap={8} style={{ flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            <DsButtonRow>
               {/* B13 #116: this site's permissions (location, camera, mic, notifications, pop-ups). */}
               {site && !incognito ? (
-                <Pressable
-                  accessibilityRole="button"
+                <DsButton
+                  label={t('browserSitePermissions.siteSettings')}
                   accessibilityLabel={t('browserSitePermissions.siteSettingsA11y', { site })}
+                  variant="secondary"
+                  flex
                   onPress={() => {
                     close();
                     sitePermissionsSheet.open(site);
                   }}
                   testID="browser-site-info-site-settings"
-                  style={styles.button}>
-                  <Text variant="button" color="textSecondary">
-                    {t('browserSitePermissions.siteSettings')}
-                  </Text>
-                </Pressable>
+                />
               ) : null}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('browserPrivacy.privacySettings')}
+              <DsButton
+                label={t('browserPrivacy.privacySettings')}
+                variant="secondary"
+                flex
                 onPress={() => {
                   close();
                   navigation.push(routePaths.browserSettings);
                 }}
-                style={styles.button}>
-                <Text variant="button" color="textSecondary">
-                  {t('browserPrivacy.privacySettings')}
-                </Text>
-              </Pressable>
-              {incognito ? null : (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('browserPrivacy.clearSiteData')}
+                testID="browser-site-info-privacy-settings"
+              />
+            </DsButtonRow>
+            {incognito ? null : (
+              <DsButton
+                label={t('browserPrivacy.clearSiteData')}
+                fullWidth
                 onPress={() => setConfirmClear(true)}
                 testID="browser-site-info-clear"
-                style={[styles.button, { backgroundColor: theme.colors.primary, borderRadius: theme.radius.md }]}>
-                <Text variant="button" color="textOnPrimary">
-                  {t('browserPrivacy.clearSiteData')}
-                </Text>
-              </Pressable>
-              )}
-            </Box>
+              />
+            )}
           </ScrollView>
         </View>
       </View>
@@ -343,5 +335,4 @@ const Row = memo(function Row({ label, value, selectable = false }: { label: str
 const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end' },
   handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, marginBottom: 12 },
-  button: { minHeight: 48, minWidth: 88, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
 });

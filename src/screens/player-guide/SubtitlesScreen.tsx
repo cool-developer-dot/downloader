@@ -40,7 +40,7 @@ export const SubtitlesScreen = memo(function SubtitlesScreen() {
     f596: styleRow('position'),
     f597: { onPress: run('f597', 'p3.sync') },
     f600: { onPress: info('f600', 'playerGuide.rtlSubtitles'), value: t('guideInfo.alwaysOn') },
-    f604: { onPress: withMedia('f604', 'video', setEditing) },
+    f604: { onPress: withMedia('f604', 'video', setEditing, true) },
   };
 
   return (

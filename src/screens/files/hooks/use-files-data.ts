@@ -83,8 +83,8 @@ function useReloading<T>(load: () => Promise<T>, initial: T) {
   return { data, status, refreshing, refresh, reload: run };
 }
 
-async function statsFor(folders: readonly FolderEntry[]): Promise<Record<string, FolderStats>> {
-  return folders.length > 0 ? folderStats(folders.map((folder) => folder.id)) : {};
+async function statsFor(folders: readonly FolderEntry[], leftOut: ReadonlySet<string>): Promise<Record<string, FolderStats>> {
+  return folders.length > 0 ? folderStats(folders.map((folder) => folder.id), leftOut) : {};
 }
 
 export type FilesHome = {
@@ -100,12 +100,14 @@ export type FilesHome = {
 
 const EMPTY_HOME: FilesHome = { listing: null, favoritesCount: 0, recentCount: 0, statsById: {}, counts: null, space: null };
 
+const NONE: ReadonlySet<string> = new Set();
+
 /** F7 #911: hidden files leave every Files list until "Show hidden files" is on. */
-function useHiddenFilter(): { hiddenIds: ReadonlySet<string>; showHidden: boolean } {
+function useHiddenFilter(): { hiddenIds: ReadonlySet<string>; showHidden: boolean; leftOut: ReadonlySet<string> } {
   const hiddenIds = useItemHiddenStore((state) => state.hiddenIds);
   const { showHidden } = useFilesViewSettings();
   const set = useMemo(() => new Set(hiddenIds), [hiddenIds]);
-  return { hiddenIds: set, showHidden };
+  return { hiddenIds: set, showHidden, leftOut: showHidden ? NONE : set };
 }
 
 /**
@@ -114,7 +116,7 @@ function useHiddenFilter(): { hiddenIds: ReadonlySet<string>; showHidden: boolea
  */
 export function useFilesHome() {
   const lockedNow = useLockedNowIds();
-  const { hiddenIds, showHidden } = useHiddenFilter();
+  const { hiddenIds, showHidden, leftOut } = useHiddenFilter();
   const load = useCallback(async (): Promise<FilesHome> => {
     const [listing, space, all] = await Promise.all([
       listFolder(null, { includeHidden: showHidden }),
@@ -140,9 +142,9 @@ export function useFilesHome() {
       favoritesCount: visible.filter((file) => file.favorite).length,
       // The same files the Recent list shows (the browser's downloads included).
       recentCount: recentFiles(withoutHiddenItems(await listVisibleFiles(lockedNow, { includeHidden: showHidden }), hiddenIds, showHidden), Date.now()).length,
-      statsById: await statsFor(listing.folders),
+      statsById: await statsFor(listing.folders, leftOut),
     };
-  }, [hiddenIds, lockedNow, showHidden]);
+  }, [hiddenIds, leftOut, lockedNow, showHidden]);
   return useReloading(load, EMPTY_HOME);
 }
 
@@ -151,16 +153,17 @@ export async function listAllFilesAndFolders(opts?: { includeHidden?: boolean })
   const files: FileEntry[] = [];
   const folders: FolderEntry[] = [];
   const seen = new Set<string>();
-  const queue: (string | null)[] = [null];
+  const queue: ({ id: string; name: string } | null)[] = [null];
   while (queue.length > 0) {
-    const folderId = queue.shift()!;
-    const listing = await listFolder(folderId, opts);
-    files.push(...listing.files);
+    const here = queue.shift() ?? null;
+    const listing = await listFolder(here?.id ?? null, opts);
+    // A file made in VidoraX doesn't know its folder's name.
+    files.push(...listing.files.map((file) => (here && !file.folderName ? { ...file, folderName: here.name } : file)));
     for (const folder of listing.folders) {
       if (!seen.has(folder.id)) {
         seen.add(folder.id);
         folders.push(folder);
-        queue.push(folder.id);
+        queue.push({ id: folder.id, name: folder.name });
       }
     }
   }
@@ -221,11 +224,11 @@ const EMPTY_FOLDER: FolderView = { folder: null, listing: null, path: [], statsB
  */
 export function useFolderView(folderId: string) {
   const lastChainRef = useRef<string[]>([]);
-  const { hiddenIds, showHidden } = useHiddenFilter();
+  const { hiddenIds, showHidden, leftOut } = useHiddenFilter();
   const load = useCallback(async (): Promise<FolderView> => {
     if (folderId === ROOT_FOLDER) {
       const top = await listFolder(null, { includeHidden: showHidden });
-      return { ...EMPTY_FOLDER, listing: { ...top, files: withoutHiddenItems(top.files, hiddenIds, showHidden) }, statsById: await statsFor(top.folders) };
+      return { ...EMPTY_FOLDER, listing: { ...top, files: withoutHiddenItems(top.files, hiddenIds, showHidden) }, statsById: await statsFor(top.folders, leftOut) };
     }
     const path = await folderPath(folderId);
     const folder = path[path.length - 1];
@@ -240,7 +243,7 @@ export function useFolderView(folderId: string) {
     const listing = await listFolder(folderId, { includeHidden: showHidden });
     lastChainRef.current = path.map((entry) => entry.id);
     const shown = { ...listing, files: withoutHiddenItems(listing.files, hiddenIds, showHidden) };
-    return { folder, listing: shown, path, statsById: await statsFor(listing.folders), gone: null };
-  }, [folderId, hiddenIds, showHidden]);
+    return { folder, listing: shown, path, statsById: await statsFor(listing.folders, leftOut), gone: null };
+  }, [folderId, hiddenIds, leftOut, showHidden]);
   return useReloading(load, EMPTY_FOLDER);
 }

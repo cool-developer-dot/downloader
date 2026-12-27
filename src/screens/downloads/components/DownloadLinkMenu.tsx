@@ -5,7 +5,7 @@ import { ActionSheetModal } from '@/components/bottom-sheets/ActionSheetModal';
 import { DsIconButton } from '@/design';
 import { useTranslation } from '@/localization';
 import { isRemoteControlAvailable, sendToComputer } from '@/remote/remote-control';
-import { useDownloadsStore } from '@/store/downloads';
+import { selectDownloadRow, useDownloadsStore } from '@/store/downloads';
 
 import { useDownloadLinkActions, useDownloadLinkTarget } from '../hooks/useDownloadLinkActions';
 
@@ -17,7 +17,7 @@ export function useDownloadLinkMenuItems(id: string): ActionSheetItem[] {
   const { t } = useTranslation();
   const target = useDownloadLinkTarget(id);
   const { redownload, copyLink } = useDownloadLinkActions();
-  const title = useDownloadsStore((state) => state.itemsById[id]?.title);
+  const title = useDownloadsStore((state) => selectDownloadRow(state, id)?.title);
 
   return useMemo<ActionSheetItem[]>(() => {
     if (!target) {

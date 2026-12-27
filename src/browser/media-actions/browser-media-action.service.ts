@@ -510,6 +510,29 @@ export const browserMediaActionService = {
   },
 
   /**
+   * A page's own video, verified from its HTML, is offered before its player says which media it plays, so the offer
+   * names none. A blob player that then appears names no file either: it is that video's player, not another video, so
+   * the offer takes its identity — and is not withdrawn for it, or looked for again among the player's segments.
+   */
+  adoptBlobPlayer(playerIdentity: string | null | undefined, pageUrl: string | null): boolean {
+    const slice = requireActiveSlice();
+    const { state } = slice;
+    if (
+      !playerIdentity?.endsWith(':blob') ||
+      state.status !== 'verified' ||
+      state.contentIdentity ||
+      !state.pageUrl ||
+      !pageUrl ||
+      !isSameDocumentUrl(state.pageUrl, pageUrl)
+    ) {
+      return false;
+    }
+    slice.state = { ...state, contentIdentity: playerIdentity };
+    emit();
+    return true;
+  },
+
+  /**
    * Phase 4 feed swipe: current social content changed while page document may be same.
    * Clears the live offer so Video B can verify — does NOT clear consumed keys
    * (same Media A + CDN refresh must stay CONSUMED).

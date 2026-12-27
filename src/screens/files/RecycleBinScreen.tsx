@@ -156,15 +156,16 @@ export const RecycleBinScreen = memo(function RecycleBinScreen() {
 
   const footer = (
     <View style={{ gap: ds.space.stack, paddingTop: ds.space.stack }}>
-      {items.length > 0 ? (
+      {items.length > 0 && chosen.length === 0 ? (
         <DsButtonRow>
           <DsButton
-            label={chosen.length > 0 || items.length === 1 ? t('fileManager.binRestore') : t('fileManager.binRestoreAll')}
+            flex
+            label={items.length === 1 ? t('fileManager.binRestore') : t('fileManager.binRestoreAll')}
             onPress={() => void restore()}
             disabled={busy}
             testID="files-bin-restore"
           />
-          <DsButton label={t('fileManager.binEmptyBin')} variant="secondary" onPress={() => stoppedByReadOnly() || setConfirmDelete(items.map((item) => item.id))} disabled={busy} testID="files-bin-empty" />
+          <DsButton flex label={t('fileManager.binEmptyBin')} variant="secondary" onPress={() => stoppedByReadOnly() || setConfirmDelete(items.map((item) => item.id))} disabled={busy} testID="files-bin-empty" />
         </DsButtonRow>
       ) : null}
       <GuideGroups screen={58} bindings={bindings} />
@@ -191,7 +192,7 @@ export const RecycleBinScreen = memo(function RecycleBinScreen() {
           <View style={{ paddingBottom: ds.space.stack }}>
             <DsHeader
               title={t('fileManager.binTitle')}
-              subtitle={`${say(itemsLabel, t)} · ${say(keepDaysLabel, t)}`}
+              subtitle={chosen.length > 0 ? t('fileManager.selectedCount', { count: chosen.length }) : `${say(itemsLabel, t)} · ${say(keepDaysLabel, t)}`}
               onBack={() => navigation.back()}
               action={settingsAction}
             />
@@ -222,6 +223,21 @@ export const RecycleBinScreen = memo(function RecycleBinScreen() {
         showsVerticalScrollIndicator={false}
         testID="files-bin-list"
       />
+      {chosen.length > 0 ? (
+        <View
+          style={{
+            paddingHorizontal: ds.space.screenX,
+            paddingVertical: 10,
+            borderTopWidth: 1,
+            borderTopColor: theme.colors.divider,
+            backgroundColor: theme.colors.background,
+          }}>
+          <DsButtonRow>
+            <DsButton flex label={t('fileManager.binRestore')} onPress={() => void restore()} disabled={busy} testID="files-bin-restore" />
+            <DsButton flex label={t('common.delete')} variant="secondary" onPress={() => stoppedByReadOnly() || setConfirmDelete(chosen)} disabled={busy} testID="files-bin-delete-picked" />
+          </DsButtonRow>
+        </View>
+      ) : null}
       <ConfirmModal
         visible={confirmDelete !== null}
         variant="delete"

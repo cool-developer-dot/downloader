@@ -11,11 +11,12 @@ import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
 import type { BrowserHistoryEntry } from '@/storage/types';
 import { useSettingsStore } from '@/store/settings';
+import { formatClock, formatRelativeDate } from '@/utils/relative-date';
 
 import { HistoryDeleteDialog, HistoryEmptyState, HistoryErrorState, HistorySkeleton } from './components';
 import { HistoryDsRow } from './components/HistoryDsRow';
 import { useHistoryScreen } from './hooks/useHistoryScreen';
-import { formatHistoryClockTime, formatHistoryRelativeTime, groupHistoryByDate, type HistoryDaySection } from './utils/history-format';
+import { groupHistoryByDate, type HistoryDaySection } from './utils/history-format';
 
 /** Pages listed above the guide's options; "Show all" lists the rest. */
 const SHOWN_FIRST = 5;
@@ -111,7 +112,7 @@ export const HistoryScreen = memo(function HistoryScreen() {
         <DsRowGroup>
           {section.data.map((entry: BrowserHistoryEntry) => {
             const title = entry.title || entry.hostname || entry.url;
-            const clock = formatHistoryClockTime(entry.visitedAt);
+            const clock = formatClock(entry.visitedAt);
             const host = historySubtitle(entry, query);
             return (
               <HistoryDsRow
@@ -122,7 +123,7 @@ export const HistoryScreen = memo(function HistoryScreen() {
                 query={query}
                 onPress={() => openEntry(entry.url)}
                 onLongPress={() => requestDelete(entry.id)}
-                accessibilityLabel={t('history.itemA11y', { title, url: entry.url, relative: formatHistoryRelativeTime(entry.visitedAt) })}
+                accessibilityLabel={t('history.itemA11y', { title, url: entry.url, relative: formatRelativeDate(entry.visitedAt) })}
                 accessibilityHint={t('history.openHint')}
                 testID={`history-item-${entry.id}`}
               />

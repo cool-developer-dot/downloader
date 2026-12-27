@@ -12,7 +12,7 @@ import { fileLabel } from '@/files/ui/file-fields';
 import { folderPath, listFolder, type FileEntry } from '@/files/ui/files-source';
 import { useTranslation, type TranslationKey } from '@/localization';
 
-import { announce } from '../announce';
+import { announce, stoppedByReadOnly } from '../announce';
 
 export const PROBLEM_KEYS: Record<RenameProblem, TranslationKey> = {
   empty: 'fileManager.problemEmpty',
@@ -60,6 +60,8 @@ function RenameBody({
   const [error, setError] = useState<string | null>(null);
 
   const save = useCallback(async () => {
+    // Also opened from the Player tab, which has no check of its own.
+    if (stoppedByReadOnly()) return;
     let next = `${draft.trim()}${extension}`;
     const problem = nameProblem(next, draft.trim());
     if (problem) {
@@ -104,7 +106,7 @@ function RenameBody({
   return (
     <View style={{ gap: 12 }}>
       <TextField
-        label={t('files.renameFile')}
+        label={t('downloads.newName')}
         value={draft}
         onChangeText={(value) => {
           setDraft(value);

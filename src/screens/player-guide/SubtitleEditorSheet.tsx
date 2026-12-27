@@ -115,8 +115,8 @@ export const SubtitleEditorSheet = memo(function SubtitleEditorSheet({ mediaId, 
         />
         <View style={{ paddingHorizontal: ds.space.screenX, paddingTop: 8 }}>
           <DsButtonRow>
-            <DsButton label={t('common.save')} flex disabled={!changed} onPress={save} testID="subtitle-editor-save" />
             <DsButton label={t('common.cancel')} variant="secondary" flex onPress={onClose} testID="subtitle-editor-cancel" />
+            <DsButton label={t('common.save')} flex disabled={!changed} onPress={save} testID="subtitle-editor-save" />
           </DsButtonRow>
         </View>
       </View>

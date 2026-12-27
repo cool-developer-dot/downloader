@@ -9,6 +9,7 @@ export const bulkAddEn = {
   openPlaylist: 'Open playlist',
   playlistLoading: 'Reading playlist…',
   playlistLoaded: '{count} items added from the playlist.',
+  playlistLoadedOne: '{count} item added from the playlist.',
   playlistStream: 'This playlist is a video stream. It is added as one video.',
   playlistNone: 'No video links were found in this playlist.',
   playlistFailed: 'The playlist could not be read.',

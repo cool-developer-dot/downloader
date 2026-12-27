@@ -29,15 +29,16 @@ export const DsThumb = memo(function DsThumb({
   style,
   testID,
 }: DsThumbProps) {
-  const [failed, setFailed] = useState(false);
+  // By its link: a list row is reused for other files.
+  const [failedUri, setFailedUri] = useState<string | null>(null);
   const palette = dsThumbColors[kind];
   const glyph: DsIconName = icon ?? (kind === 'video' ? 'play' : 'download');
   return (
     <View
       testID={testID}
       style={[{ width, height, borderRadius: radius, overflow: 'hidden', backgroundColor: palette.base, alignItems: 'center', justifyContent: 'center' }, style]}>
-      {uri && !failed ? (
-        <Image source={{ uri }} style={{ width, height }} contentFit="cover" transition={120} onError={() => setFailed(true)} />
+      {uri && failedUri !== uri ? (
+        <Image source={{ uri }} style={{ width, height }} contentFit="cover" transition={120} onError={() => setFailedUri(uri)} />
       ) : (
         <>
           {/* A lighter top-left corner stands in for the design's gradient without a gradient library. */}

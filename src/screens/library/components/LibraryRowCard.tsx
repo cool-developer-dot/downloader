@@ -5,6 +5,7 @@ import { Pressable } from '@/components/base/Pressable';
 import { ds, DsCard, DsIcon, DsIconButton, DsText, DsThumb } from '@/design';
 import { canAttemptPlayback, type MediaLibraryItem } from '@/library';
 import { useRtl, useTranslation } from '@/localization';
+import { atEnd, startEndStyle } from '@/localization/rtl';
 import { formatPlaybackTime } from '@/player/format-time';
 
 import { formatLibraryFileSize } from '../utils/library-format';
@@ -71,7 +72,7 @@ export const LibraryRowCard = memo(function LibraryRowCard({ item, onPress, onMo
               : t('library.fileUnavailable')
         }
         accessibilityState={{ disabled: !canPlay, selected: selected === true }}
-        style={{ margin: -ds.space.cardPad, padding: ds.space.cardPad, paddingEnd: ds.space.cardPad + 30 }}>
+        style={{ margin: -ds.space.cardPad, paddingVertical: ds.space.cardPad, ...startEndStyle(rtl, ds.space.cardPad, ds.space.cardPad + 30) }}>
         <View style={{ flexDirection: rtl.rowDirection, alignItems: 'center', gap: ds.space.rowGap }}>
           <View>
             <DsThumb
@@ -104,7 +105,7 @@ export const LibraryRowCard = memo(function LibraryRowCard({ item, onPress, onMo
         </View>
       </Pressable>
       {onMore && selected === undefined ? (
-        <View style={{ position: 'absolute', top: 0, bottom: 0, end: 4, justifyContent: 'center' }}>
+        <View style={{ position: 'absolute', top: 0, bottom: 0, ...atEnd(rtl, 4), justifyContent: 'center' }}>
           <DsIconButton
             variant="plain"
             icon="ellipsis-vertical"

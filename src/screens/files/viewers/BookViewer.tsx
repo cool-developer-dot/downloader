@@ -2,12 +2,13 @@ import { memo, useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import WebView from 'react-native-webview';
 
-import { ds, DsButton, DsButtonRow, DsText } from '@/design';
+import { Box } from '@/components/base/Box';
+import { ds, DsButton, DsIconButton, DsText } from '@/design';
 import { readChapter, readEpub, resolveInBook, type EpubBook } from '@/files/info/epub';
 import { fileOnPhone, readingFile, toBase64 } from '@/files/ops/bytes';
 import type { FileEntry } from '@/files/ui/files-index';
 import { useTheme } from '@/hooks/use-theme';
-import { useTranslation } from '@/localization';
+import { useRtl, useTranslation } from '@/localization';
 import { openExternalUrl } from '@/utils';
 
 import { announce } from '../announce';
@@ -19,6 +20,7 @@ const BASE = 'https://book.invalid/';
 export const BookViewer = memo(function BookViewer({ file }: { file: FileEntry }) {
   const theme = useTheme();
   const { t } = useTranslation();
+  const rtl = useRtl();
   const [book, setBook] = useState<EpubBook | null>(null);
   const [chapter, setChapter] = useState(0);
   const [size, setSize] = useState(100);
@@ -93,12 +95,12 @@ export const BookViewer = memo(function BookViewer({ file }: { file: FileEntry }
       />
       <View style={{ paddingHorizontal: ds.space.screenX, paddingVertical: 10, gap: 8 }}>
         <DsText variant="rowSub" align="center" numberOfLines={1}>{`${titleOf(chapter)} · ${chapter + 1} / ${book.chapters.length}`}</DsText>
-        <DsButtonRow>
-          <DsButton flex variant="secondary" label={t('common.back')} disabled={chapter === 0} onPress={() => setChapter(chapter - 1)} testID="files-book-back" />
+        <Box row rtlRow center gap={10}>
+          <DsIconButton icon={rtl.chevronBack} accessibilityLabel={t('common.back')} disabled={chapter === 0} onPress={() => setChapter(chapter - 1)} testID="files-book-back" />
           <DsButton flex variant="secondary" label={t('filesGuide.bookContents')} onPress={() => void contents()} testID="files-book-contents" />
           <DsButton flex variant="secondary" label={`A ${size}%`} onPress={() => setSize(size >= 180 ? 80 : size + 20)} testID="files-book-size" />
-          <DsButton flex label={t('common.next')} disabled={chapter >= book.chapters.length - 1} onPress={() => setChapter(chapter + 1)} testID="files-book-next" />
-        </DsButtonRow>
+          <DsIconButton icon={rtl.chevronForward} accessibilityLabel={t('common.next')} disabled={chapter >= book.chapters.length - 1} onPress={() => setChapter(chapter + 1)} testID="files-book-next" />
+        </Box>
       </View>
     </View>
   );

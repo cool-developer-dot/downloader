@@ -4,7 +4,7 @@ import { Box } from '@/components/base/Box';
 import { Button } from '@/components/buttons/Button';
 import { useTranslation } from '@/localization';
 import { isRemoteControlAvailable, sendToComputer } from '@/remote/remote-control';
-import { useDownloadsStore } from '@/store/downloads';
+import { selectDownloadRow, useDownloadsStore } from '@/store/downloads';
 
 import { useDownloadLinkActions, useDownloadLinkTarget } from '../hooks/useDownloadLinkActions';
 
@@ -24,7 +24,7 @@ export const DownloadDetailsLinkActions = memo(function DownloadDetailsLinkActio
   const { t } = useTranslation();
   const target = useDownloadLinkTarget(id);
   const { redownload, copyLink } = useDownloadLinkActions();
-  const title = useDownloadsStore((state) => state.itemsById[id]?.title);
+  const title = useDownloadsStore((state) => selectDownloadRow(state, id)?.title);
 
   const handleRedownload = useCallback(() => {
     if (target) {

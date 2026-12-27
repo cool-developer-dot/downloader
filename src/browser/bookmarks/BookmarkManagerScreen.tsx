@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ScrollView, View, type TextInput } from 'react-native';
+import { View, type TextInput } from 'react-native';
 
 import { Pressable } from '@/components/base/Pressable';
 import { ActionSheetModal } from '@/components/bottom-sheets/ActionSheetModal';
@@ -8,7 +8,7 @@ import { pendingNavigationService } from '@/browser/services';
 import { announceTabsLimitReached } from '@/browser/services/tabs-limit-notice';
 import { useBrowserStore } from '@/browser/stores';
 import { isValidBrowserPageUrl } from '@/browser/utils';
-import { DsButton, DsCard, DsChip, DsChipRow, DsScreen, DsSearchField, DsText, ds } from '@/design';
+import { DsButton, DsCard, DsChip, DsChipRow, DsRowScroll, DsScreen, DsSearchField, DsText, ds } from '@/design';
 import { GuideGroups, GuideOther, GuideTopBar, useGuideInfo, useGuideSwitches, type GuideBindings } from '@/guide';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
@@ -326,8 +326,11 @@ export const BookmarkManagerScreen = memo(function BookmarkManagerScreen() {
   const showCrumbs = tab === 'bookmarks' && (tagsMode || (path.length > 0 && !searching));
 
   // SortableRows' own header pads the gutters.
+  // With nothing in it, the header is only the space above the list.
+  const headerHasContent =
+    (fieldVisible && tab === 'bookmarks') || Boolean(picking) || (tagsMode && tags.length > 0) || showCrumbs || Boolean(importProgress) || (tab === 'bookmarks' && items.length === 0);
   const header = (
-    <View style={{ paddingHorizontal: ds.space.screenX, gap: ds.space.stack, paddingTop: 14, paddingBottom: ds.space.stack }}>
+    <View style={{ paddingHorizontal: ds.space.screenX, gap: ds.space.stack, paddingBottom: headerHasContent ? ds.space.stack : 0 }}>
       {fieldVisible && tab === 'bookmarks' ? (
         <DsSearchField
           ref={searchRef}
@@ -363,7 +366,7 @@ export const BookmarkManagerScreen = memo(function BookmarkManagerScreen() {
         </DsChipRow>
       ) : null}
       {showCrumbs ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: rtl.rowDirection, alignItems: 'center' }}>
+        <DsRowScroll contentContainerStyle={{ alignItems: 'center' }}>
           {crumbs.map((crumb, index) => {
             const last = index === crumbs.length - 1;
             return (
@@ -384,7 +387,7 @@ export const BookmarkManagerScreen = memo(function BookmarkManagerScreen() {
               </View>
             );
           })}
-        </ScrollView>
+        </DsRowScroll>
       ) : null}
       {importProgress ? (
         <DsText variant="body" accessibilityLiveRegion="polite">

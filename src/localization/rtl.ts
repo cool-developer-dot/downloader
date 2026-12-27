@@ -82,3 +82,11 @@ export function marginStartStyle(
 ): { marginLeft?: number; marginRight?: number } {
   return rtl.isRtl ? { marginRight: start } : { marginLeft: start };
 }
+
+/** Urdu letters join: any spacing between them pulls words apart, and Android then measures them too narrow. */
+export const JOINED_LETTERS: TextStyle = { letterSpacing: 0 };
+
+/** Pins an absolute child to the row's end: the right, the left in Urdu (`end:` itself always means the right here). */
+export function atEnd(rtl: Pick<RtlLayout, 'isRtl'>, offset: number): { left: number } | { right: number } {
+  return rtl.isRtl ? { left: offset } : { right: offset };
+}

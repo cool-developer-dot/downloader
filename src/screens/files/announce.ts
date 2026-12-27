@@ -28,6 +28,7 @@ export function announceShare(result: Awaited<ReturnType<typeof shareAnyFile>>, 
 /** #983 Read-only mode: while it is on, whatever would change files says so instead. True when it stopped the action. */
 export function stoppedByReadOnly(): boolean {
   if (!filesExtras().readOnly) return false;
-  announce(translate('filesGuide.readOnlyOn'));
+  // A guest can't switch it off, so the way to do that is not for them.
+  announce(translate(filesExtras().guest ? 'browserProfiles.notInGuest' : 'filesGuide.readOnlyOn'));
   return true;
 }

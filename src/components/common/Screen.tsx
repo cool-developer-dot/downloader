@@ -51,6 +51,7 @@ export const Screen = memo(function Screen({
               onRefresh={onRefresh}
               tintColor={theme.colors.primary}
               colors={[theme.colors.primary]}
+              progressBackgroundColor={theme.colors.card}
               accessibilityLabel={t('common.refreshA11y')}
             />
           ) : undefined

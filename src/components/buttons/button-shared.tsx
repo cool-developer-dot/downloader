@@ -33,11 +33,11 @@ export function ButtonContent({
   const metrics = buttonMetrics[size];
 
   return (
-    <Box row center gap={metrics.gap}>
+    <Box row rtlRow center gap={metrics.gap}>
       {loading ? <Loader size="small" color={textColor} /> : null}
       {!loading && leftIcon ? <Icon name={leftIcon} size={iconSize} color={iconColor} /> : null}
       {title ? (
-        <Text variant="button" style={{ color: textColor }}>
+        <Text variant="button" style={{ color: textColor, textAlign: 'center', flexShrink: 1 }}>
           {title}
         </Text>
       ) : null}

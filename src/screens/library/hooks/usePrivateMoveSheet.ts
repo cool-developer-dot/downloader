@@ -20,6 +20,7 @@ export function usePrivateMoveSheet() {
             {
               id: 'move-to-private',
               label: t('privateVault.moveAction'),
+              icon: 'lock-outline',
               onPress: () => {
                 close();
                 void request(id);

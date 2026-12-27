@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { Icon } from '@/components/base/Icon';
 import { Text } from '@/components/base/Text';
 import { useTheme } from '@/hooks/use-theme';
-import { useTranslation } from '@/localization';
+import { useRtl, useTranslation } from '@/localization';
 import { withAlpha } from '@/theme/colors';
 
 export type AppLockDataLossWarningProps = {
@@ -22,6 +22,7 @@ export const AppLockDataLossWarning = memo(function AppLockDataLossWarning({
   testID = 'app-lock-data-loss-warning',
 }: AppLockDataLossWarningProps) {
   const theme = useTheme();
+  const rtl = useRtl();
   const { t } = useTranslation();
   const warning = theme.colors.warning;
 
@@ -36,7 +37,7 @@ export const AppLockDataLossWarning = memo(function AppLockDataLossWarning({
           : `${t('appLock.dataLossWarningTitle')}. ${t('appLock.dataLossWarningBody')} ${t('appLock.dataLossWarningReinstall')}`
       }
       style={{
-        flexDirection: 'row',
+        flexDirection: rtl.rowDirection,
         gap: 12,
         padding: compact ? 12 : 16,
         borderRadius: 12,

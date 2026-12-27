@@ -3,17 +3,30 @@
 import { File, FileMode } from 'expo-file-system';
 import { useEffect, useState } from 'react';
 
+import { throughSystemDownloadCopy } from '@/files/system-downloads/system-downloads';
+import { knownDeviceVideo } from '../device-media';
 import { resolvePlaybackSource } from '../resolve-playback-source';
 import { ensurePlaybackSourceRuntime } from '../resolve-playback-source.runtime';
 import { readFileTags, type FileTags } from './media-tags-reader';
 
 const cache = new Map<string, Promise<FileTags | null>>();
 
+/** A file the browser downloaded can only be read through a copy: one bigger than this (an audiobook) isn't copied. */
+const MAX_COPY_BYTES = 150 * 1024 * 1024;
+
 async function read(mediaId: string): Promise<FileTags | null> {
   ensurePlaybackSourceRuntime();
   const { uri } = await resolvePlaybackSource(mediaId);
   if (/^https?:/i.test(uri)) return null;
-  const file = new File(uri);
+  const downloadId = /^device:sysdl-(.+)$/.exec(mediaId)?.[1];
+  if (downloadId) {
+    if ((knownDeviceVideo(mediaId)?.sizeBytes ?? 0) > MAX_COPY_BYTES) return null;
+    return throughSystemDownloadCopy(`sysdl:${downloadId}`, tagsIn);
+  }
+  return tagsIn(new File(uri));
+}
+
+function tagsIn(file: File): FileTags {
   const handle = file.open(FileMode.ReadOnly);
   try {
     return readFileTags({

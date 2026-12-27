@@ -151,6 +151,10 @@ export const mmkvKeys = {
   // Placement guide, screens 26–29 and 56–60
   /** The files made in VidoraX itself (copies, archives, unpacked and edited files), kept in `my-files/`. */
   filesLocal: 'vidorax.files.local.v1',
+  /** The last listing of the files the browser saved to Android's Downloads. */
+  filesSystemDownloads: 'vidorax.files.systemDownloads.v1',
+  /** Artist, album and genre of the songs the browser downloaded: each is read through a copy, so only once. */
+  musicTagsRead: 'vidorax.player.musicTagsRead.v1',
   /** What was copied, moved, deleted… (#957) and when each file was opened (#958). */
   filesHistory: 'vidorax.files.history.v1',
   /** The Files screens' other choices: home folder, folder tabs, per-folder view, columns, archives, searches… */

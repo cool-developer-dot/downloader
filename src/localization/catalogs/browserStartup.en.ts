@@ -50,7 +50,7 @@ export const browserStartupEn = {
   background: 'Start page background',
   backgroundHint: 'A dark layer keeps the start page’s text readable',
   backgroundTheme: 'Theme',
-  backgroundColor: 'Colour',
+  backgroundColor: 'Color',
   backgroundGradient: 'Gradient',
   backgroundPhoto: 'Photo',
   backgroundChoosePhoto: 'Choose a photo',

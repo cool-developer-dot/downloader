@@ -46,7 +46,7 @@ export const LibraryCopy = memo(function LibraryCopy({ opacity, translateY }: Li
           { fontFamily: fontFamilies.body, color: surfaces.subtitle },
         ]}
         maxFontSizeMultiplier={LIBRARY_LAYOUT.maxFontMultiplier}
-        numberOfLines={2}>
+        numberOfLines={3}>
         {t('onboarding.librarySubtitle')}
       </Text>
     </Animated.View>

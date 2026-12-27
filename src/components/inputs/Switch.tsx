@@ -1,12 +1,7 @@
-import { memo, useCallback, useMemo } from 'react';
-import {
-  Switch as RNSwitch,
-  View,
-  type StyleProp,
-  type ViewStyle,
-} from 'react-native';
+import { memo, useCallback } from 'react';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { useTheme } from '@/hooks/use-theme';
+import { DsToggle } from '@/design/DsToggle';
 
 export type SwitchProps = {
   value: boolean;
@@ -18,10 +13,7 @@ export type SwitchProps = {
   testID?: string;
 };
 
-/**
- * Premium boolean switch aligned to VidoraX theme tokens.
- * Native Switch owns the gesture — do not wrap it in Pressable.
- */
+/** A setting's switch: the design's toggle, the same one every guide screen has. */
 export const Switch = memo(function Switch({
   value,
   onValueChange,
@@ -31,52 +23,24 @@ export const Switch = memo(function Switch({
   style,
   testID,
 }: SwitchProps) {
-  const theme = useTheme();
-
   const handleValueChange = useCallback(
     (next: boolean) => {
-      if (disabled || next === value) {
-        return;
+      if (!disabled && next !== value) {
+        onValueChange(next);
       }
-      onValueChange(next);
     },
     [disabled, onValueChange, value],
   );
 
-  const trackColor = useMemo(
-    () => ({
-      false: theme.colors.switchOff,
-      true: theme.colors.primary,
-    }),
-    [theme.colors.switchOff, theme.colors.primary],
-  );
-
   return (
-    <View
-      pointerEvents="box-none"
-      style={[
-        {
-          minWidth: 44,
-          minHeight: 44,
-          alignItems: 'center',
-          justifyContent: 'center',
-          opacity: disabled ? theme.opacity.disabled : 1,
-        },
-        style,
-      ]}
-      testID={testID}>
-      <RNSwitch
+    <View pointerEvents="box-none" style={[{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }, style]}>
+      <DsToggle
         value={value}
         onValueChange={handleValueChange}
         disabled={disabled}
-        trackColor={trackColor}
-        thumbColor={theme.colors.white}
-        ios_backgroundColor={theme.colors.switchOff}
-        accessibilityRole="switch"
         accessibilityLabel={accessibilityLabel}
         accessibilityHint={accessibilityHint}
-        accessibilityState={{ checked: value, disabled }}
-        style={{ transform: [{ scaleX: 0.96 }, { scaleY: 0.96 }] }}
+        testID={testID}
       />
     </View>
   );

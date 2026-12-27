@@ -103,7 +103,7 @@ export const QueueActiveRow = memo(function QueueActiveRow({
         borderBottomColor: downloadsTokens.cardBorder,
       }}>
       <Box gap={8}>
-        <Box row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+        <Box row rtlRow style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <Box style={{ flex: 1, paddingRight: 12 }} gap={4}>
             <Text variant="label" numberOfLines={2}>
               {title}
@@ -135,7 +135,7 @@ export const QueueActiveRow = memo(function QueueActiveRow({
               </Text>
             ) : null}
           </Box>
-          <Box row gap={4} style={{ alignItems: 'center' }}>
+          <Box row rtlRow gap={4} style={{ alignItems: 'center' }}>
             {runtime.canPause ? (
               <IconButton
                 icon="pause"

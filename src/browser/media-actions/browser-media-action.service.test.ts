@@ -66,6 +66,38 @@ describe('protected playback withdraws a standing offer (Phase 11B)', () => {
   });
 });
 
+describe('a page\'s own stream and the blob player that plays it', () => {
+  const MANIFEST = 'https://cdn.example.org/v/film.mpd';
+
+  function offerManifest(): void {
+    browserMediaActionService.setVerified({
+      pageUrl: PAGE,
+      media: { id: `media:${MANIFEST}` } as unknown as BrowserMediaVerifiedHandoff['media'],
+      analysis: { platform: 'generic' } as unknown as BrowserMediaVerifiedHandoff['analysis'],
+      requestContext: { authMode: 'PUBLIC' } as unknown as BrowserMediaVerifiedHandoff['requestContext'],
+      mediaUrl: MANIFEST,
+    });
+  }
+
+  test('the offer takes the player\'s identity, so that player never withdraws it', () => {
+    offerManifest();
+    assert.equal(browserMediaActionService.adoptBlobPlayer('v1:blob', PAGE), true);
+    assert.equal(browserMediaActionService.invalidateStaleSocialOffer('v1:blob', 'STRONG'), false);
+    assert.equal(browserMediaActionService.getState().status, 'verified');
+    assert.equal(browserMediaActionService.getState().mediaUrl, MANIFEST);
+  });
+
+  test('another player, a player whose file is known, or another page is still another video', () => {
+    offerManifest();
+    assert.equal(browserMediaActionService.adoptBlobPlayer('v1:cdn.example.org/v/other.mp4', PAGE), false);
+    assert.equal(browserMediaActionService.adoptBlobPlayer('v1:blob', 'https://news.example.org/story/43'), false);
+    assert.equal(browserMediaActionService.adoptBlobPlayer('v1:blob', PAGE), true);
+    assert.equal(browserMediaActionService.adoptBlobPlayer('v2:blob', PAGE), false);
+    assert.equal(browserMediaActionService.invalidateStaleSocialOffer('v2:blob', 'STRONG'), true);
+    assert.equal(browserMediaActionService.getState().status, 'idle');
+  });
+});
+
 describe('a download that needs a fresh link gives its video back to the page', () => {
   const FIRST_LINK = 'https://cdn.example.org/v/clip.mp4?exp=1&sig=aa';
   const FRESH_LINK = 'https://cdn.example.org/v/clip.mp4?exp=2&sig=bb';

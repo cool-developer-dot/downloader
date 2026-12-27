@@ -26,7 +26,7 @@ export const NextEpisodeCard = memo(function NextEpisodeCard({
   onPlayNow,
   onCancel,
 }: NextEpisodeCardProps) {
-  const { t } = useTranslation();
+  const { t, rtl } = useTranslation();
   if (!visible) {
     return null;
   }
@@ -38,7 +38,7 @@ export const NextEpisodeCard = memo(function NextEpisodeCard({
       <DsText variant="rowSub" color="rgba(255,255,255,0.8)" testID="player-next-episode-countdown">
         {t('videoPlayer.nextEpisodeIn', { seconds: secondsLeft })}
       </DsText>
-      <View style={styles.buttons}>
+      <View style={[styles.buttons, { flexDirection: rtl.rowDirection }]}>
         <DsButton label={t('videoPlayer.nextEpisodePlayNow')} flex onPress={onPlayNow} testID="player-next-episode-play" />
         <DsButton
           label={t('videoPlayer.nextEpisodeCancel')}

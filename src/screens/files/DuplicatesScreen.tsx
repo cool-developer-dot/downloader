@@ -7,8 +7,8 @@ import type { FileEntry } from '@/files/api';
 import { requestDelete } from '@/files/trash/useDeleteWithUndo';
 import { duplicatesToDelete, initialDuplicateSelection, keptCopy, toggleDuplicate } from '@/files/ui/duplicates-view';
 import { fileBytes, fileLabel } from '@/files/ui/file-fields';
+import { findDuplicates } from '@/files/cleanup/find-duplicates';
 import { findSimilarImages } from '@/files/cleanup/similar-images';
-import { findDuplicates } from '@/files/ui/cleanup-port';
 import { intlLocaleForLanguage, useTranslation } from '@/localization';
 import { navigation } from '@/navigation';
 
@@ -86,9 +86,11 @@ export const DuplicatesScreen = memo(function DuplicatesScreen() {
       if (row.kind === 'group') {
         const first = row.group.items[0];
         return (
-          <DsSectionLabel>
-            {similar ? t('filesGuide.similarGroup', { count: row.group.items.length }) : t('fileManager.duplicatesGroup', { count: row.group.items.length, size: formatFileBytes(first ? fileBytes(first) : 0) ?? '0 B' })}
-          </DsSectionLabel>
+          <View style={{ paddingTop: 14, paddingBottom: 6 }}>
+            <DsSectionLabel>
+              {similar ? t('filesGuide.similarGroup', { count: row.group.items.length }) : t('fileManager.duplicatesGroup', { count: row.group.items.length, size: formatFileBytes(first ? fileBytes(first) : 0) ?? '0 B' })}
+            </DsSectionLabel>
+          </View>
         );
       }
       const on = selected.has(row.item.id);

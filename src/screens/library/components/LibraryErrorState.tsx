@@ -33,6 +33,7 @@ export const LibraryErrorState = memo(function LibraryErrorState({
           onRefresh={onRetry}
           tintColor={theme.colors.primary}
           colors={[theme.colors.primary]}
+          progressBackgroundColor={theme.colors.card}
           accessibilityLabel={t('library.retryLoadA11y')}
         />
       }>

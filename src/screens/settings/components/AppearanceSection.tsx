@@ -166,6 +166,10 @@ export const AppearanceSection = memo(function AppearanceSection({
               testID={`${testID}-theme-${mode}`}
             />
           ))}
+          {/* Fills the last row, so a theme alone in it stays as wide as the others. */}
+          {THEME_PREFERENCES.slice(0, (3 - (THEME_PREFERENCES.length % 3)) % 3).map((mode) => (
+            <View key={`gap-${mode}`} style={{ width: '31%', flexGrow: 1 }} />
+          ))}
         </View>
       </View>
       {children}

@@ -61,6 +61,7 @@ export const SettingsSection = memo(function SettingsSection({
               variant="subtitle"
               accessibilityRole="header"
               style={{
+                flex: 1,
                 letterSpacing: -0.2,
                 color: settingsTokens.textPrimary,
               }}>

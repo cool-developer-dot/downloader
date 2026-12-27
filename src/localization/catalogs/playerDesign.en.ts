@@ -43,7 +43,7 @@ export const playerDesignEn = {
   subtitlesTitle: 'Subtitles',
   styleTitle: 'Style',
   styleLine: 'Size · Font · Position · Outline/Background · Encoding',
-  swatchA11y: 'Subtitle colour: {color}',
+  swatchA11y: 'Subtitle color: {color}',
   styleA11y: 'Subtitle style: size, font, position, outline and background',
   audioSub: 'Equalizer',
   eqChartA11y: 'Equalizer bands. Opens every band, the effects and the sound settings',
@@ -103,7 +103,7 @@ export const playerDesignEn = {
   rowEditReorder: 'Edit · Reorder',
   rowEditReorderSub: 'Rename a playlist, reorder or remove its videos',
   rowImportExport: 'Import / Export',
-  rowImportExportSub: 'Import an M3U file; export from a playlist’s ⋮',
+  rowImportExportSub: 'As an M3U file',
   pickPlaylist: 'Which playlist?',
   // 54 · Convert & compress
   convertTitle: 'Convert & compress',

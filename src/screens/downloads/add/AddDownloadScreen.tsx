@@ -1,5 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { DsButton, DsButtonRow, DsSearchField, DsText, ds } from '@/design';
@@ -9,7 +9,7 @@ import { formatFileSize } from '@/media-detection/utils';
 import { navigation, routePaths } from '@/navigation';
 import { batchAddPrefill, pickLinksFile } from '@/screens/batch-add';
 import { HeadersModal } from '@/screens/downloads/extras/network/HeadersModal';
-import { useQualitySelectionContext } from '@/screens/downloads/quality';
+import { registerQualitySelectionDownloadListener, useQualitySelectionContext } from '@/screens/downloads/quality';
 import { selectClipboardMonitor, selectConfirmBeforeStart, useSettingsStore } from '@/store/settings';
 
 import { announce, scanLinkFromQr } from './add-download-actions';
@@ -26,6 +26,9 @@ export const AddDownloadScreen = memo(function AddDownloadScreen() {
   const [link, setLink] = useState('');
   const [headersOpen, setHeadersOpen] = useState(false);
   const { info, sheet } = useGuideInfo();
+
+  // Its download has started (or is already there): the field is ready for the next link.
+  useEffect(() => registerQualitySelectionDownloadListener(() => setLink('')), []);
 
   // The quality selection context checks the link and shows the sheet.
   const submit = useCallback(() => {

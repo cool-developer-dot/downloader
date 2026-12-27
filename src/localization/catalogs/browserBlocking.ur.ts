@@ -54,6 +54,7 @@ export const browserBlockingUr: CatalogStrings<typeof browserBlockingEn> = {
   siteCount: '{count}',
   blockedOnPage: 'اس صفحے پر بلاک',
   blockedOnPageCount: '{count} اشتہار اور ٹریکر',
+  blockedOnPageCountOne: '{count} اشتہار یا ٹریکر',
   blockedOnPageNone: 'کوئی نہیں',
   allowAdsHere: 'اس سائٹ پر اشتہار کی اجازت دیں',
   allowAdsHereHint: 'اس سائٹ پر اشتہار اور ٹریکر لوڈ ہوتے ہیں',

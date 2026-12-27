@@ -3,7 +3,7 @@ import { View } from 'react-native';
 
 import { DsText } from '@/design';
 import { useTranslation } from '@/localization';
-import { useDownloadsStore } from '@/store/downloads';
+import { selectDownloadRow, useDownloadsStore } from '@/store/downloads';
 import { useSettingsStore } from '@/store/settings';
 
 import { useDownloadProgressDetails } from '../hooks/useDownloadProgressDetails';
@@ -22,7 +22,7 @@ export const DownloadCardStats = memo(function DownloadCardStats({ id, testID }:
   const remainingOn = useSettingsStore((state) => state.cardRemaining);
   const elapsedOn = useSettingsStore((state) => state.cardElapsed);
   const graphOn = useSettingsStore((state) => state.cardGraph);
-  const running = useDownloadsStore((state) => state.itemsById[id]?.status === 'DOWNLOADING');
+  const running = useDownloadsStore((state) => selectDownloadRow(state, id)?.status === 'DOWNLOADING');
   const speed = useDownloadsStore((state) => formatTransferSpeed(state.transferById[id]?.bytesPerSecond ?? null));
   const details = useDownloadProgressDetails(id);
 
@@ -32,7 +32,7 @@ export const DownloadCardStats = memo(function DownloadCardStats({ id, testID }:
     remainingOn && details.remaining ? t('guideNotes.cardRemaining', { size: details.remaining }) : null,
     elapsedOn && details.elapsed ? t('guideNotes.cardElapsed', { time: details.elapsed }) : null,
   ]
-    .filter(Boolean)
+    .flatMap((part) => (part ? [part.replaceAll(' ', '\u00a0')] : [])) // one that doesn't fit moves down whole
     .join(' · ');
   const graph = graphOn ? details.graph : null;
   if (!line && !graph) return null;

@@ -90,7 +90,7 @@ export const ProfileSwitcherHost = memo(function ProfileSwitcherHost() {
             ? `${t('browserProfiles.startGuestMessage')} ${t('browserProfiles.startGuestLockNote')}`
             : t('browserProfiles.startGuestMessage')
         }
-        confirmLabel={t('browserProfiles.startGuest')}
+        confirmLabel={t('browserProfiles.startGuestConfirm')}
         cancelLabel={t('common.cancel')}
         onConfirm={() => {
           setConfirmGuest(false);

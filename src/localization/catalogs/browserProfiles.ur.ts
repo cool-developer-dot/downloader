@@ -34,6 +34,7 @@ export const browserProfilesUr: CatalogStrings<typeof browserProfilesEn> = {
   guestMode: 'مہمان موڈ',
   guestModeHint: 'کسی اور کو براؤز کرنے دیں۔ ان کا کچھ بھی محفوظ نہیں ہوتا، اور وہ آپ کے ٹیب، ہسٹری یا سائن اِن نہیں دیکھ سکتے۔',
   startGuest: 'مہمان موڈ شروع کریں',
+  startGuestConfirm: 'شروع کریں',
   startGuestTitle: 'مہمان موڈ شروع کریں؟',
   startGuestMessage:
     'براؤزر خالی کھلے گا۔ مہمان موڈ ختم ہونے پر اس کا سب کچھ حذف ہو جائے گا۔ آپ کے ڈاؤن لوڈز اور لائبریری ایپ میں رہیں گے۔',

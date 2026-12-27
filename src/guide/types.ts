@@ -1,12 +1,14 @@
 import type { TranslationKey } from '@/localization';
 
-import type { NOT_BUILT } from './not-built';
+import type { DRAWN_ONCE, NOT_BUILT } from './not-built';
 import type { GUIDE_SCREENS, GuideControl, GuideDraw } from './placement';
 
 export type GuideScreenId = keyof typeof GUIDE_SCREENS;
 type Screen<N extends GuideScreenId> = (typeof GUIDE_SCREENS)[N];
 type ItemOf<N extends GuideScreenId> = Screen<N>['top'][number] | Screen<N>['groups'][number]['items'][number];
-type NotBuiltOn<N extends GuideScreenId> = N extends keyof typeof NOT_BUILT ? ((typeof NOT_BUILT)[N] extends readonly (infer I)[] ? I : never) : never;
+type NotBuiltOn<N extends GuideScreenId> =
+  | (N extends keyof typeof NOT_BUILT ? ((typeof NOT_BUILT)[N] extends readonly (infer I)[] ? I : never) : never)
+  | (N extends keyof typeof DRAWN_ONCE ? ((typeof DRAWN_ONCE)[N] extends readonly (infer I)[] ? I : never) : never);
 
 /** A button, a chip or a row: something that happens or opens when tapped. */
 export type GuidePress = {
@@ -36,7 +38,7 @@ export type GuideBinding = GuidePress | GuideToggle;
 type BindingFor<C extends GuideControl> = C extends 'toggle' ? GuideToggle : GuidePress;
 
 /**
- * What a screen hands to `GuideScreen`: one entry for every feature the guide puts on screen N (less `NOT_BUILT`), each
+ * What a screen hands to `GuideScreen`: one entry for every feature the guide puts on screen N (less `NOT_BUILT` and `DRAWN_ONCE`), each
  * of the kind the guide gives it. A missing, extra or wrong-kind entry does not compile.
  */
 export type GuideBindings<N extends GuideScreenId> = {

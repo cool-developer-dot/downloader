@@ -15,7 +15,7 @@ function SkeletonSection({ rows }: { rows: number }) {
   const settingsTokens = useSettingsTokens();
   return (
     <View>
-      <Box row center gap={12} mb={12}>
+      <Box row rtlRow center gap={12} mb={12}>
         <Skeleton width={36} height={36} borderRadius={settingsTokens.radius.icon} />
         <Box flex={1} gap={6}>
           <Skeleton width="36%" height={16} />
@@ -36,7 +36,7 @@ function SkeletonSection({ rows }: { rows: number }) {
         ]}>
         {Array.from({ length: rows }, (_, index) => (
           <Box key={`settings-sk-row-${index}`} gap={8} py={14}>
-            <Box row center gap={14}>
+            <Box row rtlRow center gap={14}>
               <Skeleton width={40} height={40} borderRadius={12} />
               <Box flex={1} gap={6}>
                 <Skeleton width="42%" height={14} />

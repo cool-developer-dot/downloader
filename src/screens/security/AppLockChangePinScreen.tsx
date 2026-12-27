@@ -1,8 +1,9 @@
 import { memo, useCallback, useEffect, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { showAppDialog } from '@/components/modals/app-dialog';
 import { Text } from '@/components/base/Text';
 import { Button } from '@/components/buttons/Button';
 import { useTheme } from '@/hooks/use-theme';
@@ -60,16 +61,16 @@ export const AppLockChangePinScreen = memo(function AppLockChangePinScreen() {
     async (confirm: string) => {
       const ok = await changePin(currentPin, newPin, confirm);
       if (ok) {
-        Alert.alert(t('appLock.pinChangedTitle'), t('appLock.pinChangedMessage'), [
-          {
-            text: t('common.ok'),
-            onPress: () => {
-              if (router.canGoBack()) {
-                router.back();
-              }
-            },
-          },
-        ]);
+        await showAppDialog({
+          title: t('appLock.pinChangedTitle'),
+          message: t('appLock.pinChangedMessage'),
+          confirmLabel: t('common.ok'),
+          cancelLabel: null,
+          variant: 'success',
+        });
+        if (router.canGoBack()) {
+          router.back();
+        }
         return;
       }
       if (useAppLockStore.getState().setupError === 'mismatch' && step === 'current') {

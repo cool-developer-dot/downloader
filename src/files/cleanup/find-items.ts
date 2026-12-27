@@ -31,11 +31,25 @@ export function hashDistance(a: string, b: string): number {
   return distance;
 }
 
+/** The most that two average colours (`rrggbb`) may differ, of 255, in red, green or blue. */
+const COLOUR_LIMIT = 32;
+
+/** `shape:colour`, as the picture page makes it: nearly the same shapes, in nearly the same colours. */
+function looksAlike(a: string, b: string, limit: number): boolean {
+  const [shapeA = '', colourA = ''] = a.split(':');
+  const [shapeB = '', colourB = ''] = b.split(':');
+  if (hashDistance(shapeA, shapeB) > limit) return false;
+  return [0, 2, 4].every((at) => {
+    const apart = Math.abs(Number.parseInt(colourA.slice(at, at + 2), 16) - Number.parseInt(colourB.slice(at, at + 2), 16));
+    return !(apart > COLOUR_LIMIT);
+  });
+}
+
 /** Pictures whose hashes are at most `limit` bits apart, in groups of two or more. */
 export function similarGroups<T>(pictures: readonly { hash: string; item: T }[], limit = 6): { hash: string; items: T[] }[] {
   const groups: { hash: string; items: T[] }[] = [];
   for (const { hash, item } of pictures) {
-    const near = groups.find((group) => hashDistance(group.hash, hash) <= limit);
+    const near = groups.find((group) => looksAlike(group.hash, hash, limit));
     if (near) near.items.push(item);
     else groups.push({ hash, items: [item] });
   }

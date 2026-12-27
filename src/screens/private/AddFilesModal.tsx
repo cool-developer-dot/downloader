@@ -11,7 +11,8 @@ import { useLockedNowIds } from '@/files/ui/locked-folders';
 import { useTheme } from '@/hooks/use-theme';
 import { formatFileSize } from '@/media-detection/utils/format';
 import { translatePlural, useTranslation } from '@/localization';
-import { canMoveToPrivate, moveLibraryItemToPrivate } from '@/private-vault/move-to-private.runtime';
+import { galleryRemovalSummaryKey, removeGalleryCopyAfterMove, type GalleryRemovalOutcome } from '@/private-vault/gallery-copy';
+import { canMoveToPrivate, moveLibraryItemToPrivate, removableGalleryCopies } from '@/private-vault/move-to-private.runtime';
 import { vaultSealedLength } from '@/private-vault/vault-format';
 import { usePrivateVaultPrefs } from '@/private-vault/vault-prefs-store';
 
@@ -27,7 +28,8 @@ export type AddFilesModalProps = {
   onMoved: () => void;
 };
 
-type Phase = { kind: 'pick' } | { kind: 'confirm' } | { kind: 'moving'; done: number; total: number };
+/** `gallery`: the Gallery copies of the picked files, by file id — other apps would still show them. */
+type Phase = { kind: 'pick' } | { kind: 'confirm'; gallery: Record<string, string> } | { kind: 'moving'; done: number; total: number };
 
 /**
  * Design 29's "+ Add files" (Files F10): a picker of library files, inside Private (a new screen would lock it), whose
@@ -44,6 +46,7 @@ export const AddFilesModal = memo(function AddFilesModal({ visible, onClose, onM
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const [phase, setPhase] = useState<Phase>({ kind: 'pick' });
   const [understood, setUnderstood] = useState(false);
+  const [removeGallery, setRemoveGallery] = useState(false);
 
   useEffect(() => {
     if (!visible) {
@@ -65,10 +68,13 @@ export const AddFilesModal = memo(function AddFilesModal({ visible, onClose, onM
   const pickedFiles = useMemo(() => (shown ?? []).filter((file) => picked.has(file.id)), [picked, shown]);
   const spaceLabel = formatFileSize(pickedFiles.reduce((sum, file) => sum + vaultSealedLength(fileBytes(file)), 0));
 
+  const galleryCount = phase.kind === 'confirm' ? Object.keys(phase.gallery).length : 0;
+
   const reset = useCallback(() => {
     setPicked(new Set());
     setPhase({ kind: 'pick' });
     setUnderstood(false);
+    setRemoveGallery(false);
     setFiles(null);
   }, []);
 
@@ -87,7 +93,12 @@ export const AddFilesModal = memo(function AddFilesModal({ visible, onClose, onM
     });
   }, []);
 
-  const move = useCallback(async () => {
+  const confirm = useCallback(async () => {
+    const gallery = await removableGalleryCopies(pickedFiles.map((file) => file.id));
+    setPhase({ kind: 'confirm', gallery });
+  }, [pickedFiles]);
+
+  const move = useCallback(async (gallery: Record<string, string>) => {
     const prefs = usePrivateVaultPrefs.getState();
     if (!prefs.dataLossAcknowledged) {
       if (!understood) return;
@@ -95,17 +106,23 @@ export const AddFilesModal = memo(function AddFilesModal({ visible, onClose, onM
     }
     const ids = pickedFiles.map((file) => file.id);
     let moved = 0;
+    const copies: GalleryRemovalOutcome[] = [];
     for (let index = 0; index < ids.length; index += 1) {
       setPhase({ kind: 'moving', done: index + 1, total: ids.length });
       const result = await moveLibraryItemToPrivate(ids[index]!).catch(() => ({ ok: false as const }));
-      if (result.ok) moved += 1;
+      if (!result.ok) continue;
+      moved += 1;
+      const copy = gallery[ids[index]!];
+      if (copy) copies.push(await removeGalleryCopyAfterMove(copy));
     }
     if (moved > 0) announce(translatePlural(moved, addFilesDoneForms, undefined, language));
     if (moved < ids.length) announce(translatePlural(ids.length - moved, addFilesFailedForms, undefined, language));
+    const copiesNote = galleryRemovalSummaryKey(copies);
+    if (copiesNote) announce(t(copiesNote));
     reset();
     onMoved();
     onClose();
-  }, [language, onClose, onMoved, pickedFiles, reset, understood]);
+  }, [language, onClose, onMoved, pickedFiles, reset, t, understood]);
 
   const renderFile = useCallback<ListRenderItem<FileEntry>>(
     ({ item }) => {
@@ -184,7 +201,22 @@ export const AddFilesModal = memo(function AddFilesModal({ visible, onClose, onM
                   <DsText variant="bodyStrong">{pickedFiles.length === 1
                     ? t('fileManager.addFilesConfirmTitleOne')
                     : t('fileManager.addFilesConfirmTitle', { count: pickedFiles.length })}</DsText>
-                  <DsText variant="body">{t('fileManager.addFilesConfirmMessage', { size: spaceLabel ?? '' })}</DsText>
+                  <DsText variant="body">
+                    {pickedFiles.length === 1
+                      ? t('privateVault.moveMessage', { title: fileLabel(pickedFiles[0]!), size: spaceLabel ?? '' })
+                      : t('fileManager.addFilesConfirmMessage', { size: spaceLabel ?? '' })}
+                  </DsText>
+                  {galleryCount > 0 ? (
+                    <View style={{ gap: 10 }}>
+                      <DsText variant="body">{t(galleryCount === 1 ? 'privateVault.moveGalleryNote' : 'privateVault.moveGalleryNoteMany')}</DsText>
+                      <PrivateCheckbox
+                        checked={removeGallery}
+                        onToggle={() => setRemoveGallery((value) => !value)}
+                        label={t(galleryCount === 1 ? 'privateVault.removeGalleryCopy' : 'privateVault.removeGalleryCopyMany')}
+                        testID="private-add-remove-gallery"
+                      />
+                    </View>
+                  ) : null}
                   <DsText variant="body">{t('privateVault.dataLossCompact')}</DsText>
                   {acknowledged ? null : (
                     <PrivateCheckbox
@@ -202,9 +234,9 @@ export const AddFilesModal = memo(function AddFilesModal({ visible, onClose, onM
         <View style={{ paddingHorizontal: ds.space.screenX, paddingVertical: 12, gap: 8 }}>
           {phase.kind === 'pick' ? (
             <DsButton
-              label={t('fileManager.addFilesMove', { count: pickedFiles.length })}
+              label={pickedFiles.length === 0 ? t('fileManager.addFilesTitle') : t('fileManager.addFilesMove', { count: pickedFiles.length })}
               icon="lock"
-              onPress={() => setPhase({ kind: 'confirm' })}
+              onPress={() => void confirm()}
               disabled={pickedFiles.length === 0}
               fullWidth
               testID="private-add-next"
@@ -213,7 +245,7 @@ export const AddFilesModal = memo(function AddFilesModal({ visible, onClose, onM
             <>
               <DsButton
                 label={t('privateVault.moveConfirm')}
-                onPress={() => void move()}
+                onPress={() => void move(removeGallery ? phase.gallery : {})}
                 disabled={!acknowledged && !understood}
                 fullWidth
                 testID="private-add-move"

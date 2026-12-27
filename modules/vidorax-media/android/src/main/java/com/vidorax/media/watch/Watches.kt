@@ -6,6 +6,7 @@ import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
+import com.vidorax.media.analyze.BrowserIdentity
 import com.vidorax.media.engine.DownloadEngineProvider
 import com.vidorax.media.net.HttpClient
 import kotlinx.coroutines.CoroutineScope
@@ -31,13 +32,16 @@ object Watches {
       storeInstance ?: WatchStore(WatchStore.Storage.preferences(context)).also { storeInstance = it }
     }
 
+  /** Asks as the browser does: many sites (Wikipedia among them) refuse a request that does not name a browser. */
+  private fun checker(app: Context) = LinkChecker(HttpClient.create(defaultUserAgent = { BrowserIdentity.userAgent(app) }))
+
   internal fun runner(context: Context): WatchRunner =
     runnerInstance ?: synchronized(this) {
       runnerInstance ?: run {
         val app = context.applicationContext
         WatchRunner(
           store = store(app),
-          checker = LinkChecker(HttpClient.create()),
+          checker = checker(app),
           enqueue = { request -> DownloadEngineProvider.get(app).enqueueUnique(request) },
           rules = { BulkRules.load(app) },
           notify = { link, what -> WatchNotifications.post(app, link, what) },
@@ -53,7 +57,7 @@ object Watches {
    * changes count. Returns the link as JSON, or an error code: `full` (100 links), `unreachable` (no answer, or not found).
    */
   suspend fun add(context: Context, url: String, kind: String?, intervalHours: Int, autoDownload: Boolean): String {
-    val first = LinkChecker(HttpClient.create()).check(url, WatchKind.fromWire(kind))
+    val first = checker(context.applicationContext).check(url, WatchKind.fromWire(kind))
     if (first.status != "ok") return "unreachable"
     val resolvedKind = WatchKind.fromWire(kind) ?: first.kind ?: WatchKind.PAGE
     val now = System.currentTimeMillis()

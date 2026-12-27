@@ -12,6 +12,7 @@ import { createDeleteDoor } from '@/files/ui/delete-door';
 import { isConfirmBeforeDeleteOn } from '@/files/ui/files-view-settings';
 import { deleteItems, getBinSettings, restoreFromBin } from '@/files/ui/trash-port';
 import { createUndoSnackbar } from '@/files/ui/undo-snackbar';
+import { stoppedByReadOnly } from '@/screens/files/announce';
 import { createStore } from '@/store/shared/create-store';
 
 export type DeleteSource = Parameters<typeof deleteItems>[1]['source'];
@@ -63,8 +64,12 @@ export async function undoDelete(batchId: number): Promise<number> {
   return ids.length;
 }
 
-/** Asks first when Confirm before delete is on; otherwise deletes at once. */
+/**
+ * Asks first when Confirm before delete is on; otherwise deletes at once. In read-only and guest mode nothing is deleted,
+ * whichever screen asks (Duplicates and Clean downloads had no check of their own).
+ */
 export function requestDelete(request: DeleteRequest): void {
+  if (stoppedByReadOnly()) return;
   door.request(request);
 }
 

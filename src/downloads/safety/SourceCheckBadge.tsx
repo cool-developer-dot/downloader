@@ -6,7 +6,7 @@ import { Icon, type IconName } from '@/components/base/Icon';
 import { Pressable } from '@/components/base/Pressable';
 import { Text } from '@/components/base/Text';
 import { useTheme } from '@/hooks/use-theme';
-import { useTranslation } from '@/localization';
+import { useRtl, useTranslation } from '@/localization';
 import type { TranslationKey } from '@/localization/types';
 
 import { redirectsFor } from './probe-observations';
@@ -42,6 +42,7 @@ export type SourceCheckBadgeProps = {
  */
 export const SourceCheckBadge = memo(function SourceCheckBadge({ urls, testID = 'source-check-badge' }: SourceCheckBadgeProps) {
   const theme = useTheme();
+  const rtl = useRtl();
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const key = urls.join('\n');
@@ -70,7 +71,7 @@ export const SourceCheckBadge = memo(function SourceCheckBadge({ urls, testID = 
         testID={`${testID}-${result.level}`}
         style={{
           alignSelf: 'flex-start',
-          flexDirection: 'row',
+          flexDirection: rtl.rowDirection,
           alignItems: 'center',
           gap: 6,
           minHeight: 32,

@@ -9,7 +9,9 @@ import { DsButton, DsButtonRow, DsCard, DsHeader, DsRowGroup, DsScreen, DsText }
 import { useTranslation } from '@/localization';
 import { navigation } from '@/navigation';
 import { playPlaylist } from '@/playlists/play-playlist';
+import { describeMediaForPlaylist } from '@/playlists/playlist-library';
 import {
+  addToPlaylist,
   announcePlaylist,
   deletePlaylistAfterConfirm,
   exportPlaylist,
@@ -18,6 +20,7 @@ import {
   renamePlaylistTo,
 } from '@/playlists/playlists-service';
 import { usePlaylistDetail } from '@/playlists/use-playlists';
+import { PickMediaSheet } from '@/screens/player-guide/PickMediaSheet';
 
 import { PlaylistEntryRow } from './components/PlaylistEntryRow';
 import { PlaylistNameModal } from './components/PlaylistNameModal';
@@ -58,10 +61,12 @@ export const PlaylistScreen = memo(function PlaylistScreen() {
   const { status, playlist, entries } = usePlaylistDetail(id, focusKey);
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const inPlaylist = useMemo(() => new Set(entries.map((entry) => entry.mediaId)), [entries]);
 
   const playableCount = entries.filter((entry) => entry.playable).length;
   const missingCount = entries.length - playableCount;
-  const subtitle = playlist
+  const subtitle = playlist && entries.length > 0
     ? [tp('plurals.videosOther', entries.length), missingCount > 0 ? t('playlists.missingCount', { count: missingCount }) : null]
         .filter(Boolean)
         .join(' · ')
@@ -103,6 +108,7 @@ export const PlaylistScreen = memo(function PlaylistScreen() {
   const menuActions = useMemo<ActionSheetItem[]>(() => {
     if (!playlist) return [];
     return [
+      { id: 'add', label: t('playlists.addToPlaylist'), icon: 'plus', onPress: () => setAdding(true) },
       { id: 'rename', label: t('common.rename'), icon: 'pencil', onPress: () => setRenaming(true) },
       {
         id: 'export',
@@ -160,6 +166,11 @@ export const PlaylistScreen = memo(function PlaylistScreen() {
         <DsCard>
           <DsText variant="body">{t('playlists.loadFailed')}</DsText>
         </DsCard>
+      ) : entries.length === 0 ? (
+        <DsCard style={{ gap: 12 }}>
+          <DsText variant="body">{tp('plurals.videosOther', 0)}</DsText>
+          <DsButton label={t('playlists.addToPlaylist')} icon="plus" onPress={() => setAdding(true)} testID="playlist-add" />
+        </DsCard>
       ) : (
         <>
           <DsButtonRow>
@@ -181,27 +192,20 @@ export const PlaylistScreen = memo(function PlaylistScreen() {
               testID="playlist-shuffle"
             />
           </DsButtonRow>
-          {entries.length === 0 ? (
-            <DsCard style={{ gap: 4 }}>
-              <DsText variant="body">{tp('plurals.videosOther', 0)}</DsText>
-              <DsText variant="rowSub">{t('playlists.emptyBody')}</DsText>
-            </DsCard>
-          ) : (
-            <DsRowGroup testID="playlist-entries">
-              {entries.map((entry, index) => (
-                <PlaylistEntryRow
-                  key={entry.mediaId}
-                  entry={entry}
-                  isFirst={index === 0}
-                  isLast={index === entries.length - 1}
-                  onPlay={onPlayFrom}
-                  onMove={onMove}
-                  onRemove={onRemove}
-                  testID={`playlist-entry-${index}`}
-                />
-              ))}
-            </DsRowGroup>
-          )}
+          <DsRowGroup testID="playlist-entries">
+            {entries.map((entry, index) => (
+              <PlaylistEntryRow
+                key={entry.mediaId}
+                entry={entry}
+                isFirst={index === 0}
+                isLast={index === entries.length - 1}
+                onPlay={onPlayFrom}
+                onMove={onMove}
+                onRemove={onRemove}
+                testID={`playlist-entry-${index}`}
+              />
+            ))}
+          </DsRowGroup>
         </>
       )}
 
@@ -211,6 +215,16 @@ export const PlaylistScreen = memo(function PlaylistScreen() {
         title={playlist?.name}
         actions={menuActions}
         testID="playlist-menu-sheet"
+      />
+      <PickMediaSheet
+        title={adding && playlist ? t('playlists.addToPlaylist') : null}
+        kind="any"
+        picked={inPlaylist}
+        onPick={(item) => {
+          if (!playlist) return;
+          void describeMediaForPlaylist(item.id, item.title || item.fileName).then((input) => addToPlaylist(playlist, [input]));
+        }}
+        onClose={() => setAdding(false)}
       />
       <PlaylistNameModal
         visible={renaming && playlist != null}

@@ -6,6 +6,7 @@ import { batchAddPrefill } from '@/screens/batch-add/batch-add-prefill';
 
 import { MAX_BATCH_LINKS } from './link-intake';
 import {
+  buildPageImagesScript,
   buildPageLinkGrabberScript,
   grabPageLinks,
   PAGE_LINKS_MAX_RAW,
@@ -179,4 +180,33 @@ describe('batchAddPrefill', () => {
     batchAddPrefill.set('   ');
     assert.equal(batchAddPrefill.take(), null);
   });
+});
+
+test('Download Images finds pictures the page has not loaded yet, and leaves icons out', () => {
+  const image = (src: string, natural: number, attrs: Record<string, string> = {}, box = 0) => ({
+    src,
+    currentSrc: natural > 0 ? src : '',
+    naturalWidth: natural,
+    naturalHeight: natural,
+    getAttribute: (name: string) => attrs[name] ?? null,
+    getBoundingClientRect: () => ({ width: box, height: box }),
+  });
+  const images = [
+    image('https://site.example/shown.jpg', 640),
+    image('https://site.example/icon.png', 20, { width: '20', height: '20' }),
+    // loading="lazy", further down the page (Wikipedia): no picture yet, but its size is in the page.
+    image('https://site.example/lazy.jpg', 0, { width: '250', height: '188' }),
+    image('https://site.example/lazy-icon.png', 0, { width: '16', height: '16' }),
+    // A small stand-in shown until the page's own script loads the real one.
+    image('https://site.example/blank.gif', 1, { 'data-src': '/real.jpg' }, 300),
+    image('data:image/gif;base64,R0lGOD', 1, { 'data-src': 'http://[bad' }, 300),
+  ];
+  let posted = '';
+  const window = { ReactNativeWebView: { postMessage: (message: string) => (posted = message) } };
+  new Function('window', 'document', 'location', buildPageImagesScript('img-1'))(window, { images }, { href: 'https://site.example/a/' });
+  assert.deepEqual(JSON.parse(posted).payload.links, [
+    'https://site.example/shown.jpg',
+    'https://site.example/lazy.jpg',
+    'https://site.example/real.jpg',
+  ]);
 });

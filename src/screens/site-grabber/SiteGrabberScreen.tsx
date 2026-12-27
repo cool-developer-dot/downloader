@@ -140,9 +140,9 @@ export const SiteGrabberScreen = memo(function SiteGrabberScreen() {
         </Box>
       ) : null}
       {running ? (
-        <Button title={t('siteGrabber.stop')} variant="outline" leftIcon="stop" onPress={stop} testID="site-grabber-stop" />
+        <Button title={t('siteGrabber.stop')} fullWidth variant="outline" leftIcon="stop" onPress={stop} testID="site-grabber-stop" />
       ) : (
-        <Button title={t('siteGrabber.start')} leftIcon="web-sync" disabled={url.trim() === '' || adding !== null} onPress={() => void start()} testID="site-grabber-start" />
+        <Button title={t('siteGrabber.start')} fullWidth leftIcon="web-sync" disabled={url.trim() === '' || adding !== null} onPress={() => void start()} testID="site-grabber-start" />
       )}
 
       {progress ? (

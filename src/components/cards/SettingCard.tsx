@@ -37,7 +37,7 @@ export const SettingCard = memo(function SettingCard({
 
   const content = (
     <Card style={style} testID={testID}>
-      <Box row center gap={12} style={disabled ? { opacity: 0.55 } : undefined}>
+      <Box row rtlRow center gap={12} style={disabled ? { opacity: 0.55 } : undefined}>
         {icon ? <Icon name={icon} size="md" color={disabled ? 'disabled' : 'primary'} /> : null}
         <Box flex={1} gap={4}>
           <Text variant="body" color={disabled ? 'textDisabled' : 'textPrimary'}>

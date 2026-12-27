@@ -1,9 +1,10 @@
 import { memo, useMemo } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 
 import { Pressable } from '@/components/base/Pressable';
 import { Text } from '@/components/base/Text';
 import { useBrowserStore } from '@/browser/stores';
+import { DsRowScroll } from '@/design';
 import { useTheme } from '@/hooks/use-theme';
 import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { useTranslation } from '@/localization';
@@ -40,10 +41,9 @@ export const FormSnippetBar = memo(function FormSnippetBar({ visible }: { visibl
         borderTopWidth: 1,
         borderTopColor: theme.colors.border,
       }}>
-      <ScrollView
-        horizontal
+      <DsRowScroll
         keyboardShouldPersistTaps="always"
-        contentContainerStyle={{ flexDirection: rtl.rowDirection, gap: 8, paddingHorizontal: 8, paddingVertical: 4 }}>
+        contentContainerStyle={{ gap: 8, paddingHorizontal: 8, paddingVertical: 4 }}>
         {snippets.map((text) => (
           <Pressable
             key={text}
@@ -64,7 +64,7 @@ export const FormSnippetBar = memo(function FormSnippetBar({ visible }: { visibl
             </Text>
           </Pressable>
         ))}
-      </ScrollView>
+      </DsRowScroll>
     </View>
   );
 });

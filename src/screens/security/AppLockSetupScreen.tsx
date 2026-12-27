@@ -1,20 +1,22 @@
 import { memo, useCallback, useState } from 'react';
-import { Alert, Pressable, ScrollView, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { showAppDialog } from '@/components/modals/app-dialog';
 import { Icon } from '@/components/base/Icon';
 import { Text } from '@/components/base/Text';
 import { Button } from '@/components/buttons/Button';
 import { useTheme } from '@/hooks/use-theme';
-import { useTranslation } from '@/localization';
+import { useRtl, useTranslation } from '@/localization';
 import {
   AppLockPinInput,
   useAppLockStore,
 } from '@/security/app-lock';
 
 import { AppLockDataLossWarning } from './AppLockDataLossWarning';
+import { RecoveryCodeBox } from './RecoveryCodeBox';
 
 type SetupStep = 'set' | 'confirm' | 'recovery';
 
@@ -30,6 +32,7 @@ function SetupCheckbox({
   testID: string;
 }) {
   const theme = useTheme();
+  const rtl = useRtl();
   return (
     <Pressable
       onPress={onToggle}
@@ -37,7 +40,7 @@ function SetupCheckbox({
       accessibilityState={{ checked }}
       accessibilityLabel={label}
       hitSlop={6}
-      style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}
+      style={{ flexDirection: rtl.rowDirection, alignItems: 'flex-start', gap: 12 }}
       testID={testID}>
       <View
         style={{
@@ -46,7 +49,7 @@ function SetupCheckbox({
           marginTop: 1,
           borderRadius: 4,
           borderWidth: 2,
-          borderColor: checked ? theme.colors.primary : theme.colors.border,
+          borderColor: checked ? theme.colors.primary : theme.colors.textSecondary,
           backgroundColor: checked ? theme.colors.primary : 'transparent',
           alignItems: 'center',
           justifyContent: 'center',
@@ -121,6 +124,8 @@ export const AppLockSetupScreen = memo(function AppLockSetupScreen() {
         return;
       }
       setLocalError(null);
+      // Nothing more to type: the keyboard would cover half the code and its buttons.
+      Keyboard.dismiss();
       setStep('recovery');
     },
     [pin, prepareSetup, t],
@@ -221,24 +226,7 @@ export const AppLockSetupScreen = memo(function AppLockSetupScreen() {
 
       {step === 'recovery' && pendingRecoveryCode ? (
         <View style={{ gap: 20 }}>
-          <View
-            accessible
-            accessibilityLabel={t('appLock.recoveryCodeA11y')}
-            style={{
-              padding: 20,
-              borderRadius: 12,
-              borderWidth: 1,
-              borderColor: theme.colors.border,
-              backgroundColor: theme.colors.surface,
-            }}>
-            <Text
-              variant="subtitle"
-              align="center"
-              style={{ letterSpacing: 1.5 }}
-              testID="app-lock-recovery-code">
-              {pendingRecoveryCode}
-            </Text>
-          </View>
+          <RecoveryCodeBox code={pendingRecoveryCode} testID="app-lock-recovery-code" />
 
           <Button
             title={t('appLock.copyRecoveryCode')}
@@ -299,14 +287,14 @@ export const AppLockSetupScreen = memo(function AppLockSetupScreen() {
         fullWidth
         disabled={isBusy}
         onPress={() => {
-          Alert.alert(t('appLock.cancelSetupTitle'), t('appLock.cancelSetupMessage'), [
-            { text: t('common.no'), style: 'cancel' },
-            {
-              text: t('common.yes'),
-              style: 'destructive',
-              onPress: exit,
-            },
-          ]);
+          void showAppDialog({
+            title: t('appLock.cancelSetupTitle'),
+            message: t('appLock.cancelSetupMessage'),
+            confirmLabel: t('common.yes'),
+            cancelLabel: t('common.no'),
+          }).then((sure) => {
+            if (sure) exit();
+          });
         }}
         testID="app-lock-setup-cancel"
       />

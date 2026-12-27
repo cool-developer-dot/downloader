@@ -1,8 +1,7 @@
 /**
- * F14: the engines behind Hamza's Storage page (F9). Contract (agreed 2026-11-26): findDuplicates, planOneTapClean,
- * runClean, getLowSpaceSettings, setLowSpaceSettings, useLowSpace. Nothing here deletes a library file: duplicates
- * are only found (the screen sends the chosen copies to the bin), and a clean frees cache, temporary files,
- * leftover download parts and bin items whose keep time is over.
+ * F14: the engines behind Hamza's Storage page (F9). Contract (agreed 2026-11-26): planOneTapClean, runClean,
+ * getLowSpaceSettings, setLowSpaceSettings, useLowSpace. Nothing here deletes a library file: a clean frees cache,
+ * temporary files, leftover download parts and bin items whose keep time is over.
  */
 import { useEffect, useState } from 'react';
 import { AppState, Platform } from 'react-native';
@@ -10,18 +9,14 @@ import { persist } from 'zustand/middleware';
 
 import { getVidoraMedia, isVidoraMediaAvailable } from '@modules/vidorax-media';
 
-import { fileIntegrity } from '@/downloads/v2/file-integrity';
 import { activeLegacyIds } from '@/downloads/v2/leftovers-policy';
 import { getV2Engine } from '@/downloads/v2/engine-port';
-import { getLibrary } from '@/library';
 import { clearVidoraXCache, readDeviceStorageSnapshot, scanAppStorageAsync } from '@/storage-manager';
 import { mmkvKeys } from '@/storage/constants';
 import { useDownloadsStore } from '@/store/downloads';
 import { createStore } from '@/store/shared/create-store';
 import { createPersistStorage } from '@/store/shared/persist-storage';
 
-import type { FileEntry } from '../api';
-import { fileTypeOf } from '../engine/file-types';
 import { expiredEntries } from '../trash/bin-model';
 import { useBinStore } from '../trash/bin-store';
 import { purgeExpiredBin } from '../trash/trash-api';
@@ -29,64 +24,13 @@ import {
   buildCleanPlan,
   dayKey,
   DEFAULT_LOW_SPACE,
-  groupsFromHashes,
   lowSpaceDecision,
   normalizeLowSpaceSettings,
-  sizeCandidates,
   type CleanPlan,
   type LowSpaceSettings,
 } from './cleanup-model';
 
-// ---- #819 Find duplicates ----------------------------------------------------------------------------------------
-
-function abortError(): Error {
-  const error = new Error('Duplicate scan cancelled');
-  error.name = 'AbortError';
-  return error;
-}
-
-/**
- * Same-content library items, in groups of two or more (newest copy first). Only files whose size matches another's
- * are hashed (SHA-256, stored by the engine, so a second scan is instant). Trashed items are never included (the
- * library leaves them out), Private files are not in the library. `signal` stops it (rejects with AbortError).
- */
-export async function findDuplicates(opts?: {
-  onProgress?: (done: number, total: number) => void;
-  signal?: AbortSignal;
-}): Promise<{ hash: string; items: FileEntry[] }[]> {
-  const port = fileIntegrity();
-  const { items } = await getLibrary();
-  const present = items.filter((item) => item.localAvailability === 'available');
-  const candidates = sizeCandidates(present).flat();
-  const hashes = new Map<string, string>();
-  opts?.onProgress?.(0, candidates.length);
-  if (!port?.computeChecksum) {
-    return [];
-  }
-  let done = 0;
-  for (const id of candidates) {
-    if (opts?.signal?.aborted) {
-      throw abortError();
-    }
-    const onAbort = () => port.cancelChecksum?.(id);
-    opts?.signal?.addEventListener('abort', onAbort, { once: true });
-    try {
-      const hash = await port.computeChecksum(id).catch(() => null);
-      if (hash) {
-        hashes.set(id, hash);
-      }
-    } finally {
-      opts?.signal?.removeEventListener('abort', onAbort);
-    }
-    if (opts?.signal?.aborted) {
-      throw abortError();
-    }
-    done += 1;
-    opts?.onProgress?.(done, candidates.length);
-  }
-  const entries: FileEntry[] = present.map((item) => ({ ...item, fileType: fileTypeOf(item.mimeType, item.fileName) }));
-  return groupsFromHashes(entries, hashes);
-}
+// #819 Find duplicates: ./find-duplicates.ts, over every file the Files tab lists.
 
 // ---- #853 One-tap clean (with #852's leftover download files) ------------------------------------------------------
 

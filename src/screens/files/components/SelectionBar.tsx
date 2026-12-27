@@ -33,7 +33,13 @@ import { SelectionMoreHost } from './SelectionMoreHost';
 export type SelectedEntry = { kind: 'file'; file: FileEntry } | { kind: 'folder'; folder: FolderEntry };
 
 /** What later packages put in More ⋮ (F5 Rename, F7 Tag, Color and Hide). `done` leaves selection mode and reloads. */
-export type MoreAction = { id: string; label: string; onPress: (entries: readonly SelectedEntry[], done: () => void) => void };
+export type MoreAction = {
+  id: string;
+  label: string;
+  /** Whether it can do anything with this selection; the menu leaves it out when not. */
+  works: (entries: readonly SelectedEntry[]) => boolean;
+  onPress: (entries: readonly SelectedEntry[], done: () => void) => void;
+};
 
 export type SelectionBarProps = {
   entries: readonly SelectedEntry[];
@@ -213,7 +219,7 @@ export const SelectionBar = memo(function SelectionBar({ entries, onDone, moreAc
       [
         // #975 off: Share stays one tap further, in here.
         ...(quickShareBar || !states.share.visible ? [] : [{ id: 'share', label: t('common.share'), onPress: () => void share() }]),
-        ...moreActions.map((more) => ({ id: more.id, label: more.label, onPress: () => more.onPress(entries, onDone) })),
+        ...moreActions.filter((more) => more.works(entries)).map((more) => ({ id: more.id, label: more.label, onPress: () => more.onPress(entries, onDone) })),
       ].map((item) => ({
         ...item,
         onPress: () => {

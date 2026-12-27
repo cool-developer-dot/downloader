@@ -102,9 +102,13 @@ export const DsSearchField = memo(
           placeholderTextColor={theme.colors.textSecondary}
           selectionColor={theme.colors.primary}
           underlineColorAndroid="transparent"
+          autoCapitalize="none"
           {...input}
           style={{
             flex: 1,
+            // As tall as the field: a tap anywhere beside the icons starts typing, not just one on the line of text.
+            alignSelf: 'stretch',
+            textAlignVertical: 'center',
             padding: 0,
             margin: 0,
             fontFamily: nativeFontFamilies.body,

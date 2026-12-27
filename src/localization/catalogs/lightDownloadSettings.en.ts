@@ -17,7 +17,7 @@ export const lightDownloadSettingsEn = {
   userAgent: 'User agent',
   performance: 'Performance',
   maxConcurrent: 'Max simultaneous downloads',
-  behaviour: 'Behaviour',
+  behaviour: 'Behavior',
   autoResume: 'Auto-resume interrupted downloads',
   subtitles: 'Download subtitles',
   subtitleMode: 'Subtitle languages',

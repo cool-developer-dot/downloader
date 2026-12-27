@@ -26,6 +26,7 @@ export function useWithSaveThumbnailAction(
       {
         id: 'save-thumbnail',
         label: t('thumbnailSave.action'),
+        icon: 'image',
         onPress: () => {
           close();
           void save(itemId);

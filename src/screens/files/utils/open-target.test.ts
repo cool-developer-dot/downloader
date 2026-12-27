@@ -21,6 +21,9 @@ describe('Files F1: tapping a file', () => {
     assert.equal(target('image', 'photo.psd'), 'open-with');
     assert.equal(target('doc', 'notes.txt'), 'viewer');
     assert.equal(target('other', 'main.py'), 'viewer');
+    for (const name of ['captions.sbv', 'film.smi', 'cd1.idx', 'paper.tex', 'feed.rss', 'lab.ipynb']) assert.equal(target('doc', name), 'viewer', name);
+    // A contact or a calendar file belongs to the app that keeps them.
+    assert.equal(target('doc', 'ann.vcf'), 'open-with');
     assert.equal(target('doc', 'notes.docx'), 'open-with');
     assert.equal(target('other', 'data.bin'), 'open-with');
     assert.equal(target('archive', 'photos.zip'), 'archive');

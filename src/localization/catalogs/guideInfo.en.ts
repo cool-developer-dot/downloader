@@ -8,7 +8,7 @@ export const guideInfoEn = {
   certificate: 'Open a website first. Then this shows who its certificate belongs to, who issued it and until when it is valid.',
   alwaysOn: 'Always on',
   incognitoNotice: 'A download you start in incognito stays in Downloads after you close incognito. VidoraX tells you so when it starts.',
-  incognitoTheme: 'Incognito tabs always use dark colours, so you can tell them from your normal tabs. This can’t be turned off.',
+  incognitoTheme: 'Incognito tabs always use dark colors, so you can tell them from your normal tabs. This can’t be turned off.',
   incognitoThemeValue: 'Dark',
   phoneManager:
     'VidoraX never stores website passwords. Your phone’s password manager (for example Google Password Manager) fills, checks and saves sign-ins on pages you open in VidoraX. It asks for your fingerprint or PIN itself.',

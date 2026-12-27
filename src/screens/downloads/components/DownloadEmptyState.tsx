@@ -51,6 +51,7 @@ export const DownloadEmptyState = memo(function DownloadEmptyState({
             onRefresh={onRefresh}
             tintColor={theme.colors.primary}
             colors={[theme.colors.primary]}
+            progressBackgroundColor={theme.colors.card}
             accessibilityLabel={t('downloads.refreshListA11y')}
           />
         ) : undefined

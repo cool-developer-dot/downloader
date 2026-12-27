@@ -182,9 +182,23 @@ const DrawScreen = memo(function DrawScreen() {
             </View>
           ) : null}
         </View>
-        <View style={{ flexDirection: rtl.rowDirection, alignItems: 'center', flexWrap: 'wrap', gap: 4, paddingHorizontal: 8 }}>
+        <View style={{ flexDirection: rtl.rowDirection, alignItems: 'center', gap: 4, paddingHorizontal: 8 }}>
           {toolButton('pen', t('browserAnnotate.pen'), () => setTool('pen'), { selected: tool === 'pen', testID: 'draw-pen' })}
           {toolButton('eraser', t('browserAnnotate.eraser'), () => setTool('eraser'), { selected: tool === 'eraser', testID: 'draw-eraser' })}
+          <View style={{ flex: 1 }} />
+          {PEN_SIZES.map((s) => (
+            <Pressable
+              key={s}
+              accessibilityRole="radio"
+              accessibilityLabel={t('browserAnnotate.penSize', { size: s })}
+              accessibilityState={{ checked: size === s }}
+              onPress={() => setSize(s)}
+              style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ width: s + 6, height: s + 6, borderRadius: (s + 6) / 2, backgroundColor: theme.colors.textPrimary, opacity: size === s ? 1 : 0.35 }} />
+            </Pressable>
+          ))}
+        </View>
+        <View style={{ flexDirection: rtl.rowDirection, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8 }}>
           {PEN_COLORS.map((c, i) => (
             <Pressable
               key={c}
@@ -196,18 +210,9 @@ const DrawScreen = memo(function DrawScreen() {
                 setTool('pen');
               }}
               style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
-              <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: c, borderWidth: color === c ? 3 : 1, borderColor: color === c ? theme.colors.primary : theme.colors.border }} />
-            </Pressable>
-          ))}
-          {PEN_SIZES.map((s) => (
-            <Pressable
-              key={s}
-              accessibilityRole="radio"
-              accessibilityLabel={t('browserAnnotate.penSize', { size: s })}
-              accessibilityState={{ checked: size === s }}
-              onPress={() => setSize(s)}
-              style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
-              <View style={{ width: s + 6, height: s + 6, borderRadius: (s + 6) / 2, backgroundColor: theme.colors.textPrimary, opacity: size === s ? 1 : 0.35 }} />
+              <View style={{ padding: 3, borderRadius: 19, borderWidth: 2, borderColor: color === c ? theme.colors.textPrimary : 'transparent' }}>
+                <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: c, borderWidth: 1, borderColor: theme.colors.textDisabled }} />
+              </View>
             </Pressable>
           ))}
         </View>

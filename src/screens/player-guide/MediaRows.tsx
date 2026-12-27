@@ -2,18 +2,21 @@ import { memo, useState } from 'react';
 
 import { DsRow, DsRowGroup, DsText } from '@/design';
 import { useTranslation } from '@/localization';
+import type { PlayableItem } from '@/player/extras/browser-media';
 import { formatPlaybackTime } from '@/player/format-time';
-import type { LibraryItem } from '@modules/vidorax-media/src/VidoraMedia.types';
 
 /** How many show before "Show all": the screen's own controls stay in reach. */
 const SHORT = 6;
 
+/** "MP3": tells two songs of one name apart when the length isn't known. */
+const typeOf = (fileName: string) => /\.([A-Za-z0-9]{1,5})$/.exec(fileName)?.[1]?.toUpperCase();
+
 export type MediaRowsProps = {
-  items: readonly LibraryItem[] | null;
+  items: readonly PlayableItem[] | null;
   empty: string;
-  onPress: (item: LibraryItem) => void;
+  onPress: (item: PlayableItem) => void;
   /** A row's second line; the length by default. */
-  detail?: (item: LibraryItem) => string | undefined;
+  detail?: (item: PlayableItem) => string | undefined;
   icon?: 'music' | 'film';
   testID: string;
 };
@@ -32,7 +35,7 @@ export const MediaRows = memo(function MediaRows({ items, empty, onPress, detail
           key={item.id}
           icon={icon}
           title={item.title || item.fileName}
-          subtitle={detail ? detail(item) : typeof item.durationMs === 'number' ? formatPlaybackTime(item.durationMs / 1000) : undefined}
+          subtitle={detail ? detail(item) : typeof item.durationMs === 'number' ? formatPlaybackTime(item.durationMs / 1000) : typeOf(item.fileName)}
           onPress={() => onPress(item)}
           testID={`${testID}-${item.id}`}
         />

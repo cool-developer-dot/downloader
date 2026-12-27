@@ -151,7 +151,7 @@ export const SupportScreen = memo(function SupportScreen({
   }, []);
 
   return (
-    <SafeAreaScreen testID="support-screen" padded scrollable>
+    <SafeAreaScreen testID="support-screen" padded scrollable contentContainerStyle={{ paddingTop: 0 }}>
       <Box
         gap={24}
         pb={32}

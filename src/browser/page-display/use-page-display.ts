@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { Platform } from 'react-native';
 import type WebView from 'react-native-webview';
 
 import { getVidoraWeb, isVidoraWebAvailable } from '@modules/vidorax-web';
@@ -8,6 +9,7 @@ import { useSettingsStore } from '@/store/settings';
 import { selectThemeMode, useThemeStore } from '@/store/theme';
 import { normalizeThemePreference, resolveThemeMode } from '@/theme/theme-preference';
 
+import { needsPageDarkScript, pageDarkScript } from './page-dark-script';
 import { displayMatrix } from './page-display-filters';
 import { createPageDisplayNative } from './page-display-native';
 import { pageDisplayScript } from './page-display-script';
@@ -36,7 +38,8 @@ function storedDisplayInputs(): { globals: PageDisplayGlobals; sites: SiteDispla
   if (sitesCache.raw !== s.pageDisplaySites) sitesCache = { raw: s.pageDisplaySites, map: parseSiteDisplays(s.pageDisplaySites) };
   let appDark = false;
   try {
-    appDark = resolveThemeMode(normalizeThemePreference(selectThemeMode(useThemeStore.getState()))) === 'dark';
+    // Midnight is a dark theme too.
+    appDark = isDarkThemeMode(resolveThemeMode(normalizeThemePreference(selectThemeMode(useThemeStore.getState()))));
   } catch {
     appDark = false;
   }
@@ -128,7 +131,17 @@ export function usePageDisplay({
     () => ({ fontStyle: display.fontStyle, urduNastaliq: display.urduNastaliq, forceZoom: display.forceZoom }),
     [display.fontStyle, display.forceZoom, display.urduNastaliq],
   );
-  const script = useMemo(() => pageDisplayScript(scriptOptions), [scriptOptions]);
+  // Android 13+ with a light app: the WebView won't darken the page, so the page script does.
+  const appDark = isDarkThemeMode(useTheme().mode);
+  const darkInPage = needsPageDarkScript({
+    forceDark: display.forceDark,
+    appDark,
+    androidVersion: Platform.OS === 'android' ? Number(Platform.Version) : null,
+  });
+  const script = useMemo(
+    () => `${pageDisplayScript(scriptOptions)}\n${pageDarkScript(darkInPage)}`,
+    [darkInPage, scriptOptions],
+  );
 
   // A changed choice reaches the page already shown (new pages get it at document start).
   const shownScript = useRef(script);

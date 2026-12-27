@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
+import { backupJson, type BackupProfile } from '../browser/data/data-backup.ts';
 import { mmkvKeys } from '../storage/constants/mmkv-keys.ts';
 import { SETTINGS_BACKUP_FORMAT } from '../store/settings/backup.ts';
 
@@ -9,7 +10,6 @@ import {
   APP_BACKUP_VERSION,
   appBackupJson,
   backupPreview,
-  BROWSER_BACKUP_FORMAT,
   parseAppBackup,
   type AppBackupSections,
 } from './backup-format.ts';
@@ -24,6 +24,16 @@ const DEFAULTS = { wifiOnly: false, language: 'en', maxConcurrentDownloads: 2, s
 const NOW = new Date('2026-11-23T10:00:00.000Z');
 
 const LOOP = { id: 'l1', name: 'Chorus', startMs: 10_000, endMs: 20_000, createdAt: 5 };
+
+const BROWSER_PROFILE: BackupProfile = {
+  id: 'default',
+  name: '',
+  color: 'blue',
+  browserSettings: { doNotTrack: true },
+  bookmarks: [{ url: 'https://example.com/', title: 'Example', createdAt: '2026-11-03T10:00:00.000Z' }],
+  history: [{ url: 'https://example.com/a', title: 'A', visitedAt: '2026-11-04T10:00:00.000Z' }],
+  searches: [{ query: 'cats', searchedAt: '2026-11-04T10:00:00.000Z' }],
+};
 
 function fullSections(): AppBackupSections {
   return {
@@ -53,6 +63,7 @@ function fullSections(): AppBackupSections {
       { id: 'b2', mediaId: 'video-1', positionMs: 9000, name: null, createdAt: '2026-11-03T10:01:00.000Z' },
     ],
     playStats: [{ mediaId: 'video-1', playCount: 4, lastPlayedAt: '2026-11-04T10:00:00.000Z' }],
+    browser: [BROWSER_PROFILE],
   };
 }
 
@@ -145,10 +156,23 @@ describe('P11 backup file: versions', () => {
       ok: false,
       reason: 'wrong-format',
     });
-    assert.deepEqual(parseAppBackup(JSON.stringify({ format: BROWSER_BACKUP_FORMAT, version: 1 }), DEFAULTS), {
-      ok: false,
-      reason: 'browser-backup',
-    });
+    assert.deepEqual(parseAppBackup(JSON.stringify({ format: 'vidorax.backup', version: 1 }), DEFAULTS), { ok: false, reason: 'wrong-format' });
+    assert.deepEqual(parseAppBackup(JSON.stringify({ format: 'vidorax.backup', version: 9, profiles: [] }), DEFAULTS), { ok: false, reason: 'newer-version' });
+  });
+
+  test('the browser’s own backup file restores here too: its settings and its profiles', () => {
+    const text = backupJson({ exportedAt: NOW.toISOString(), settings: { wifiOnly: true, unknownSetting: 1 }, profiles: [BROWSER_PROFILE] });
+    const parsed = parseAppBackup(text, DEFAULTS);
+    assert.equal(parsed.ok, true);
+    if (!parsed.ok) return;
+    assert.deepEqual(parsed.backup.sections, { settings: { wifiOnly: true }, browser: [BROWSER_PROFILE] });
+    assert.deepEqual(parsed.ignored, ['settings.unknownSetting']);
+  });
+
+  test('an address that is not a web page never comes back from a file', () => {
+    const bad = { ...BROWSER_PROFILE, bookmarks: [{ url: 'javascript:alert(1)', title: 'x', createdAt: NOW.toISOString() }] };
+    const parsed = parseAppBackup(JSON.stringify({ format: APP_BACKUP_FORMAT, version: 2, sections: { browser: [bad] } }), DEFAULTS);
+    assert.ok(parsed.ok && parsed.backup.sections.browser?.[0]?.bookmarks.length === 0);
   });
 });
 
@@ -198,6 +222,8 @@ describe('P11 backup file: the preview', () => {
       { section: 'playlists', count: 1, videos: 2 },
       { section: 'videoBookmarks', count: 2 },
       { section: 'playStats', count: 1 },
+      { section: 'browserBookmarks', count: 1 },
+      { section: 'browserHistory', count: 1 },
     ]);
     assert.equal(preview.exportedAt, NOW.toISOString());
     assert.equal(preview.empty, false);

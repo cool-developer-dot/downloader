@@ -17,7 +17,7 @@ export const POPUP_GROUPS: readonly { page?: true; items: readonly BrowserPopupI
 ];
 
 /** Page tools below its design rows: everything else, by what it is for. Hard reload and scrolling are in Browser settings, where the placement guide has them. */
-export const PAGE_TOOL_SECTIONS: readonly { id: 'page' | 'save' | 'lists' | 'tab'; items: readonly BrowserMenuActionId[] }[] = [
+export const PAGE_TOOL_SECTIONS = [
   { id: 'page', items: ['search_site', 'devtools'] },
   {
     id: 'save',
@@ -25,4 +25,6 @@ export const PAGE_TOOL_SECTIONS: readonly { id: 'page' | 'save' | 'lists' | 'tab
   },
   { id: 'lists', items: ['saved_pages', 'notes', 'highlights', 'continue_watching', 'recently_watched'] },
   { id: 'tab', items: ['duplicate_tab', 'move_to_window', 'profile'] },
-];
+] as const satisfies readonly { id: string; items: readonly BrowserMenuActionId[] }[];
+
+export type PageToolId = (typeof PAGE_TOOL_SECTIONS)[number]['items'][number];

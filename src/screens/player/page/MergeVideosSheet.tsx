@@ -93,6 +93,7 @@ export const MergeVideosSheet = memo(function MergeVideosSheet({ current, onMerg
         title={t('videoPlayer.mergeAdd')}
         subtitle={t('videoPlayer.mergePickHint', { count: MERGE_MAX_VIDEOS })}
         onClose={() => setPicking(false)}
+        footer={<DsButton label={t('common.done')} onPress={() => setPicking(false)} fullWidth testID="player-merge-pick-done" />}
         testID="player-merge-pick">
         {library == null && getV2Engine() ? (
           <DsText variant="rowSub">{t('common.loading')}</DsText>
@@ -121,7 +122,6 @@ export const MergeVideosSheet = memo(function MergeVideosSheet({ current, onMerg
             })}
           </DsRowGroup>
         )}
-        <DsButton label={t('common.done')} onPress={() => setPicking(false)} fullWidth testID="player-merge-pick-done" />
       </PlayerSheetFrame>
     );
   }
@@ -132,6 +132,16 @@ export const MergeVideosSheet = memo(function MergeVideosSheet({ current, onMerg
       title={t('videoPlayer.mergeVideos')}
       subtitle={t('videoPlayer.mergeSubtitle')}
       onClose={onClose}
+      footer={
+        <DsButton
+          label={chosen.length < MERGE_MIN_VIDEOS ? t('videoPlayer.mergeVideos') : t('videoPlayer.mergeStart', { count: chosen.length })}
+          icon="layers"
+          onPress={() => onMerge(chosen.map((entry) => entry.id))}
+          disabled={chosen.length < MERGE_MIN_VIDEOS}
+          fullWidth
+          testID="player-merge-start"
+        />
+      }
       testID="player-merge-sheet">
       <DsRowGroup>
         {chosen.map((entry, index) => (
@@ -192,14 +202,6 @@ export const MergeVideosSheet = memo(function MergeVideosSheet({ current, onMerg
       ) : null}
       <DsText variant="rowSub">{t('videoPlayer.mergeFitNote')}</DsText>
       {someSilent ? <DsText variant="rowSub">{t('videoPlayer.mergeSilentNote')}</DsText> : null}
-      <DsButton
-        label={t('videoPlayer.mergeStart', { count: chosen.length })}
-        icon="layers"
-        onPress={() => onMerge(chosen.map((entry) => entry.id))}
-        disabled={chosen.length < MERGE_MIN_VIDEOS}
-        fullWidth
-        testID="player-merge-start"
-      />
     </PlayerSheetFrame>
   );
 });

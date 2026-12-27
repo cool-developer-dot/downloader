@@ -32,6 +32,7 @@ export const DownloadErrorState = memo(function DownloadErrorState({
           onRefresh={onRetry}
           tintColor={theme.colors.primary}
           colors={[theme.colors.primary]}
+          progressBackgroundColor={theme.colors.card}
           accessibilityLabel={t('downloads.retryLoadA11y')}
         />
       }>

@@ -185,7 +185,8 @@ export const ImageExceptionsSheet = memo(function ImageExceptionsSheet({ visible
         <View style={{ flexDirection: rtl.rowDirection, gap: 12, alignItems: 'flex-start' }}>
           <View style={{ flex: 1 }}>
             <TextField
-              label={t('browserDataSaver.addSite')}
+              placeholder={t('browserDataSaver.addSite')}
+              accessibilityLabel={t('browserDataSaver.addSite')}
               value={draft}
               onChangeText={(text) => {
                 setDraft(text);

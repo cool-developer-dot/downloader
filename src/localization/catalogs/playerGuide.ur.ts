@@ -58,7 +58,7 @@ export const playerGuideUr: CatalogStrings<typeof playerGuideEn> = {
   alarmMinute: 'منٹ',
   alarmSong: 'گانا',
   alarmNoSong: 'جاگنے کے لیے گانا چنیں',
-  alarmText: 'ہر روز اس وقت آپ کا فون اپنی اطلاع کی آواز سے بجتا ہے۔ اطلاع پر ٹیپ کریں تو آپ کا گانا چلتا ہے۔ اینڈرائیڈ اس میں چند منٹ کی دیر کر سکتا ہے، اس لیے ضروری کاموں کے لیے گھڑی کا الارم رکھیں۔',
+  alarmText: 'ہر روز اس وقت آپ کا فون اپنی اطلاع کی آواز سے بجتا ہے۔ اطلاع پر ٹیپ کریں تو آپ کا گانا چلتا ہے۔ اینڈرائیڈ اسے ایک گھنٹے تک کی دیر سے بجا سکتا ہے، اس لیے ضروری کاموں کے لیے گھڑی کا الارم رکھیں۔',
   alarmSet: 'الارم ہر روز {time} پر بجے گا',
   alarmOff: 'بند کریں',
   alarmIsOff: 'الارم بند ہے',
@@ -105,6 +105,7 @@ export const playerGuideUr: CatalogStrings<typeof playerGuideEn> = {
   iptvEmpty: 'اس فہرست میں کوئی چینل نہیں',
   iptvFind: 'چینل تلاش کریں',
   iptvCount: '{count} چینل',
+  iptvCountOne: '{count} چینل',
   networkAccess: 'FTP: ڈاؤن لوڈز ← شامل کریں میں ftp:// لنک پیسٹ کریں تو VidoraX فائل ڈاؤن لوڈ کر لیتا ہے۔ ونڈوز شیئر (SMB) سے براہ راست چلانا ممکن نہیں: پہلے فائل فون میں محفوظ کریں۔',
   openAdd: 'ڈاؤن لوڈ شامل کریں',
   bufferSize: 'اسٹریم کا کتنا حصہ پہلے سے لوڈ ہو۔ کمزور انٹرنیٹ پر بڑا بہتر ہے؛ جلدی بند کرنا ہو تو چھوٹا کم ڈیٹا لیتا ہے۔',
@@ -156,5 +157,5 @@ export const playerGuideUr: CatalogStrings<typeof playerGuideEn> = {
   notForThisFile: 'اس فائل کے ساتھ یہ نہیں ہو سکتا',
   noCastDevice: 'کوئی ٹی وی نہیں ملا۔ فون اور ٹی وی ایک ہی Wi-Fi پر ہونے چاہئیں۔',
   floatingFailed: 'تیرتی ونڈو نہیں کھل سکی۔ فون کی سیٹنگز میں VidoraX کے لیے Picture-in-picture کی اجازت دیں۔',
-  skippedCorrupt: '“{title}” نہیں چل سکتی، اس لیے اگلی شروع ہو رہی ہے',
+  skippedCorrupt: '“{title}” نہیں چل سکتی، اس لیے چھوڑ دی گئی',
 };

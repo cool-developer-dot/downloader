@@ -43,7 +43,20 @@ export function shouldShowStartupCover(input: {
  * waiting for one would leave "Preparing video" over a playing file with no controls: it is revealed once ready.
  */
 export function revealsWithoutFirstFrame(mimeType: string | null | undefined): boolean {
-  return typeof mimeType === 'string' && mimeType.trim().toLowerCase().startsWith('audio/');
+  const type = (mimeType ?? '').trim().toLowerCase();
+  return type.startsWith('audio/') || type === 'application/ogg';
+}
+
+/**
+ * A WebM that holds only sound (servers call it `video/webm` all the same). Android knows every codec a WebM may use,
+ * so one with a sound track and no video track really has no picture: it plays like a song.
+ */
+export function isSoundOnlyWebm(input: {
+  mimeType: string | null | undefined;
+  videoTracks: readonly unknown[] | null | undefined;
+  audioTracks: readonly unknown[] | null | undefined;
+}): boolean {
+  return (input.mimeType ?? '').trim().toLowerCase().startsWith('video/webm') && input.videoTracks?.length === 0 && (input.audioTracks?.length ?? 0) > 0;
 }
 
 /**
@@ -60,8 +73,12 @@ export function hasOnlyUndecodableVideo(tracks: readonly { isSupported?: boolean
  * Formats guide: a phone file the player is ready for but cannot show or hear. Android's media library drops a track
  * whose codec it does not know (ProRes, DNxHD, FFV1, HuffYUV), so such a video arrives with no video track at all and
  * the cover waited for a first frame forever (with only its sound playing, if any). A video file with no video track,
- * or any file with no track at all, is an unsupported format (with "Open with", to an app that can play it). Only for
- * files on the phone: a stream may still be listing its tracks.
+ * or a file of unknown type with no track at all, is an unsupported format (with "Open with", to an app that can play
+ * it). Only for files on the phone: a stream may still be listing its tracks.
+ *
+ * An audio file is never judged here: expo-video leaves out every sound track without an id, and MP3, FLAC, Opus, OGG
+ * and AMR files have none, so an empty list says nothing (they were all refused). One that really can't be played makes
+ * the player itself report an error.
  */
 export function hasNothingToPlay(input: {
   remote: boolean;
@@ -76,6 +93,9 @@ export function hasNothingToPlay(input: {
     return false;
   }
   const type = (input.mimeType ?? '').trim().toLowerCase();
+  if (revealsWithoutFirstFrame(type) || isSoundOnlyWebm(input)) {
+    return false;
+  }
   return type.startsWith('video/') || input.audioTracks.length === 0;
 }
 

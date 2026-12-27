@@ -10,7 +10,7 @@ export const QUALITY_SELECTION_COPY = {
   analyzing: 'Checking this link…',
   pasteAction: 'Paste',
   retryAction: 'Try again',
-  changeLinkAction: 'Use a different link',
+  changeLinkAction: 'Change link',
   downloadAction: 'Start download',
   downloadingAction: 'Starting download…',
   qualitiesTitle: 'Choose format',

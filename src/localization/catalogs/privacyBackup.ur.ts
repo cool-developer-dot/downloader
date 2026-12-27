@@ -26,7 +26,6 @@ export const privacyBackupUr: CatalogStrings<typeof privacyBackupEn> = {
   backupShared: 'بیک اپ شیئر ہو گیا',
   backupFailed: 'بیک اپ نہیں بن سکا۔',
   restoreNewer: 'یہ بیک اپ VidoraX کے نئے ورژن نے بنایا ہے۔ اسے بحال کرنے کے لیے VidoraX اپ ڈیٹ کریں۔',
-  restoreBrowserBackup: 'یہ براؤزر کا بیک اپ ہے۔ اسے براؤزر کی سیٹنگز میں پروفائلز کے نیچے بحال کریں۔',
   restoreTooLarge: 'یہ فائل VidoraX کا بیک اپ ہونے کے لیے بہت بڑی ہے۔',
   restoreNotBackup: 'یہ فائل VidoraX کا بیک اپ نہیں ہے۔',
   restoreFailed: 'بیک اپ بحال نہیں ہو سکا۔',
@@ -43,16 +42,15 @@ export const privacyBackupUr: CatalogStrings<typeof privacyBackupEn> = {
   previewPlaylists: 'پلے لسٹس: {count} ({videos})',
   previewBookmarks: 'ویڈیو بُک مارکس: {count}',
   previewPlayCounts: 'چلنے کی گنتی: {videos}',
+  previewBrowserBookmarks: 'براؤزر کے بک مارکس: {count}',
+  previewBrowserHistory: 'براؤزر کی ہسٹری: {count}',
   countVideosOne: '1 ویڈیو',
   countVideos: '{count} ویڈیوز',
   merge: 'ملائیں',
-  mergeHint: '«ملائیں» فائل میں موجود چیزیں شامل کرتا ہے۔ اس فون سے کچھ ڈیلیٹ نہیں ہوتا۔',
   replace: 'بدلیں',
-  replaceHint:
-    '«بدلیں» اس فون کو فائل کی ہر چیز کے مطابق کر دیتا ہے: باقی پلے لسٹس، بُک مارکس اور چلنے کی گنتی ڈیلیٹ ہو جاتی ہیں، اور باقی سیٹنگز ڈیفالٹ پر واپس چلی جاتی ہیں۔',
   confirmMergeTitle: 'یہ بیک اپ ملائیں؟',
   confirmMergeMessage: 'فائل میں جو ہے وہ VidoraX میں شامل ہو جاتا ہے، اور اس کی سیٹنگز لاگو ہو جاتی ہیں۔ کچھ ڈیلیٹ نہیں ہوتا۔',
   confirmReplaceTitle: 'اس بیک اپ سے بدلیں؟',
   confirmReplaceMessage:
-    'فائل میں جو کچھ ہے، اس کے لیے اس فون کا ڈیٹا بدل دیا جاتا ہے: جو پلے لسٹس، ویڈیو بُک مارکس اور چلنے کی گنتی فائل میں نہیں وہ ڈیلیٹ ہو جاتی ہیں، اور جو سیٹنگز فائل میں نہیں وہ ڈیفالٹ پر واپس چلی جاتی ہیں۔ یہ واپس نہیں ہو سکتا۔ ایپ لاک اور پرائیویٹ کو نہیں چھیڑا جاتا۔',
+    'فائل میں جو کچھ ہے، اس کے لیے اس فون کا ڈیٹا بدل دیا جاتا ہے: جو پلے لسٹس، ویڈیو بُک مارکس اور چلنے کی گنتی فائل میں نہیں وہ ڈیلیٹ ہو جاتی ہیں، اور جو سیٹنگز فائل میں نہیں وہ ڈیفالٹ پر واپس چلی جاتی ہیں۔ یہ واپس نہیں ہو سکتا۔ ایپ لاک اور پرائیویٹ کو نہیں چھیڑا جاتا۔ براؤزر کے بک مارکس اور ہسٹری میں صرف اضافہ ہوتا ہے، کچھ حذف نہیں ہوتا۔',
 };

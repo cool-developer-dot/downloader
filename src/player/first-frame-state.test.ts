@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { hasNothingToPlay, hasOnlyUndecodableVideo, revealsWithoutFirstFrame } from './first-frame-state.ts';
+import { hasNothingToPlay, isSoundOnlyWebm, hasOnlyUndecodableVideo, revealsWithoutFirstFrame } from './first-frame-state.ts';
 
 describe('a file whose video this device cannot decode (F4)', () => {
   it('is unsupported when every video track says so', () => {
@@ -32,9 +32,20 @@ describe('a phone file with nothing the player can show or hear (formats guide)'
     assert.equal(hasNothingToPlay({ ...local, mimeType: 'video/x-matroska', audioTracks: [{}] }), true);
   });
 
-  it('is unsupported when an audio file has no track at all', () => {
-    assert.equal(hasNothingToPlay({ ...local, mimeType: 'audio/ac3' }), true);
+  it('is unsupported when a file of unknown type has no track at all', () => {
     assert.equal(hasNothingToPlay({ ...local, mimeType: null }), true);
+  });
+
+  it('never refuses an audio file for an empty list: MP3, FLAC, Opus, OGG and AMR tracks have no id, so none is listed', () => {
+    for (const mimeType of ['audio/mpeg', 'audio/flac', 'audio/opus', 'audio/ogg', 'application/ogg', 'audio/amr', ' Audio/MPEG ']) {
+      assert.equal(hasNothingToPlay({ ...local, mimeType }), false, mimeType);
+    }
+  });
+
+  it('plays a WebM that holds only sound', () => {
+    assert.equal(hasNothingToPlay({ ...local, mimeType: 'video/webm', audioTracks: [{}] }), false);
+    assert.equal(hasNothingToPlay({ ...local, mimeType: 'video/webm' }), true);
+    assert.equal(isSoundOnlyWebm({ mimeType: 'video/webm', videoTracks: [{}], audioTracks: [{}] }), false);
   });
 
   it('plays an audio file with a track, and any file with a video track', () => {

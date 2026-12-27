@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useSyncExternalStore } from 'react';
 import { AccessibilityInfo, View } from 'react-native';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Pressable } from '@/components/base/Pressable';
 import { ConfirmModal } from '@/components/modals/ConfirmModal';
@@ -91,6 +92,7 @@ function DeleteConfirm() {
 
 function UndoBar() {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const { t, rtl, language } = useTranslation();
   const offer = useSyncExternalStore(deleteUndoSnackbar.subscribe, deleteUndoSnackbar.get, deleteUndoSnackbar.get);
 
@@ -136,7 +138,8 @@ function UndoBar() {
       entering={FadeInDown.duration(160)}
       exiting={FadeOutDown.duration(160)}
       pointerEvents="box-none"
-      style={{ position: 'absolute', left: ds.space.screenX, right: ds.space.screenX, bottom: 84, zIndex: 50, elevation: 6 }}>
+      // Above the tab bar, which stands on the phone's own navigation bar.
+      style={{ position: 'absolute', left: ds.space.screenX, right: ds.space.screenX, bottom: insets.bottom + ds.size.tabBar + 13, zIndex: 50, elevation: 6 }}>
       <View
         testID="files-undo-bar"
         accessibilityLiveRegion="polite"

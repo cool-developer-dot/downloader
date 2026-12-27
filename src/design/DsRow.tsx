@@ -29,7 +29,7 @@ export type DsRowProps = {
   onPress?: () => void;
   onLongPress?: () => void;
   disabled?: boolean;
-  /** Title and icon in the accent colour (the design's destructive rows keep the same look, so this is opt-in). */
+  /** Title in the error colour: red, the accent of every theme but Blue (the design's destructive rows keep the same look, so this is opt-in). */
   destructive?: boolean;
   accessibilityLabel?: string;
   accessibilityHint?: string;
@@ -94,7 +94,7 @@ export const DsRow = memo(function DsRow({
           </View>
         ) : null)}
       <View style={{ flex: 1, gap: 1 }}>
-        <DsText variant="rowTitle" color={destructive ? 'primary' : 'textPrimary'} numberOfLines={maxLines}>
+        <DsText variant="rowTitle" color={destructive ? 'error' : 'textPrimary'} numberOfLines={maxLines}>
           {title}
         </DsText>
         {subtitle ? <DsText variant="rowSub" numberOfLines={maxLines}>{subtitle}</DsText> : null}

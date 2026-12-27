@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useStore } from 'zustand';
 
-import { addLinkFromBatch, type BatchLinkResult } from '@/browser/media-actions/batch-add.service';
+import { addLinkFromBatch } from '@/browser/media-actions/batch-add.service';
 import { pendingNavigationService } from '@/browser/services';
 import { classifyIntakeLink } from '@/browser/services/link-intake';
 import { useBrowserStore } from '@/browser/stores';
@@ -11,21 +12,13 @@ import { navigation, routePaths } from '@/navigation';
 import { useSettingsStore } from '@/store/settings';
 
 import { batchAddPrefill } from './batch-add-prefill';
+import { batchSessions, settledRows } from './batch-session';
 
 const MAX_PLAYLIST_BYTES = 2 * 1024 * 1024;
 const PLAYLIST_TIMEOUT_MS = 10_000;
 const MAX_PLAYLISTS_PER_LOAD = 5;
 
-export type BatchRow = {
-  url: string;
-  /** #347: mirrors given on the link's line (`link | mirror`); none = today's row. */
-  mirrors: string[];
-  status: 'pending' | 'running' | 'done';
-  result: BatchLinkResult | null;
-};
-
-/** Outcomes a second run of the list leaves alone. */
-const SETTLED: ReadonlySet<string> = new Set(['added', 'duplicate']);
+export type { BatchRow } from './batch-session';
 
 export type PlaylistNotice = { kind: 'loaded'; count: number } | { kind: 'stream' | 'none' | 'failed' } | null;
 
@@ -46,24 +39,17 @@ async function readPlaylist(url: string): Promise<string | null> {
 
 /**
  * Batch Add (#292), with patterns (#485), include/exclude rules (#505) and
- * playlists with a choice of items (#368, #369). Links run one at a time; leaving the screen stops the run (a link
- * already handed to the engine stays queued there).
+ * playlists with a choice of items (#368, #369). Links run one at a time, in a session that outlives the screen.
  */
-export function useBatchAdd() {
+export function useBatchAdd(kind: keyof typeof batchSessions = 'links') {
+  const session = batchSessions[kind];
   // Links the Page Link Grabber (#484) found on a page arrive here; the user still chooses and starts the run.
-  const [text, setText] = useState(() => batchAddPrefill.take() ?? '');
-  const [rows, setRows] = useState<BatchRow[]>([]);
-  const [running, setRunning] = useState(false);
-  const [unselected, setUnselected] = useState<ReadonlySet<string>>(() => new Set());
-  const [titles, setTitles] = useState<Readonly<Record<string, string>>>({});
+  useState(() => session.open(batchAddPrefill.take()));
+  useEffect(() => session.close, [session]);
+  const { text, rows, running, unselected, titles } = useStore(session.store);
   const [playlistBusy, setPlaylistBusy] = useState(false);
   const [playlistNotice, setPlaylistNotice] = useState<PlaylistNotice>(null);
   const rules = useSettingsStore((state) => state.linkRules);
-  const abortRef = useRef<AbortController | null>(null);
-  // Set synchronously: a second tap before the next render must not start a second run.
-  const runningRef = useRef(false);
-
-  useEffect(() => () => abortRef.current?.abort(), []);
 
   const parsed = useMemo(() => batchLinksFromText(text), [text]);
   const ruleSkipped = useMemo(() => parsed.links.filter((url) => linkRuleSkip(url, rules) !== null), [parsed.links, rules]);
@@ -72,60 +58,28 @@ export function useBatchAdd() {
   const links = useMemo(() => candidates.filter((url) => !unselected.has(url)), [candidates, unselected]);
   const playlistLinks = useMemo(() => parsed.links.filter(looksLikePlaylistUrl), [parsed.links]);
 
-  const toggle = useCallback((url: string) => {
-    setUnselected((current) => {
-      const next = new Set(current);
-      if (next.has(url)) next.delete(url);
-      else next.add(url);
-      return next;
-    });
-  }, []);
-  const selectAll = useCallback(() => setUnselected(new Set()), []);
-  const selectNone = useCallback(() => setUnselected(new Set(candidates)), [candidates]);
+  const setText = useCallback((next: string) => session.store.setState({ text: next }), [session]);
+  const toggle = useCallback(
+    (url: string) =>
+      session.store.setState((state) => {
+        const next = new Set(state.unselected);
+        if (!next.delete(url)) next.add(url);
+        return { unselected: next };
+      }),
+    [session],
+  );
+  const selectAll = useCallback(() => session.store.setState({ unselected: new Set() }), [session]);
+  const selectNone = useCallback(() => session.store.setState({ unselected: new Set(candidates) }), [candidates, session]);
 
-  const start = useCallback(async () => {
-    if (runningRef.current) {
-      return;
-    }
-    // Running the list again checks what is left: a link already added is not downloaded a second time.
-    const settled = rows.filter((row) => row.result && SETTLED.has(row.result.outcome));
-    const done = new Set(settled.map((row) => row.url));
-    const queue = links.filter((url) => !done.has(url)).map((url) => ({ url, mirrors: parsed.mirrors[url] ?? [] }));
-    if (queue.length === 0) {
-      return;
-    }
-    runningRef.current = true;
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setRunning(true);
-    setRows([...settled, ...queue.map(({ url, mirrors }): BatchRow => ({ url, mirrors, status: 'pending', result: null }))]);
-    for (let index = 0; index < queue.length; index += 1) {
-      if (controller.signal.aborted) {
-        break;
-      }
-      setRows((current) => current.map((row, i) => (i === settled.length + index ? { ...row, status: 'running' } : row)));
-      let result: BatchLinkResult;
-      try {
-        result = await addLinkFromBatch(queue[index]!.url, controller.signal, {
-          rules,
-          title: titles[queue[index]!.url] ?? null,
-          mirrors: queue[index]!.mirrors,
-        });
-      } catch {
-        result = { url: queue[index]!.url, outcome: 'needs-review', detail: 'ERROR', title: null, downloadId: null };
-      }
-      // Stop while this link was being checked: it was never decided, so it waits like the links after it.
-      if (controller.signal.aborted && result.outcome === 'needs-review') {
-        setRows((current) => current.map((row, i) => (i === settled.length + index ? { ...row, status: 'pending', result: null } : row)));
-        break;
-      }
-      setRows((current) => current.map((row, i) => (i === settled.length + index ? { ...row, status: 'done', result } : row)));
-    }
-    runningRef.current = false;
-    setRunning(false);
-  }, [links, parsed.mirrors, rows, rules, titles]);
-
-  const stop = useCallback(() => abortRef.current?.abort(), []);
+  const start = useCallback(
+    () =>
+      session.start(
+        links.map((url) => ({ url, mirrors: parsed.mirrors[url] ?? [] })),
+        ({ url, mirrors }, signal) => addLinkFromBatch(url, signal, { rules, title: titles[url] ?? null, mirrors }),
+      ),
+    [links, parsed.mirrors, rules, session, titles],
+  );
+  const stop = session.stop;
 
   const openInBrowser = useCallback((url: string) => {
     // A History-style open: the page loads in the browser, where detection and the usual checks decide.
@@ -164,23 +118,23 @@ export function useBatchAdd() {
       }
     }
     if (replacements.size > 0) {
-      setText((current) =>
-        current
+      session.store.setState((state) => ({
+        text: state.text
           .split(/\r?\n/)
           .flatMap((line) => replacements.get(line.trim()) ?? [line])
           .join('\n'),
-      );
-      setTitles((current) => ({ ...current, ...newTitles }));
+        titles: { ...state.titles, ...newTitles },
+      }));
     }
     setPlaylistNotice(
       added > 0 ? { kind: 'loaded', count: added } : stream ? { kind: 'stream' } : failed ? { kind: 'failed' } : { kind: 'none' },
     );
     setPlaylistBusy(false);
-  }, [playlistBusy, playlistLinks]);
+  }, [playlistBusy, playlistLinks, session]);
 
   /** Links of this list still to add: none once every one is downloaded or already there. */
   const remaining = useMemo(() => {
-    const done = new Set(rows.filter((row) => row.result && SETTLED.has(row.result.outcome)).map((row) => row.url));
+    const done = new Set(settledRows(rows).map((row) => row.url));
     return links.filter((url) => !done.has(url)).length;
   }, [links, rows]);
 

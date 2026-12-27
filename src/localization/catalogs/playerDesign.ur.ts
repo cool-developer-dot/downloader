@@ -98,7 +98,7 @@ export const playerDesignUr: CatalogStrings<typeof playerDesignEn> = {
   rowEditReorder: 'ترمیم · ترتیب',
   rowEditReorderSub: 'پلے لسٹ کا نام بدلیں، ویڈیوز کی ترتیب بدلیں یا ہٹائیں',
   rowImportExport: 'امپورٹ / ایکسپورٹ',
-  rowImportExportSub: 'M3U فائل امپورٹ کریں؛ ایکسپورٹ پلے لسٹ کے ⋮ میں ہے',
+  rowImportExportSub: 'M3U فائل کی صورت میں',
   pickPlaylist: 'کون سی پلے لسٹ؟',
   convertTitle: 'تبدیل کریں اور چھوٹا کریں',
   tabConvert: 'تبدیل کریں',

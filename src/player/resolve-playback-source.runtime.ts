@@ -29,6 +29,7 @@ import {
 import { useDownloadsStore } from '@/store/downloads';
 
 import { isDeviceMediaId, knownDeviceVideo } from './device-media';
+import { knownOrListedDeviceMedia } from './extras/browser-media';
 import { externalTokenOf, isExternalMediaId, knownIncomingMedia } from './external-media';
 import { getIncomingMediaSource } from './incoming-media.runtime';
 import { knownRemoteStream } from './remote-stream';
@@ -64,7 +65,7 @@ export function ensurePlaybackSourceRuntime(): void {
       }
       // A video that was already on the device plays straight from its MediaStore URI.
       if (isDeviceMediaId(mediaId)) {
-        const video = knownDeviceVideo(mediaId);
+        const video = await knownOrListedDeviceMedia(mediaId);
         return video
           ? {
               downloadId: mediaId,

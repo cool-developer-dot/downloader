@@ -2,6 +2,7 @@ import { memo, useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 
 import { DsButton, DsCard, DsProgressBar, DsRow, DsRowGroup, DsText } from '@/design';
+import { failureText } from '@/downloads/failure-text';
 import { canOfferRepair, fileIntegrity, repairMessageKey } from '@/downloads/v2/file-integrity';
 import { AUTOMATIC_RETRY_LIMIT, RETRY_LIMIT_CHOICES, TIMEOUT_CHOICES, type RetryLimitChoice } from '@/downloads/v2/network-options';
 import { useNetworkOptionsStore } from '@/downloads/v2/network-options-store';
@@ -31,7 +32,7 @@ const FailedRow = memo(function FailedRow({ id }: { id: string }) {
     <DsRow
       icon="alert-triangle"
       title={item.fileName?.trim() || item.title?.trim() || t('player.untitled')}
-      subtitle={item.errorMessage ?? v2FailureMessage(null)}
+      subtitle={failureText(item) ?? v2FailureMessage(null)}
       onPress={() => navigation.push(downloadDetailsPath(id))}
       testID={`failed-row-${id}`}
     />
@@ -147,7 +148,7 @@ export const FailedScreen = memo(function FailedScreen() {
                 {latest.fileName?.trim() || latest.title?.trim() || t('player.untitled')}
               </DsText>
               <DsText variant="body" color="primary" numberOfLines={2} style={{ marginTop: 4 }} testID="failed-latest-reason">
-                {latest.errorMessage ?? v2FailureMessage(null)}
+                {failureText(latest) ?? v2FailureMessage(null)}
               </DsText>
               <DsProgressBar progress={fraction(latest.progress)} accessibilityLabel={t('lightFailed.progressA11y')} style={{ marginTop: 12 }} />
               <View style={{ flexDirection: rtl.rowDirection, justifyContent: 'space-between', marginTop: 8 }}>

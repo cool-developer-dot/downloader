@@ -224,6 +224,7 @@ export function usePlayerEditTools(input: PlayerEditToolsInput) {
       announcePlayer(t('videoPlayer.screenshotSaved'));
       // Then offered to the share sheet (only where the app's dialog host is mounted, as it is once the app runs).
       const share = hasAppDialogHost() && (await showAppDialog({
+        variant: 'success',
         title: t('videoPlayer.screenshotSavedTitle'),
         message: t('videoPlayer.screenshotSavedMessage', { width: frame.width, height: frame.height }),
         confirmLabel: t('common.share'),

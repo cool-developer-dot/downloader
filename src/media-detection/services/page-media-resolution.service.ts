@@ -1,5 +1,6 @@
 import type { MediaAnalysisResult } from '@/api/types';
 import { buildAnalysisFromVerification } from '@/downloads/analyze/analyze-from-verification';
+import { translate } from '@/localization/translate';
 
 import type { DetectedMedia } from '../types';
 import { isSameDocumentUrl } from '../utils';
@@ -285,9 +286,9 @@ export function describePendingResolutionMessage(
     case 'waiting_playback':
       return platformResolutionStatusCopy(session.platform, 'playback');
     case 'timeout':
-      return 'No video detected yet. Play the video in the browser, then try again.';
+      return translate('lightVideoSheet.failedTimeout');
     case 'failed':
-      return session.failureReason ?? 'Could not resolve media from this page.';
+      return session.failureReason ?? translate('lightVideoSheet.failedPage');
     default:
       return null;
   }

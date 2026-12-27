@@ -157,11 +157,19 @@ export async function saveBackupParts(names: readonly SectionName[], fileName: s
 }
 
 /** Cross-device sync: a whole backup through Android's share sheet; the other phone reads it with Restore. */
-export async function shareNewestBackup(title: string): Promise<'shared' | 'dismissed' | 'too-large' | 'failed'> {
+export async function shareNewestBackup(title: string): Promise<'shared' | 'shared-without-history' | 'dismissed' | 'too-large' | 'failed'> {
   let text: string;
+  let withoutHistory = false;
   try {
     // Made now: always the whole backup, even when the last one saved held only the changes.
-    text = (await buildBackup(new Date())).json;
+    const now = new Date();
+    const sections = await collectAppBackup(now);
+    text = appBackupJson(sections, now);
+    if (text.length > MAX_SHARE_CHARS && sections.browser) {
+      // Shared as text, which Android limits: the browser's history is by far the longest part.
+      text = appBackupJson({ ...sections, browser: sections.browser.map((profile) => ({ ...profile, history: [] })) }, now);
+      withoutHistory = true;
+    }
   } catch {
     return 'failed';
   }
@@ -169,7 +177,8 @@ export async function shareNewestBackup(title: string): Promise<'shared' | 'dism
   try {
     const { Share } = ReactNative;
     const result = await withExpectedSystemScreen(() => Share.share({ message: text, title }, { dialogTitle: title }));
-    return result.action !== Share.dismissedAction ? 'shared' : 'dismissed';
+    if (result.action === Share.dismissedAction) return 'dismissed';
+    return withoutHistory ? 'shared-without-history' : 'shared';
   } catch {
     return 'failed';
   }

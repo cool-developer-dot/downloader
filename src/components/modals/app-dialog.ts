@@ -10,8 +10,8 @@ export type AppDialogRequest = {
   confirmLabel: string;
   /** Null for a notice with one button. */
   cancelLabel: string | null;
-  /** `error`: the red, destructive look of a safety warning. */
-  variant?: 'warning' | 'error';
+  /** `error`: the red, destructive look of a safety warning; `success`: something was saved (a green tick). */
+  variant?: 'warning' | 'error' | 'success';
 };
 
 type PendingDialog = AppDialogRequest & { id: number; resolve: (confirmed: boolean) => void };

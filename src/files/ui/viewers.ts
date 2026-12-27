@@ -5,10 +5,15 @@ export const VIEWER_KINDS = ['image', 'text', 'code', 'epub', 'hex'] as const;
 export type ViewerKind = (typeof VIEWER_KINDS)[number];
 
 const IMAGES = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'heic', 'heif', 'avif', 'svg', 'ico']);
-const TEXT = new Set(['txt', 'md', 'log', 'csv', 'tsv', 'srt', 'vtt', 'ass', 'ssa', 'lrc', 'sub', 'nfo', 'ini', 'cfg', 'conf', 'properties', 'm3u', 'm3u8', 'pls', 'cue', 'rtf']);
+const TEXT = new Set([
+  'txt', 'md', 'log', 'csv', 'tsv', 'srt', 'vtt', 'ass', 'ssa', 'lrc', 'sub', 'nfo', 'ini', 'cfg', 'conf', 'properties', 'm3u', 'm3u8', 'pls', 'cue', 'rtf',
+  // The other text subtitles, notes, link files and playlists of the formats guide.
+  'sbv', 'smi', 'sami', 'ttml', 'dfxp', 'scc', 'idx', 'markdown', 'tex', 'latex', 'bib', 'tab', 'xspf', 'meta4', 'metalink', 'url', 'env',
+]);
 const CODE = new Set([
   'js', 'jsx', 'ts', 'tsx', 'mjs', 'json', 'html', 'htm', 'xml', 'css', 'scss', 'py', 'java', 'kt', 'kts', 'c', 'h', 'cpp', 'hpp', 'cs', 'go', 'rs', 'rb', 'php',
   'swift', 'dart', 'lua', 'pl', 'r', 'sql', 'sh', 'bash', 'bat', 'ps1', 'yml', 'yaml', 'toml', 'gradle', 'vue', 'svelte',
+  'xhtml', 'xsd', 'xsl', 'jsonl', 'ndjson', 'geojson', 'ipynb', 'rss', 'atom', 'opml', 'sass', 'less',
 ]);
 
 /** The viewer a file opens in, or null when VidoraX has none for it (any file still opens as bytes). */

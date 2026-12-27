@@ -188,6 +188,18 @@ export function reduceEngineRemoval(state: EngineViewState, ids: string[]): View
 }
 
 /**
+ * How many downloads the list holds once a v1 catalog page is in, engine rows aside on the first page (they are merged
+ * in and counted there). The catalog still counts rows the engine owns now: counted in both, 28 downloads read "50".
+ * A later page starts from the total on screen, which has the whole catalog and the engine's rows in it already.
+ */
+export function catalogPageTotal(
+  shownTotal: number,
+  page: { catalogTotal: number; ownedOnPage: number; append: boolean },
+): number {
+  return Math.max(0, (page.append ? shownTotal : page.catalogTotal) - page.ownedOnPage);
+}
+
+/**
  * A v1 catalog page never shows a v2 download's id (the engine wins; the v1 files it used to point at were moved
  * into the v2 library). On the first page every owned row that matches the view is merged in.
  */

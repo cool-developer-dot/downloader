@@ -43,6 +43,18 @@ describe('when a direct result becomes the tab\'s offer', () => {
     });
   });
 
+  test('waits for the previous page\'s offer to be cleared; an offer of this page stands', () => {
+    const offer = { status: 'consumed', contentIdentity: null, selectionLocked: false };
+    assert.deepEqual(decideDirectPublish(input({ offer: { ...offer, pageUrl: 'https://news.example/earlier' } })), {
+      action: 'wait',
+      reason: 'PREVIOUS_OFFER_PENDING',
+    });
+    assert.deepEqual(decideDirectPublish(input({ offer: { ...offer, pageUrl: `${PASTED}&_rdr` } })), {
+      action: 'skip',
+      reason: 'WEBVIEW_OFFER_PRESENT',
+    });
+  });
+
   test('a redirect or tracking rewrite of the same content is the same page; another video is not', () => {
     assert.equal(matchesDirectPage('https://m.site.example/watch/?v=2289516264908285&_rdr', PAGES, TOKENS), true);
     assert.equal(matchesDirectPage('https://www.site.example/Owner/videos/2289516264908285/', PAGES, TOKENS), true);

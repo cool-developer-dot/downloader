@@ -6,9 +6,10 @@ import { ds, DsIcon, DsIconButton, DsText, type DsIconName } from '@/design';
 import type { FolderEntry } from '@/files/ui/files-index';
 import { useLockedNowIds } from '@/files/ui/locked-folders';
 import { useFolderColorsStore } from '@/files/organize/organize-stores';
-import { swatchColor } from '@/files/organize/swatches';
+import { swatchColor, swatchTint } from '@/files/organize/swatches';
 import { useTheme } from '@/hooks/use-theme';
 import { useRtl, useTranslation } from '@/localization';
+import { atEnd, startEndStyle } from '@/localization/rtl';
 
 import { FolderMenu } from './FolderMenu';
 import { ListCardCell } from './ListCardCell';
@@ -55,7 +56,7 @@ export const FolderRow = memo(function FolderRow({
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   const shownMeta = lockedNow ? t('fileManager.folderLocked') : meta;
   const shownIcon: DsIconName = lockedNow ? 'lock' : icon;
-  // F7 #778: the folder's own colour on its icon.
+  // F7 #778: the folder's own colour on its icon and the tile behind it.
   const swatch = useFolderColorsStore((state) => state.colors[folder.id]);
 
   return (
@@ -76,15 +77,14 @@ export const FolderRow = memo(function FolderRow({
             gap: ds.space.rowGap,
             minHeight: ds.size.rowMinHeight,
             paddingVertical: ds.space.rowPadY,
-            paddingStart: ds.space.cardPad,
-            paddingEnd: 44,
+            ...startEndStyle(rtl, ds.space.cardPad, 44),
           }}>
           <View
             style={{
               width: ds.size.iconTile,
               height: ds.size.iconTile,
               borderRadius: ds.radius.iconTile,
-              backgroundColor: theme.colors.accentSoft,
+              backgroundColor: swatch ? swatchTint(swatch) : theme.colors.accentSoft,
               alignItems: 'center',
               justifyContent: 'center',
             }}>
@@ -102,7 +102,7 @@ export const FolderRow = memo(function FolderRow({
           </View>
         </View>
       </Pressable>
-      <View style={{ position: 'absolute', top: 0, bottom: 0, end: 2, justifyContent: 'center' }}>
+      <View style={{ position: 'absolute', top: 0, bottom: 0, ...atEnd(rtl, 2), justifyContent: 'center' }}>
         <DsIconButton
           variant="plain"
           icon="ellipsis-vertical"

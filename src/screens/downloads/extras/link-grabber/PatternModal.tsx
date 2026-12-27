@@ -59,8 +59,8 @@ export const PatternModal = memo(function PatternModal({ visible, initial, onAdd
           testID="link-grabber-pattern-field"
         />
         <DsButtonRow>
-          <DsButton label={t('lightLinkGrabber.patternAdd')} flex onPress={add} disabled={!draft.trim()} testID="link-grabber-pattern-add" />
           <DsButton label={t('common.cancel')} variant="secondary" flex onPress={onClose} testID="link-grabber-pattern-cancel" />
+          <DsButton label={t('lightLinkGrabber.patternAdd')} flex onPress={add} disabled={!draft.trim()} testID="link-grabber-pattern-add" />
         </DsButtonRow>
       </View>
     </AppModal>

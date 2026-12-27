@@ -4,6 +4,7 @@
  * brings the full Player back. Hidden next to the full Player and while the system PiP window shows the video.
  */
 
+import { Image } from 'expo-image';
 import { VideoView } from 'expo-video';
 import { memo, useCallback, useEffect, useMemo, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -23,6 +24,8 @@ import { Text } from '@/components/base/Text';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
 import { openPlayer } from '@/navigation/helpers/open-player';
+import { useAlbumArt } from '@/player/extras/album-art';
+import { useIsSong } from '@/player/extras/audiobook';
 import { formatPlaybackTime } from '@/player/format-time';
 import {
   closePlayerSession,
@@ -70,6 +73,10 @@ const MiniPlayerCard = memo(function MiniPlayerCard({
   // when it finishes while shown here.
   const surface = useVideoSurfaceAttachment();
   useRedrawOnAttach(player, true, `${session.isCompleted}:${surface.generation}`);
+
+  // A song has no picture: its album art, or a note.
+  const isSong = useIsSong(requestedMediaId);
+  const art = useAlbumArt(isSong ? requestedMediaId : null);
 
   const title = session.displayName ?? t('player.untitled');
   const action = miniPlayerPrimaryAction({
@@ -213,9 +220,13 @@ const MiniPlayerCard = memo(function MiniPlayerCard({
               onFirstFrameRender={markFirstFrameRendered}
             />
             ) : null}
-            {session.isSurfaceRevealed ? null : (
+            {session.isSurfaceRevealed && !isSong ? null : (
               <View style={[StyleSheet.absoluteFill, styles.previewCover, { backgroundColor: theme.colors.black }]}>
-                <Icon name="play-circle-outline" size="sm" color="inverse" />
+                {art ? (
+                  <Image source={{ uri: art }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                ) : (
+                  <Icon name={isSong ? 'music-note' : 'play-circle-outline'} size="sm" color="inverse" />
+                )}
               </View>
             )}
           </View>

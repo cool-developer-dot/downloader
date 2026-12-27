@@ -1,5 +1,5 @@
 import { memo, type PropsWithChildren, useEffect } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Keyboard, View } from 'react-native';
 
 import { Text } from '@/components/base/Text';
 import { Button } from '@/components/buttons/Button';
@@ -75,6 +75,16 @@ export const AppLockGate = memo(function AppLockGate({ children }: PropsWithChil
       void bootstrap();
     }
   }, [bootstrap, isBootstrapped]);
+
+  // The PIN's keyboard closes with the lock screen: once its field is gone Android leaves it open over the screen
+  // behind, so it is closed at the unlock itself, while the field still has it.
+  useEffect(
+    () =>
+      useAppLockStore.subscribe((state, previous) => {
+        if (previous.status === 'LOCKED' && state.status === 'UNLOCKED') Keyboard.dismiss();
+      }),
+    [],
+  );
 
   const neutralBg = theme.colors.background;
 

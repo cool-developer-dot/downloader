@@ -31,7 +31,7 @@ export const QualityChipRow = memo(function QualityChipRow({
           Available qualities
         </Text>
       ) : null}
-      <Box row style={{ flexWrap: 'wrap', gap: theme.spacing[4] }}>
+      <Box row rtlRow style={{ flexWrap: 'wrap', gap: theme.spacing[4] }}>
         {qualities.map((quality) => {
           const bitrate = formatBitrate(quality.bandwidth ?? quality.bitrate);
           return (

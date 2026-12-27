@@ -11,6 +11,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
 import { useTourBlocker } from '@/tour/tour-store';
 
+import { ActionLabel, spokenAction } from './ActionLabel';
 import type { ActionSheetItem } from './ActionSheet';
 
 export type ActionSheetModalProps = {
@@ -112,7 +113,7 @@ export const ActionSheetModal = memo(function ActionSheetModal({
                   accessibilityLabel={
                     action.selected
                       ? t('settings.languageSelected', { label: action.label })
-                      : action.label
+                      : spokenAction(action)
                   }
                   accessibilityState={{ selected: action.selected === true }}
                   testID={testID ? `${testID}-${action.id}` : undefined}
@@ -129,17 +130,7 @@ export const ActionSheetModal = memo(function ActionSheetModal({
                       color={action.destructive ? 'error' : 'default'}
                     />
                   ) : null}
-                  <Text
-                    variant="body"
-                    color={
-                      action.destructive
-                        ? 'error'
-                        : action.selected
-                          ? 'primary'
-                          : 'textPrimary'
-                    }>
-                    {action.selected ? `✓ ${action.label}` : action.label}
-                  </Text>
+                  <ActionLabel action={action} tick />
                 </Pressable>
                 {index < actions.length - 1 ? <Divider /> : null}
               </Box>
@@ -178,7 +169,7 @@ const styles = StyleSheet.create({
   },
   sheet: {
     paddingTop: 8,
-    maxHeight: '70%',
+    maxHeight: '80%',
   },
   body: {
     flexShrink: 1,

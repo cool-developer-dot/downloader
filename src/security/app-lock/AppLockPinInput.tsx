@@ -229,11 +229,8 @@ export const AppLockPinInput = memo(function AppLockPinInput({
                 height: 18,
                 borderRadius: 9,
                 borderWidth: 2,
-                borderColor: error
-                  ? theme.colors.error
-                  : filled
-                    ? theme.colors.primary
-                    : theme.colors.border,
+                // The same circles as Private's PIN: the card border color all but vanished on the dark theme.
+                borderColor: error ? theme.colors.error : theme.colors.primary,
                 backgroundColor: filled
                   ? error
                     ? theme.colors.error

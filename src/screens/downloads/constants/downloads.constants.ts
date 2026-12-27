@@ -85,8 +85,9 @@ export const DOWNLOAD_SECTION_ORDER: readonly {
   { key: 'DOWNLOADING', title: 'Running' },
   { key: 'QUEUED', title: 'Queued' },
   { key: 'PAUSED', title: 'Paused' },
-  { key: 'COMPLETED', title: 'Completed' },
+  // Above the finished ones: under a long Completed list a download that just failed would seem to have vanished.
   { key: 'FAILED', title: 'Failed' },
+  { key: 'COMPLETED', title: 'Completed' },
   { key: 'CANCELLED', title: 'Cancelled' },
 ] as const;
 

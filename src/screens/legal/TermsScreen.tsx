@@ -10,7 +10,7 @@ export const TermsScreen = memo(function TermsScreen() {
   const { t } = useTranslation();
 
   return (
-    <SafeAreaScreen testID="terms-screen" padded scrollable>
+    <SafeAreaScreen testID="terms-screen" padded scrollable contentContainerStyle={{ paddingTop: 0 }}>
       <LegalDocumentView
         document={termsDocument}
         accessibilityLabel={t('terms.title')}

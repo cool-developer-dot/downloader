@@ -63,6 +63,7 @@ export {
 export {
   isEngineOwned,
   matchesDownloadsView,
+  catalogPageTotal,
   mergeEngineRowsIntoPage,
   reduceEngineEntries,
   reduceEngineProgress,

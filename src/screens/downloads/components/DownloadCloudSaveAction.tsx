@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useState } from 'react';
-import { Alert } from 'react-native';
 
+import { showAppDialog } from '@/components/modals/app-dialog';
 import { Box } from '@/components/base/Box';
 import { Text } from '@/components/base/Text';
 import { Button } from '@/components/buttons/Button';
@@ -40,22 +40,21 @@ export const DownloadCloudSaveAction = memo(function DownloadCloudSaveAction({ i
       return;
     }
     setNotice(t('cloud.saved', { name: result.name }));
-    Alert.alert(t('cloud.removeTitle'), t('cloud.removeBody', { name: result.name }), [
-      { text: t('cloud.keep'), style: 'cancel' },
-      {
-        text: t('cloud.remove'),
-        style: 'destructive',
-        onPress: () => {
-          void deleteCompletedFileFromVidoraX(id).then((removed) => {
-            if (removed.ok) {
-              navigation.back();
-            } else {
-              setNotice(t('cloud.removeFailed'));
-            }
-          });
-        },
-      },
-    ]);
+    const remove = await showAppDialog({
+      title: t('cloud.removeTitle'),
+      message: t('cloud.removeBody', { name: result.name }),
+      confirmLabel: t('cloud.remove'),
+      cancelLabel: t('cloud.keep'),
+    });
+    if (!remove) {
+      return;
+    }
+    const removed = await deleteCompletedFileFromVidoraX(id);
+    if (removed.ok) {
+      navigation.back();
+    } else {
+      setNotice(t('cloud.removeFailed'));
+    }
   }, [id, t]);
 
   if (!canSaveCopyAs()) return null;

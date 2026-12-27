@@ -66,6 +66,8 @@ describe('tokens', () => {
   test('an empty token leaves no dangling separator', () => {
     assert.equal(apply('{title} - {quality}', 'Clip', { qualityLabel: null }), 'Clip');
     assert.equal(apply('{quality} - {title}', 'Clip', { qualityLabel: '' }), 'Clip');
+    assert.equal(apply('{title} {quality}', 'Clip', { qualityLabel: 'Original Quality' }), 'Clip');
+    assert.equal(apply('{title} {quality}', 'Clip', { qualityLabel: '128 kbps' }), 'Clip 128 kbps');
     assert.equal(apply('{title} - {quality} - {date}', 'Clip', { qualityLabel: null }), 'Clip - 2026-10-15');
   });
 

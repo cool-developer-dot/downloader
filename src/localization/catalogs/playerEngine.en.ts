@@ -10,7 +10,7 @@ export const playerEngineEn = {
   streamLinkA11y: 'Video link',
   streamPaste: 'Paste',
   streamPlay: 'Play',
-  streamChecking: 'Checking the link…',
+  streamChecking: 'Checking…',
   streamOpenA11y: 'Open a network stream',
   streamFormats:
     'Plays MP4, WebM, MKV, HLS (.m3u8) and DASH (.mpd) links. YouTube and protected (DRM) videos are not supported.',
@@ -93,7 +93,7 @@ export const playerEngineEn = {
   audioOnly: 'Audio only',
   audioOnlySub: 'No picture, to save battery; the sound keeps playing with the screen off. Until VidoraX closes.',
   audioOnlyCover: 'Audio only',
-  audioOnlyCoverSub: 'The picture is off to save battery. Turn it back on in Audio.',
+  audioOnlyCoverSub: 'The picture is off to save battery. Tap Audio Only again to see it.',
   // P18 Sleep timer & limits
   durationMinutes: '{m} min',
   durationHours: '{h} h',
@@ -159,7 +159,7 @@ export const playerEngineEn = {
   volumeBoostOff: 'Off',
   soundSection: 'Sound',
   balance: 'Balance',
-  balanceCentre: 'Centre',
+  balanceCentre: 'Center',
   balanceLeft: 'L {n}',
   balanceRight: 'R {n}',
   mono: 'Mono',

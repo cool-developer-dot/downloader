@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,13 +7,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '@/components/base/Text';
 import { Button } from '@/components/buttons/Button';
 import { useTheme } from '@/hooks/use-theme';
-import { useTranslation } from '@/localization';
+import { useRtl, useTranslation } from '@/localization';
 import { AppLockPinInput, useAppLockStore } from '@/security/app-lock';
+
+import { RecoveryCodeBox } from './RecoveryCodeBox';
 
 type Step = 'pin' | 'show';
 
 export const AppLockRotateRecoveryScreen = memo(function AppLockRotateRecoveryScreen() {
   const theme = useTheme();
+  const rtl = useRtl();
   const { t } = useTranslation();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -66,6 +69,7 @@ export const AppLockRotateRecoveryScreen = memo(function AppLockRotateRecoverySc
         setPin('');
         return;
       }
+      Keyboard.dismiss();
       setStep('show');
       setSavedChecked(false);
     },
@@ -130,24 +134,7 @@ export const AppLockRotateRecoveryScreen = memo(function AppLockRotateRecoverySc
           <Text variant="caption" color="textSecondary">
             {t('appLock.previousRecoveryWillStop')}
           </Text>
-          <View
-            accessible
-            accessibilityLabel={t('appLock.recoveryCodeA11y')}
-            style={{
-              padding: 20,
-              borderRadius: 12,
-              borderWidth: 1,
-              borderColor: theme.colors.border,
-              backgroundColor: theme.colors.surface,
-            }}>
-            <Text
-              variant="subtitle"
-              align="center"
-              style={{ letterSpacing: 1.5 }}
-              testID="app-lock-new-recovery-code">
-              {pendingRecoveryCode}
-            </Text>
-          </View>
+          <RecoveryCodeBox code={pendingRecoveryCode} testID="app-lock-new-recovery-code" />
           <Button
             title={t('appLock.copyRecoveryCode')}
             variant="secondary"
@@ -162,7 +149,7 @@ export const AppLockRotateRecoveryScreen = memo(function AppLockRotateRecoverySc
             accessibilityRole="checkbox"
             accessibilityState={{ checked: savedChecked }}
             accessibilityLabel={t('appLock.savedNewRecoveryConfirm')}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
+            style={{ flexDirection: rtl.rowDirection, alignItems: 'center', gap: 12 }}
             testID="app-lock-rotate-saved">
             <View
               style={{
@@ -170,7 +157,7 @@ export const AppLockRotateRecoveryScreen = memo(function AppLockRotateRecoverySc
                 height: 22,
                 borderRadius: 4,
                 borderWidth: 2,
-                borderColor: savedChecked ? theme.colors.primary : theme.colors.border,
+                borderColor: savedChecked ? theme.colors.primary : theme.colors.textSecondary,
                 backgroundColor: savedChecked ? theme.colors.primary : 'transparent',
               }}
             />

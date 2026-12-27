@@ -62,7 +62,7 @@ export const DownloadBandwidthControls = memo(function DownloadBandwidthControls
         accessibilityLabel={`${t('settings.downloadSpeedLimit')}, ${labelFor(bandwidth.speedLimit)}`}
         testID="download-details-speed-limit"
       />
-      <Box row style={{ alignItems: 'center', gap: 12 }}>
+      <Box row rtlRow style={{ alignItems: 'center', gap: 12 }}>
         <Box flex={1} gap={4}>
           <Text variant="body">{t('settings.downloadPriority')}</Text>
           <Text variant="caption" color="textSecondary">

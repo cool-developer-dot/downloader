@@ -6,15 +6,16 @@ import { memo, useState } from 'react';
 import { View } from 'react-native';
 
 import { TextField } from '@/components/inputs/TextField';
+import { showAppDialog } from '@/components/modals/app-dialog';
 import { AppModal } from '@/components/modals/AppModal';
 import { DsButton, DsText } from '@/design';
-import { createFolder, FilesError, folderPath, type FileEntry, type FolderEntry } from '@/files/api';
+import { createFolder, deleteFolder, FilesError, folderPath, renameFolder, type FileEntry, type FolderEntry } from '@/files/api';
 import { ROOT_FOLDER } from '@/files/ui/files-extras';
 import { translate, useTranslation } from '@/localization';
 import { ChoiceSheet } from '@/screens/settings/browser-settings/ChoiceSheet';
 import { createStore } from '@/store/shared/create-store';
 
-import { announce } from './announce';
+import { announce, stoppedByReadOnly } from './announce';
 import { PickFilesModal } from './components/PickFilesModal';
 import { listAllFilesAndFolders } from './hooks/use-files-data';
 
@@ -61,12 +62,19 @@ export async function folderChoices(): Promise<{ value: string; label: string }[
 
 const NEW_FOLDER = 'new';
 
-/** One of VidoraX's folders, the top level, or a new one. */
-export async function pickFolder(title: string): Promise<PickedFolder | null> {
+/**
+ * One of VidoraX's folders, the top level, or a new one. `top` names the top level another way, or leaves it out
+ * (false); `existing` leaves "New folder" out, where an empty folder is no use.
+ */
+export async function pickFolder(title: string, { top = translate('filesTab.title'), existing = false }: { top?: string | false; existing?: boolean } = {}): Promise<PickedFolder | null> {
   const folders = await folderChoices();
   const picked = await askChoice({
     title,
-    options: [{ value: ROOT_FOLDER, label: translate('filesTab.title') }, ...folders, { value: NEW_FOLDER, label: translate('fileManager.newFolderHere') }],
+    options: [
+      ...(top === false ? [] : [{ value: ROOT_FOLDER, label: top }]),
+      ...folders,
+      ...(existing ? [] : [{ value: NEW_FOLDER, label: translate('fileManager.newFolderHere') }]),
+    ],
   });
   if (!picked) return null;
   if (picked === ROOT_FOLDER) return { id: null, name: translate('filesTab.title') };
@@ -82,10 +90,34 @@ export async function makeFolder(parentId: string | null): Promise<FolderEntry |
   try {
     return await createFolder(name, parentId);
   } catch (error) {
-    const code = error instanceof FilesError ? error.code : null;
-    announce(translate(code === 'NAME_TAKEN' ? 'fileManager.folderNameTaken' : code === 'INVALID_NAME' ? 'files.emptyFolderName' : code === 'TOO_DEEP' ? 'filesGuide.tooDeep' : 'errors.unexpected'));
+    announceFolderProblem(error);
     return null;
   }
+}
+
+function announceFolderProblem(error: unknown): void {
+  const code = error instanceof FilesError ? error.code : null;
+  announce(translate(code === 'NAME_TAKEN' ? 'fileManager.folderNameTaken' : code === 'INVALID_NAME' ? 'files.emptyFolderName' : code === 'TOO_DEEP' ? 'filesGuide.tooDeep' : 'errors.unexpected'));
+}
+
+export async function askFolderRename(folder: FolderEntry): Promise<void> {
+  if (stoppedByReadOnly()) return;
+  const name = await askText({ title: translate('files.renameFolder'), label: translate('downloads.folderName'), value: folder.name, confirm: translate('common.rename') });
+  if (name == null || name.trim() === folder.name) return;
+  await renameFolder(folder.id, name).catch(announceFolderProblem);
+}
+
+export async function askFolderDelete(folder: FolderEntry): Promise<void> {
+  if (stoppedByReadOnly()) return;
+  const sure = await showAppDialog({
+    title: translate('filesGuide.folderDeleteAsk', { name: folder.name }),
+    message: translate('filesGuide.folderDeleteNote'),
+    confirmLabel: translate('common.delete'),
+    cancelLabel: translate('common.cancel'),
+    variant: 'warning',
+  });
+  if (!sure) return;
+  await deleteFolder(folder.id).then(() => announce(translate('filesGuide.folderDeleted')), announceFolderProblem);
 }
 
 export const AskHost = memo(function AskHost() {

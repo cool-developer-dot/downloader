@@ -16,7 +16,7 @@ export const MiniPlayerOverlay = memo(function MiniPlayerOverlay() {
   const segments = useSegments() as string[];
   const insets = useSafeAreaInsets();
   const route = segments[1];
-  if (route === '(tabs)' || route === 'player' || route == null) {
+  if (route === '(tabs)' || route === 'player' || route === 'kids' || route == null) {
     return null;
   }
   return (

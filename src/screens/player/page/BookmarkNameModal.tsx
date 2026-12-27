@@ -48,8 +48,8 @@ function BookmarkNameForm({ title, timeLabel, initialName, onSave, onClose }: Bo
           testID="player-bookmark-name-field"
         />
         <DsButtonRow>
-          <DsButton label={t('libraryStats.bookmarkSave')} flex onPress={save} testID="player-bookmark-name-save" />
           <DsButton label={t('common.cancel')} variant="secondary" flex onPress={onClose} testID="player-bookmark-name-cancel" />
+          <DsButton label={t('libraryStats.bookmarkSave')} flex onPress={save} testID="player-bookmark-name-save" />
         </DsButtonRow>
       </View>
     </AppModal>

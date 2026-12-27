@@ -48,7 +48,7 @@ export const GuideRow = memo(function GuideRow({ label, control, binding, icon, 
       title={label}
       subtitle={binding.note}
       value={binding.value ?? (binding.selected ? t('common.on') : undefined)}
-      maxLines={2}
+      maxLines={3}
       trailing={control === 'button' ? <TapPill /> : 'chevron'}
       onPress={binding.onPress}
       disabled={binding.disabled}

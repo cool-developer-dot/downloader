@@ -1,8 +1,9 @@
-import { memo, useMemo } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { memo, useCallback, useMemo, useState } from 'react';
+import { useWindowDimensions, View } from 'react-native';
 
 import type { LibrarySequenceValues } from '../animations';
-import { LIBRARY_CARDS, LIBRARY_FEATURES, LIBRARY_LAYOUT } from '../constants';
+import { chipRow } from '../chip-row';
+import { LIBRARY_CARDS, LIBRARY_FEATURES, LIBRARY_LAYOUT, type LibraryFeatureId } from '../constants';
 
 import { DownloadCard } from './DownloadCard';
 import { FeatureChip } from './FeatureChip';
@@ -17,9 +18,24 @@ type LibraryGridProps = {
  */
 export const LibraryGrid = memo(function LibraryGrid({ sequence, size }: LibraryGridProps) {
   const center = size / 2;
+  const [widths, setWidths] = useState<Partial<Record<LibraryFeatureId, number>>>({});
+  const onWidth = useCallback((id: LibraryFeatureId, width: number) => {
+    setWidths((current) => (current[id] === width ? current : { ...current, [id]: width }));
+  }, []);
+  const places = useMemo(() => {
+    const found: Partial<Record<LibraryFeatureId, { x: number; scale: number }>> = {};
+    for (const row of ['top', 'bottom'] as const) {
+      const ids = LIBRARY_FEATURES.filter((feature) => feature.row === row).map((feature) => feature.id);
+      const { centers, scale } = chipRow(ids.map((id) => widths[id] ?? 0), size, LIBRARY_LAYOUT.chipGap);
+      ids.forEach((id, index) => {
+        found[id] = { x: centers[index]!, scale };
+      });
+    }
+    return found;
+  }, [size, widths]);
 
   return (
-    <View style={[styles.grid, { width: size, height: size }]}>
+    <View style={{ width: size, height: size }}>
       {LIBRARY_CARDS.map((card, index) => (
         <DownloadCard
           key={card.id}
@@ -43,6 +59,10 @@ export const LibraryGrid = memo(function LibraryGrid({ sequence, size }: Library
           anim={sequence.chips[index]}
           converge={sequence.converge}
           center={center}
+          width={widths[feature.id] ?? 0}
+          rowX={places[feature.id]?.x ?? 0}
+          rowScale={places[feature.id]?.scale ?? 1}
+          onWidth={onWidth}
         />
       ))}
     </View>
@@ -63,10 +83,3 @@ export function useLibraryCanvasSize(): UseLibraryCanvasSizeResult {
     return { size, searchWidth };
   }, [height, width]);
 }
-
-const styles = StyleSheet.create({
-  grid: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});

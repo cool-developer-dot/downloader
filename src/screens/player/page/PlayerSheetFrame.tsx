@@ -3,6 +3,7 @@ import { Modal, Pressable as RNPressable, ScrollView, StyleSheet, View } from 'r
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DsText, ds } from '@/design';
+import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
 import { useTourBlocker } from '@/tour/tour-store';
@@ -13,6 +14,8 @@ export type PlayerSheetFrameProps = {
   subtitle?: string;
   onClose: () => void;
   children: ReactNode;
+  /** Stays in view under the scrolling content (the main button of a sheet whose list can be long). */
+  footer?: ReactNode;
   testID?: string;
 };
 
@@ -26,11 +29,14 @@ export const PlayerSheetFrame = memo(function PlayerSheetFrame({
   subtitle,
   onClose,
   children,
+  footer,
   testID,
 }: PlayerSheetFrameProps) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
+  // A Modal is not resized for the keyboard: the sheet lifts itself (the parent PIN is typed in one).
+  const keyboardHeight = useKeyboardHeight(visible);
 
   useTourBlocker(visible);
 
@@ -38,7 +44,7 @@ export const PlayerSheetFrame = memo(function PlayerSheetFrame({
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <View style={styles.root}>
+      <View style={[styles.root, { paddingBottom: keyboardHeight }]}>
         <RNPressable
           accessibilityRole="button"
           accessibilityLabel={t('common.dismiss')}
@@ -52,7 +58,7 @@ export const PlayerSheetFrame = memo(function PlayerSheetFrame({
             borderTopLeftRadius: theme.radius.xl,
             borderTopRightRadius: theme.radius.xl,
             paddingTop: 8,
-            paddingBottom: insets.bottom + 12,
+            paddingBottom: (keyboardHeight > 0 ? 0 : insets.bottom) + 12,
             maxHeight: '90%',
           }}>
           <View style={[styles.handle, { backgroundColor: theme.colors.border }]} />
@@ -67,6 +73,7 @@ export const PlayerSheetFrame = memo(function PlayerSheetFrame({
             showsVerticalScrollIndicator={false}>
             {children}
           </ScrollView>
+          {footer ? <View style={styles.footer}>{footer}</View> : null}
         </View>
       </View>
     </Modal>
@@ -76,5 +83,6 @@ export const PlayerSheetFrame = memo(function PlayerSheetFrame({
 const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end' },
   handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, marginBottom: 8 },
+  footer: { paddingHorizontal: ds.space.screenX, paddingTop: 8 },
   title: { paddingHorizontal: ds.space.screenX, paddingBottom: ds.space.stack, gap: 2 },
 });

@@ -6,6 +6,7 @@ import androidx.media3.common.Effect
 import androidx.media3.common.audio.SpeedProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.FrameDropEffect
+import androidx.media3.effect.SpeedChangeEffect
 import androidx.media3.transformer.Effects
 import com.vidorax.media.InvalidRequestException
 import kotlin.math.abs
@@ -93,8 +94,16 @@ internal object SpeedPlan {
     return if (output > MAX_OUTPUT_FRAME_RATE + 0.5f) MAX_OUTPUT_FRAME_RATE else null
   }
 
-  fun effects(settings: SpeedSettings, sourceFrameRate: Float?): Effects {
-    val cap = frameRateCap(settings.speed, sourceFrameRate)
-    return Effects(emptyList(), cap?.let { listOf<Effect>(FrameDropEffect.createDefaultFrameDropEffect(it)) } ?: emptyList())
+  /**
+   * With sound, Transformer's own `setSpeed` changes the speed and only the frame dropping is added here. Without sound
+   * `setSpeed` never ends: it takes every frame's new time from the sound's speed change, which a silent video never
+   * feeds (Media3 1.9.0; the edit stopped after 10 s with nothing written). A silent video gets the picture-only speed
+   * effect instead, and no `setSpeed`.
+   */
+  fun effects(settings: SpeedSettings, sourceFrameRate: Float?, hasSound: Boolean): Effects {
+    val video = mutableListOf<Effect>()
+    if (!hasSound) video += SpeedChangeEffect(settings.speed)
+    frameRateCap(settings.speed, sourceFrameRate)?.let { video += FrameDropEffect.createDefaultFrameDropEffect(it) }
+    return Effects(emptyList(), video)
   }
 }

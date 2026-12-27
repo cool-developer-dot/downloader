@@ -3,12 +3,15 @@ import { View } from 'react-native';
 
 import { Pressable } from '@/components/base/Pressable';
 import { ds, DsIcon, DsText, DsThumb, type DsIconName } from '@/design';
+import { swatchColor, swatchTint, type SwatchId } from '@/files/organize/swatches';
 import { useTheme } from '@/hooks/use-theme';
 
 export type GridTileProps = {
   title: string;
   meta: string;
   icon: DsIconName;
+  /** #778: the folder's own colour. */
+  swatch?: SwatchId;
   /** A thumbnail to show instead of the icon. */
   pictureUri?: string | null;
   width: number;
@@ -29,6 +32,7 @@ export const GridTile = memo(function GridTile({
   title,
   meta,
   icon,
+  swatch,
   pictureUri,
   width,
   onPress,
@@ -60,8 +64,8 @@ export const GridTile = memo(function GridTile({
       {pictureUri ? (
         <DsThumb uri={pictureUri} kind="video" icon={icon} width={width} height={pictureHeight} radius={0} />
       ) : (
-        <View style={{ width, height: pictureHeight, backgroundColor: theme.colors.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
-          <DsIcon name={icon} size={Math.min(32, Math.round(width / 3))} color="primary" strokeWidth={ds.stroke.tile} />
+        <View style={{ width, height: pictureHeight, backgroundColor: swatch ? swatchTint(swatch) : theme.colors.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
+          <DsIcon name={icon} size={Math.min(32, Math.round(width / 3))} color={swatch ? swatchColor(swatch) : 'primary'} strokeWidth={ds.stroke.tile} />
         </View>
       )}
       {selected !== undefined ? (

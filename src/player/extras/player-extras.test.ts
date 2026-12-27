@@ -10,7 +10,7 @@ import { groupMusic, type MusicTags } from './music-groups.ts';
 import { requestPlayerOption, takePlayerOption } from './pending-option.ts';
 import { bufferOptionsFor, DEFAULT_PLAYBACK_EXTRAS, fadeGain, normalizePlaybackExtras, pictureFilter } from './playback-extras.ts';
 import { groupSeries } from './series.ts';
-import { markQueueMove, nextAfterBroken } from './skip-broken.ts';
+import { markQueueMove, movingBack, nextAfterBroken } from './skip-broken.ts';
 
 test('#732: episodes of a show stand together in order, a single one stays in the list', () => {
   const names = ['Dark S02E01.mkv', 'Holiday.mp4', 'Dark S01E10.mkv', 'Dark S01E02.mkv', 'Lost S01E01.mkv'];
@@ -106,6 +106,11 @@ test('#662: only a file the queue moved to is passed over, and only when it is b
   assert.equal(nextAfterBroken({ ...input, error: null }), null);
   markQueueMove('c');
   assert.equal(nextAfterBroken({ ...input, mediaId: 'c' }), null, 'the last one shows its error');
+  // Previous goes on back, or it would bounce off the broken file for ever.
+  markQueueMove('b', true);
+  assert.equal(nextAfterBroken(input), 'a');
+  markQueueMove('a', movingBack());
+  assert.equal(nextAfterBroken({ ...input, mediaId: 'a' }), null, 'the first one shows its error');
 });
 
 test('a tool asked for outside the Player runs once, on its own video', () => {

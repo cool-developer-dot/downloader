@@ -104,8 +104,8 @@ export const TextViewer = memo(function TextViewer({ file, code, startEditing }:
           testID="files-text-input"
         />
         <DsButtonRow>
-          <DsButton flex label={t('common.save')} onPress={() => void save()} disabled={busy || draft === text} testID="files-text-save" />
           <DsButton flex variant="secondary" label={t('common.cancel')} onPress={() => setDraft(null)} disabled={busy} testID="files-text-cancel" />
+          <DsButton flex label={t('common.save')} onPress={() => void save()} disabled={busy || draft === text} testID="files-text-save" />
         </DsButtonRow>
       </KeyboardAvoidingView>
     );

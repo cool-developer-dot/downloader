@@ -22,6 +22,7 @@ export function useShowInFolderSheetActions(): (id: string, close: () => void) =
         {
           id: 'show-in-folder',
           label: t('saveLocation.showInFolder'),
+          icon: 'folder-open-outline',
           onPress: () => {
             close();
             void showItemInFolder(id);

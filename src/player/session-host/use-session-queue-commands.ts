@@ -63,7 +63,7 @@ export function useSessionQueueCommands(input: {
         if (outcome.kind === 'open') {
           // Pressed on a headset or the lock screen: the next video plays even with the app in the background.
           markSessionAutoAdvance(outcome.mediaId);
-          markQueueMove(outcome.mediaId);
+          markQueueMove(outcome.mediaId, command === 'previous');
           setPlayQueueCurrent(outcome.mediaId);
           openPlayerSession(outcome.mediaId);
         } else if (outcome.kind === 'restart') {

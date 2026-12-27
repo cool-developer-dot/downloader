@@ -7,12 +7,10 @@ import { Pressable } from '@/components/base/Pressable';
 import { Text } from '@/components/base/Text';
 import { useTranslation } from '@/localization';
 import type { BookmarkEntry } from '@/storage/types';
+import { formatRelativeDate } from '@/utils/relative-date';
 
 import { useBookmarksTokens } from '../theme/bookmarks-tokens';
-import {
-  buildFaviconUrl,
-  formatBookmarkDate,
-} from '../utils/bookmark-format';
+import { buildFaviconUrl } from '../utils/bookmark-format';
 
 export type BookmarkItemProps = {
   item: BookmarkEntry;
@@ -28,10 +26,10 @@ export const BookmarkItem = memo(function BookmarkItem({
   testID,
 }: BookmarkItemProps) {
   const bookmarksTokens = useBookmarksTokens();
-  const { t } = useTranslation();
+  const { t, rtl } = useTranslation();
   const [faviconFailed, setFaviconFailed] = useState(false);
   const faviconUrl = item.faviconUrl || buildFaviconUrl(item.hostname);
-  const dateLabel = formatBookmarkDate(item.createdAt);
+  const dateLabel = formatRelativeDate(item.createdAt);
   const title = item.title || item.hostname || item.url;
 
   const handlePress = useCallback(() => {
@@ -67,7 +65,7 @@ export const BookmarkItem = memo(function BookmarkItem({
         accessibilityHint={t('bookmarks.openHint')}
         style={({ pressed }) => ({
           flex: 1,
-          flexDirection: 'row',
+          flexDirection: rtl.rowDirection,
           alignItems: 'center',
           gap: bookmarksTokens.spacing.rowGap,
           minWidth: 0,
@@ -99,7 +97,7 @@ export const BookmarkItem = memo(function BookmarkItem({
         </Box>
 
         <Box flex={1} gap={2} style={{ minWidth: 0 }}>
-          <Box row gap={6} style={{ alignItems: 'center' }}>
+          <Box row rtlRow gap={6} style={{ alignItems: 'center' }}>
             <Box flex={1} style={{ minWidth: 0 }}>
               <Text variant="body" numberOfLines={1}>
                 {title}

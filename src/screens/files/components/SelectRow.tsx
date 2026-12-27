@@ -3,6 +3,7 @@ import { View } from 'react-native';
 
 import { Pressable } from '@/components/base/Pressable';
 import { ds, DsIcon, DsText, DsThumb, type DsIconName } from '@/design';
+import { swatchColor, swatchTint, type SwatchId } from '@/files/organize/swatches';
 import { useTheme } from '@/hooks/use-theme';
 import { useRtl, useTranslation } from '@/localization';
 
@@ -12,8 +13,12 @@ export type SelectRowProps = {
   title: string;
   meta: string;
   icon: DsIconName;
+  /** #778: the folder's own colour. */
+  swatch?: SwatchId;
   pictureUri?: string | null;
   thumbnailSize?: number;
+  /** A picture or video without a preview keeps the preview's place. */
+  keepPicturePlace?: boolean;
   selected: boolean;
   onToggle: () => void;
   first: boolean;
@@ -29,8 +34,10 @@ export const SelectRow = memo(function SelectRow({
   title,
   meta,
   icon,
+  swatch,
   pictureUri,
   thumbnailSize = 56,
+  keepPicturePlace = false,
   selected,
   onToggle,
   first,
@@ -40,6 +47,7 @@ export const SelectRow = memo(function SelectRow({
   const theme = useTheme();
   const rtl = useRtl();
   const { t } = useTranslation();
+  const pictureTile = Boolean(pictureUri) || keepPicturePlace;
   const state = selected ? t('fileManager.selectionOn') : t('fileManager.selectionOff');
   return (
     <ListCardCell first={first} last={last}>
@@ -59,11 +67,11 @@ export const SelectRow = memo(function SelectRow({
             alignItems: 'center',
             gap: ds.space.rowGap,
             minHeight: ds.size.rowMinHeight,
-            paddingVertical: pictureUri ? 8 : ds.space.rowPadY,
+            paddingVertical: pictureTile ? 8 : ds.space.rowPadY,
             paddingHorizontal: ds.space.cardPad,
           }}>
           <DsIcon name={selected ? 'square-check' : 'square'} size={22} color={selected ? 'primary' : 'textSecondary'} strokeWidth={1.8} />
-          {pictureUri ? (
+          {pictureTile ? (
             <DsThumb uri={pictureUri} kind="video" icon={icon} width={thumbnailSize} height={Math.round(thumbnailSize * 0.75)} />
           ) : (
             <View
@@ -71,11 +79,11 @@ export const SelectRow = memo(function SelectRow({
                 width: ds.size.iconTile,
                 height: ds.size.iconTile,
                 borderRadius: ds.radius.iconTile,
-                backgroundColor: theme.colors.accentSoft,
+                backgroundColor: swatch ? swatchTint(swatch) : theme.colors.accentSoft,
                 alignItems: 'center',
                 justifyContent: 'center',
               }}>
-              <DsIcon name={icon} size={ds.size.rowIcon} color="primary" strokeWidth={ds.stroke.row} />
+              <DsIcon name={icon} size={ds.size.rowIcon} color={swatch ? swatchColor(swatch) : 'primary'} strokeWidth={ds.stroke.row} />
             </View>
           )}
           <View style={{ flex: 1, minWidth: 0, gap: 1 }}>

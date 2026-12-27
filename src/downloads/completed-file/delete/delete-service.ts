@@ -15,7 +15,7 @@ import {
   getDownloadItemDirectory,
 } from '@/downloads/engine/file-paths';
 import { getV2Engine, isEngineOwned } from '@/downloads/v2';
-import { useDownloadsStore } from '@/store/downloads';
+import { selectDownloadRow, useDownloadsStore } from '@/store/downloads';
 import { removeDownloadCatalogItem } from '@/storage/services/catalog-persist';
 import { deleteSavedComments } from '@/downloads/comments/comments-store';
 
@@ -106,11 +106,15 @@ export async function deleteCompletedFileFromVidoraX(
           }
         }
         useDownloadsStore.getState().removeEngineEntries([id]);
+        // A file with a folder or a heart also has a row in the older catalog: left there, it came back in Downloads
+        // as "File unavailable" — for a video moved to Private, with its name and picture.
+        removeDownloadCatalogItem(id);
+        deleteSavedComments(id);
         clearExportReceipt(id);
         await dismissTerminalNotifications(id);
         return { ok: true as const, kind: 'deleted' as const };
       }
-      const item = useDownloadsStore.getState().itemsById[id];
+      const item = selectDownloadRow(useDownloadsStore.getState(), id);
       const transfer = useDownloadsStore.getState().transferById[id];
       const status = item?.status ?? null;
       const physicalPresent =

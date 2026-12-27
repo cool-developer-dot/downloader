@@ -82,6 +82,8 @@ import kotlinx.coroutines.withContext
 
 private const val ON_NETWORK_MEDIA = "onNetworkMedia"
 private const val ON_WEB_DOWNLOAD = "onWebDownload"
+// A download that went to Android's DownloadManager at once: JS ends the loading state of the tab that asked for it.
+private const val ON_SYSTEM_DOWNLOAD = "onSystemDownload"
 private const val ON_SHARED_TEXT = "onSharedText"
 private const val ON_CAPTURED_KEY = "onCapturedKey"
 private const val ON_BROWSER_WINDOW = "onBrowserWindow"
@@ -221,6 +223,7 @@ class VidoraWebModule : Module() {
       // Every other file goes to DownloadManager here, under the name the site gives (DownloadFileNames), not the
       // one react-native-webview's URLUtil.guessFileName would make (`song.mp3` → `song.bin`).
       if (route == WebDownloadRoute.System && !(pdfChoice && hasWebDownloadListeners)) {
+        sendEvent(ON_SYSTEM_DOWNLOAD, mapOf("viewTag" to RNCWebViewWrapper.getReactTagFromWebView(webView)))
         return startSystemDownload(url, userAgent ?: webView.settings.userAgentString, contentDisposition, mimeType)
       }
       if (!hasWebDownloadListeners) {
@@ -264,7 +267,7 @@ class VidoraWebModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("VidoraWeb")
 
-    Events(ON_NETWORK_MEDIA, ON_WEB_DOWNLOAD, ON_SHARED_TEXT, ON_CAPTURED_KEY, ON_BROWSER_WINDOW, ON_SELECTION_ACTION, ON_SHORTCUT_OPEN, ON_INCOGNITO_DOWNLOAD, ON_SEARCH_WIDGET, ON_QR_WIDGET)
+    Events(ON_NETWORK_MEDIA, ON_WEB_DOWNLOAD, ON_SYSTEM_DOWNLOAD, ON_SHARED_TEXT, ON_CAPTURED_KEY, ON_BROWSER_WINDOW, ON_SELECTION_ACTION, ON_SHORTCUT_OPEN, ON_INCOGNITO_DOWNLOAD, ON_SEARCH_WIDGET, ON_QR_WIDGET)
 
     OnCreate {
       RNCWebViewHooks.setListener(webViewHooks)

@@ -3,6 +3,8 @@
  * Hierarchy: label → type/bitrate → codec/size
  */
 
+import { translate } from '@/localization/translate';
+import type { TranslationKey } from '@/localization/types';
 import { formatDuration, formatFileSize } from '@/media-detection/utils';
 
 import type { AnalysisUnsupportedReason } from '../../api/types';
@@ -171,41 +173,38 @@ export function buildMediaInfoLine(selection: AnalyzedMediaSelection): string | 
   return parts.length > 0 ? parts.join(' · ') : null;
 }
 
+const REASON_KEYS: Record<AnalysisUnsupportedReason, TranslationKey> = {
+  UNSUPPORTED_STREAM: 'lightVideoSheet.reasonStream',
+  UNSUPPORTED_FORMAT: 'lightVideoSheet.reasonFormat',
+  ENCRYPTED_MEDIA: 'lightVideoSheet.reasonEncrypted',
+  DRM_PROTECTED: 'lightVideoSheet.reasonDrm',
+  NO_MEDIA: 'lightVideoSheet.reasonNoMedia',
+  NETWORK_ERROR: 'lightVideoSheet.reasonNetwork',
+  ACCESS_DENIED: 'lightVideoSheet.reasonDenied',
+  NOT_FOUND: 'lightVideoSheet.reasonGone',
+  LIVE_STREAM: 'lightVideoSheet.reasonLive',
+  INSECURE_SOURCE: 'lightVideoSheet.reasonInsecure',
+  INVALID_URL: 'lightVideoSheet.reasonInvalid',
+  ANALYSIS_FAILED: 'lightVideoSheet.reasonFailed',
+};
+
 export function unsupportedReasonCopy(
   reason: AnalysisUnsupportedReason | null | undefined,
   mediaType?: string | null,
 ): string {
   if (mediaType === 'audio' && (reason === 'UNSUPPORTED_FORMAT' || reason === 'UNSUPPORTED_STREAM')) {
-    return 'This audio file can’t be downloaded.';
+    return translate('lightVideoSheet.reasonAudio');
   }
-  switch (reason) {
-    case 'UNSUPPORTED_STREAM':
-      return 'This stream was detected but can’t be downloaded yet.';
-    case 'UNSUPPORTED_FORMAT':
-      return 'This format isn’t supported for download.';
-    case 'ENCRYPTED_MEDIA':
-      return 'This media is encrypted and can’t be downloaded.';
-    case 'DRM_PROTECTED':
-      return 'This media is DRM protected and can’t be downloaded.';
-    case 'NO_MEDIA':
-      return 'No downloadable media was found at this link.';
-    case 'NETWORK_ERROR':
-      return 'The source couldn’t be reached. Check the link and try again.';
-    case 'ACCESS_DENIED':
-      return 'The site refused access. The link may have expired or may only work from the site’s own page.';
-    case 'NOT_FOUND':
-      return 'This file is gone: the link is dead or has expired.';
-    case 'LIVE_STREAM':
-      return 'This is a live stream. To record it, turn on Live recording (beta) in Download settings.';
-    case 'INSECURE_SOURCE':
-      return 'This site only offers an unencrypted connection, which this app doesn’t open.';
-    case 'INVALID_URL':
-      return 'That link isn’t valid.';
-    case 'ANALYSIS_FAILED':
-      return 'Something went wrong while analyzing this link.';
-    default:
-      return 'No downloadable formats are available for this link.';
-  }
+  return translate((reason && REASON_KEYS[reason]) || 'lightVideoSheet.reasonNone');
+}
+
+/**
+ * What a direct link that is not a video or audio VidoraX downloads itself is: a file the phone's own downloader can
+ * save as it is (a picture, a PDF, an archive, a rare video type), or a link that gives nothing (dead, refused,
+ * unreachable, protected, live). Saving "as a file" what a dead link answers would save its error page.
+ */
+export function plainLinkOutcome(reason: AnalysisUnsupportedReason | null | undefined): 'file' | 'failed' {
+  return !reason || reason === 'UNSUPPORTED_FORMAT' || reason === 'NO_MEDIA' || reason === 'ANALYSIS_FAILED' ? 'file' : 'failed';
 }
 
 export function buildQualityAccessibilityLabel(

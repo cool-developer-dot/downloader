@@ -15,6 +15,9 @@ const AUDIO = new Set(['mp3', 'm4a', 'aac', 'ogg', 'oga', 'opus', 'wav', 'flac',
 const DOCS = new Set(['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'txt', 'csv', 'epub', 'zip', 'rar', '7z', 'apk']);
 const IMAGES = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'avif', 'heic']);
 
+/** Every file kind the chips sort: what a page is searched for. */
+export const FILE_EXTENSIONS: readonly string[] = [...VIDEO, ...AUDIO, ...DOCS, ...IMAGES];
+
 /** Links one pattern may expand to at most (Batch Add takes 50 at a time). */
 export const MAX_PATTERN_LINKS = 200;
 

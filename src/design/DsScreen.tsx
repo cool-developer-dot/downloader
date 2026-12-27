@@ -70,6 +70,7 @@ export const DsScreen = memo(function DsScreen({
             onRefresh={onRefresh}
             tintColor={theme.colors.primary}
             colors={[theme.colors.primary]}
+            progressBackgroundColor={theme.colors.card}
             accessibilityLabel={t('common.refreshA11y')}
           />
         ) : undefined

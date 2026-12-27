@@ -1,5 +1,5 @@
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import { TextField } from '@/components/inputs/TextField';
@@ -113,9 +113,15 @@ export const FilesSearchScreen = memo(function FilesSearchScreen() {
   const [query, setQuery] = useState(linked.query);
   const [folder, setFolder] = useState<string | null>(linked.folder);
   const [content, setContent] = useState(linked.content);
-  const [contentIds, setContentIds] = useState<ReadonlySet<string>>(new Set());
-  const [reading, setReading] = useState(false);
+  /** The files with the words in them, and the words they were read for: until these are the ones typed, it is reading. */
+  const [inside, setInside] = useState<{ words: string; ids: ReadonlySet<string> }>({ words: '', ids: new Set() });
+  const reading = content && query.trim() !== '' && inside.words !== query.trim();
   const regex = useFilesExtra('regex');
+  // A saved search looks the way it did when it was saved.
+  useEffect(() => {
+    if (linked.regex !== null) setFilesExtras({ regex: linked.regex });
+  }, [linked]);
+  const [onAtOpening] = useState(linked.content || linked.folder !== null || (linked.regex ?? regex));
   const recursive = useFilesExtra('recursive');
   const searches = useFilesExtra('searches');
   const [filters, setFilters] = useState<SearchFilters>(linked.filters);
@@ -185,21 +191,21 @@ export const FilesSearchScreen = memo(function FilesSearchScreen() {
 
   const hidden = useMemo(() => hiddenFolderIds(lockedNow, data?.folders ?? []), [data, lockedNow]);
   const hits = useMemo(
-    () => searchFiles(items, { query, filters, sort, hiddenFolderIds: hidden, now, regex, contentIds: content ? contentIds : undefined }),
-    [content, contentIds, filters, hidden, items, now, query, regex, sort],
+    () => searchFiles(items, { query, filters, sort, hiddenFolderIds: hidden, now, regex, contentIds: content ? inside.ids : undefined }),
+    [content, inside, filters, hidden, items, now, query, regex, sort],
   );
   // #814 Content search: the text files are read once the words stand still.
   useEffect(() => {
     if (!content || !query.trim()) return undefined;
     let live = true;
     const timer = setTimeout(() => {
-      setReading(true);
       const readable = items.filter((entry) => !entry.folderId || !hidden.has(entry.folderId)).map((entry) => entry.file);
-      void filesWithText(readable, query, () => !live).then((found) => {
-        if (!live) return;
-        setContentIds(found);
-        setReading(false);
-      });
+      void filesWithText(readable, query, () => !live)
+        .catch(() => new Set<string>())
+        .then((found) => {
+          if (!live) return;
+          setInside({ words: query.trim(), ids: found });
+        });
     }, 400);
     return () => {
       live = false;
@@ -215,12 +221,12 @@ export const FilesSearchScreen = memo(function FilesSearchScreen() {
   const saveSearch = useCallback(async () => {
     const name = await askText({ title: t('guide.f816'), label: t('filesGuide.nameField'), value: query.trim() || t('filesTab.searchA11y') });
     if (!name) return;
-    const saved = { name, query: query.trim(), params: searchParamsOf({ filters, sort, folder, content }) };
+    const saved = { name, query: query.trim(), params: searchParamsOf({ filters, sort, folder, content, regex }) };
     setFilesExtras({ savedSearches: [saved, ...filesExtras().savedSearches.filter((other) => other.name !== name)] });
     announce(t('filesGuide.searchSaved'));
-  }, [content, filters, folder, query, sort, t]);
+  }, [content, filters, folder, query, regex, sort, t]);
   const pickScope = useCallback(async () => {
-    const picked = await pickFolder(t('guide.f817'));
+    const picked = await pickFolder(t('guide.f817'), { top: t('filesGuide.everyFolder'), existing: true });
     if (picked) setFolder(picked.id);
   }, [t]);
   const entries = useMemo<FolderListEntry[]>(() => hits.map((hit) => fileEntryOf(hit.item.file)), [hits]);
@@ -296,6 +302,33 @@ export const FilesSearchScreen = memo(function FilesSearchScreen() {
     />
   );
 
+  // Opened with one of these on (the Storage page's Content Search, a saved search): shown first, where it is seen.
+  const modeChips = (
+    <>
+      {chip('guide.f814', null, () => setContent((on) => !on), 'files-search-chip-content', content)}
+      {chip('guide.f813', null, () => setFilesExtras({ regex: !regex }), 'files-search-chip-regex', regex)}
+      {chip('guide.f817', folder ? (data?.folders.find((entry) => entry.id === folder)?.name ?? '…') : null, () => (folder ? setFolder(null) : void pickScope()), 'files-search-chip-scope')}
+    </>
+  );
+  // The same for the filters: the ones it was opened with come first.
+  const filterChips: [keyof SearchFilters, ReactNode][] = [
+    ['types', chip('fileManager.chipType', filters.types?.[0] ? t(tileLabelKey(filters.types[0] as TileType)) : null, () => setSheet('type'), 'files-search-chip-type')],
+    ['size', chip('fileManager.chipSize', filters.size ? t(SIZE_LABELS[filters.size]) : null, () => setSheet('size'), 'files-search-chip-size')],
+    ['date', chip('fileManager.chipDate', filters.date ? dateLabel(filters.date) : null, () => setSheet('date'), 'files-search-chip-date')],
+    ['extension', chip('fileManager.chipExtension', filters.extension ? `.${filters.extension}` : null, () => setSheet('extension'), 'files-search-chip-extension')],
+    [
+      'oldMonths',
+      chip(
+        'fileManager.chipOld',
+        filters.oldMonths ? t('fileManager.oldMonths', { months: filters.oldMonths }) : null,
+        // #823: on at 6 months; a second tap picks 3, 6 or 12 months, or turns it off.
+        () => (filters.oldMonths ? setSheet('old') : patch({ oldMonths: DEFAULT_OLD_MONTHS })),
+        'files-search-chip-old',
+      ),
+    ],
+    ['recent', chip('fileManager.chipRecent', null, () => patch({ recent: !filters.recent }), 'files-search-chip-recent', filters.recent === true)],
+    ['tagColor', chip('fileManager.chipColor', filters.tagColor ? t(SWATCH_LABELS[filters.tagColor as SwatchId]) : null, () => setSheet('color'), 'files-search-chip-color')],
+  ];
   const header = (
     <View style={{ gap: ds.space.stack, paddingBottom: ds.space.stack }}>
       {selection.active ? (
@@ -307,7 +340,7 @@ export const FilesSearchScreen = memo(function FilesSearchScreen() {
         value={draft}
         onChangeText={onChangeText}
         placeholder={t('fileManager.searchPlaceholder')}
-        autoFocus={linked.open === null}
+        autoFocus={linked.open === null && linked.query === '' && linked.sort === null && Object.keys(linked.filters).length === 0}
         autoCorrect={false}
         returnKeyType="search"
         onSubmitEditing={remember}
@@ -316,25 +349,13 @@ export const FilesSearchScreen = memo(function FilesSearchScreen() {
         testID="files-search-field"
       />
       <DsChipRow>
+        {onAtOpening ? modeChips : null}
         {filters.minBytes ? (
           <DsChip label={t('fileManager.filterOver100')} selected onPress={() => patch({ minBytes: null })} testID="files-search-chip-min-size" />
         ) : null}
-        {chip('fileManager.chipType', filters.types?.[0] ? t(tileLabelKey(filters.types[0] as TileType)) : null, () => setSheet('type'), 'files-search-chip-type')}
-        {chip('fileManager.chipSize', filters.size ? t(SIZE_LABELS[filters.size]) : null, () => setSheet('size'), 'files-search-chip-size')}
-        {chip('fileManager.chipDate', filters.date ? dateLabel(filters.date) : null, () => setSheet('date'), 'files-search-chip-date')}
-        {chip('fileManager.chipExtension', filters.extension ? `.${filters.extension}` : null, () => setSheet('extension'), 'files-search-chip-extension')}
-        {chip(
-          'fileManager.chipOld',
-          filters.oldMonths ? t('fileManager.oldMonths', { months: filters.oldMonths }) : null,
-          // #823: on at 6 months; a second tap picks 3, 6 or 12 months, or turns it off.
-          () => (filters.oldMonths ? setSheet('old') : patch({ oldMonths: DEFAULT_OLD_MONTHS })),
-          'files-search-chip-old',
-        )}
-        {chip('fileManager.chipRecent', null, () => patch({ recent: !filters.recent }), 'files-search-chip-recent', filters.recent === true)}
-        {chip('fileManager.chipColor', filters.tagColor ? t(SWATCH_LABELS[filters.tagColor as SwatchId]) : null, () => setSheet('color'), 'files-search-chip-color')}
-        {chip('guide.f817', folder ? (data?.folders.find((entry) => entry.id === folder)?.name ?? '…') : null, () => (folder ? setFolder(null) : void pickScope()), 'files-search-chip-scope')}
-        {chip('guide.f814', null, () => setContent((on) => !on), 'files-search-chip-content', content)}
-        {chip('guide.f813', null, () => setFilesExtras({ regex: !regex }), 'files-search-chip-regex', regex)}
+        {filterChips.filter(([name]) => name in linked.filters).map(([, shown]) => shown)}
+        {filterChips.filter(([name]) => !(name in linked.filters)).map(([, shown]) => shown)}
+        {onAtOpening ? null : modeChips}
         {chip('fileManager.chipSort', t(SORT_LABELS[sort]), () => setSheet('sort'), 'files-search-chip-sort', sort !== 'best')}
         {query.trim() || filtersOn ? <DsChip label={t('filesGuide.saveSearch')} onPress={() => void saveSearch()} testID="files-search-save" /> : null}
       </DsChipRow>
@@ -347,8 +368,8 @@ export const FilesSearchScreen = memo(function FilesSearchScreen() {
         </DsChipRow>
       ) : null}
       {regex && query.trim() && !patternOf(query) ? <DsText variant="rowSub" color="error">{t('filesGuide.patternBroken')}</DsText> : null}
-      {content && reading ? <DsText variant="rowSub">{t('filesGuide.readingFiles')}</DsText> : null}
-      {data ? (
+      {reading ? <DsText variant="rowSub">{t('filesGuide.readingFiles')}</DsText> : null}
+      {data && !(reading && hits.length === 0) ? (
         <DsText variant="rowSub" accessibilityLiveRegion="polite" testID="files-search-count">
           {hits.length === 1 ? t('fileManager.resultsOne') : t('fileManager.resultsOther', { count: hits.length })}
         </DsText>
@@ -356,7 +377,7 @@ export const FilesSearchScreen = memo(function FilesSearchScreen() {
     </View>
   );
 
-  const empty = !data ? (
+  const empty = !data || reading ? (
     <ActivityIndicator color={theme.colors.primary} accessibilityLabel={t('common.loading')} />
   ) : (
     <DsCard testID="files-search-empty">

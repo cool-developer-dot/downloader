@@ -6,6 +6,7 @@ import { Text } from '@/components/base/Text';
 import { Button } from '@/components/buttons/Button';
 import { AppModal } from '@/components/modals/AppModal';
 import { translatePlural, useTranslation, type TranslationKey } from '@/localization';
+import { intlLocaleForLanguage } from '@/localization/config';
 import type { BackupPreview, BackupPreviewRow } from '@/backup/backup-format';
 import type { RestoreMode } from '@/backup/backup-restore';
 
@@ -23,6 +24,8 @@ const ROW_KEYS: Record<BackupPreviewRow['section'], TranslationKey> = {
   videoBookmarks: 'privacyBackup.previewBookmarks',
   playStats: 'privacyBackup.previewPlayCounts',
   files: 'filesCore.previewFiles',
+  browserBookmarks: 'privacyBackup.previewBrowserBookmarks',
+  browserHistory: 'privacyBackup.previewBrowserHistory',
 };
 
 export type BackupPreviewModalProps = {
@@ -34,7 +37,7 @@ export type BackupPreviewModalProps = {
 
 /**
  * P11 #700: what a backup file holds — every section with its count, when it was made — before anything is written.
- * Merge or Replace (then a confirm), or Cancel.
+ * Merge or Replace (then a confirm that says what each does), or Cancel.
  */
 export const BackupPreviewModal = memo(function BackupPreviewModal({
   preview,
@@ -42,12 +45,14 @@ export const BackupPreviewModal = memo(function BackupPreviewModal({
   onCancel,
   testID = 'backup-preview',
 }: BackupPreviewModalProps) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const { height } = useWindowDimensions();
   if (!preview) {
     return null;
   }
-  const made = preview.exportedAt ? preview.exportedAt.slice(0, 10) : null;
+  const made = preview.exportedAt ? new Date(preview.exportedAt).toLocaleDateString(intlLocaleForLanguage(language), { dateStyle: 'medium' }) : null;
+  // What the file has nothing of is left out: a list of zeros says nothing.
+  const rows = preview.rows.filter((row) => row.count > 0 || (row.section === 'files' && row.items > 0));
 
   return (
     <AppModal visible onClose={onCancel} showCloseButton={false} testID={testID}>
@@ -67,7 +72,7 @@ export const BackupPreviewModal = memo(function BackupPreviewModal({
           {preview.empty ? (
             <Text variant="body">{t('privacyBackup.previewEmpty')}</Text>
           ) : (
-            preview.rows.map((row) => (
+            rows.map((row) => (
               <Text key={row.section} variant="body" testID={`${testID}-${row.section}`}>
                 {row.section === 'playlists'
                   ? t(ROW_KEYS[row.section], { count: row.count, videos: translatePlural(row.videos, VIDEOS) })
@@ -82,12 +87,6 @@ export const BackupPreviewModal = memo(function BackupPreviewModal({
           <Text variant="caption" color="textSecondary">
             {t('privacyBackup.previewNever')}
           </Text>
-          <Text variant="caption" color="textSecondary">
-            {t('privacyBackup.mergeHint')}
-          </Text>
-          <Text variant="caption" color="textSecondary">
-            {t('privacyBackup.replaceHint')}
-          </Text>
         </ScrollView>
         <Box gap={10}>
           <Button
@@ -99,13 +98,13 @@ export const BackupPreviewModal = memo(function BackupPreviewModal({
           />
           <Button
             title={t('privacyBackup.replace')}
-            variant="destructive"
+            variant="outline"
             onPress={() => onChoose('replace')}
             disabled={preview.empty}
             fullWidth
             testID={`${testID}-replace`}
           />
-          <Button title={t('common.cancel')} variant="outline" onPress={onCancel} fullWidth testID={`${testID}-cancel`} />
+          <Button title={t('common.cancel')} variant="ghost" onPress={onCancel} fullWidth testID={`${testID}-cancel`} />
         </Box>
       </Box>
     </AppModal>

@@ -3151,8 +3151,65 @@ the owner: **all features stay, none is hidden**, and the guide decides **placem
   (`backup-plan.ts`), folder sync, keyboard shortcuts for Files, similar images, content search, archives (ZIP, TAR, GZ),
   lyrics, CUE, IPTV lists, music alarm, picture settings, fade, first-run pages for mode and permissions.
 
-Gates: tsc 0, eslint 0 errors, JS 3,171/3,171. **Still no Gradle build:** the Kotlin changes in this branch are not
-compiled, and the JS uses a new native call only when it is there.
+**Phone run (Galaxy A17, Android 17, 2026-12-26).** December's format fixes are merged into this branch (`1f96c43e`). The
+JS was tested inside the 1.3.4 release APK under another package name, so **the native code on the phone was 1.3.4's**.
+What the run found and fixed, by cause (the diff has the rest):
+
+- **Live since 1.3.x, worth a release:** pasted links used the old JS engine and big files failed the integrity check (now
+  `enqueueVerifiedBrowserVariant`); Share / Save / Open / Watch History did nothing for edited copies (`itemsById` instead
+  of `selectDownloadRow`); the Downloads badge said 50 for 28 (`catalogPageTotal`); watched links sent no browser name and
+  got 403 (Kotlin, not compiled yet).
+- **Also live in 1.3.x:** a backup held no bookmarks, history or browser settings (now a `browser` section, and lists
+  refresh after a restore); Force dark did nothing on Android 13+ while the app is light (the WebView only darkens pages
+  for a dark app: `page-dark-script.ts` does it then); a link from another app was lost, and the browser rebuilt, when a
+  page such as History lay over it (`closeScreensOverBrowserPage`); Read-only mode and Files guest mode still let
+  Duplicates and Clean downloads delete (the guard is now in `requestDelete`).
+- **Network stream:** a channel gave no sign for up to 15 s, and its player opened even after the user had left. The row
+  now says so, shows its own error, and leaving the page cancels it (`openNetworkStream({ wanted })`).
+- **Music alarm:** without the exact-alarm permission Android may ring it up to an hour late; the text says so. Asking for
+  `SCHEDULE_EXACT_ALARM` is the owner's decision (manifest change, and a switch the user must turn on).
+- **Similar images:** use the native `File.base64()`. `toBase64()` in `bytes.ts` runs in JS and froze the app.
+- **"Watched" is not on the Files list's items** (`completed` is false for the library, true for browser downloads). Join
+  `listLocalPlaybackSummaries()` first; Cleanup Suggestions and "Not watched yet" were wrong because they didn't.
+- **Lists of places** (`PlacesSheet`): a tap opens, a bin deletes. In Find Empty Folders a tap used to delete at once.
+- **Playlists:** a video's length comes from `useLibraryStatsStore`; the library's items carry none.
+- **Search boxes:** `DsSearchField` is tappable over its full height, not only on the line of text.
+- **Dialogs:** `showAppDialog`, never `Alert.alert`. Side by side, the main button is on the right.
+- **Keyboard:** Android does not resize Modals. Sheets use `useKeyboardHeight`, an `autoFocus` field `useKeyboardOnOpen`.
+  A screen that swaps a PIN field for something else calls `Keyboard.dismiss()` (App lock, recovery code).
+- **Urdu:** `end:` is always the right side; use `src/localization/rtl.ts`, `DsRowScroll`, `<Box row rtlRow>`. Mixed Urdu
+  and English text needs the marks from `src/localization/bidi.ts`; both Text components add them.
+- **System bars:** `src/providers/status-bar.tsx` also sets the button bar for the app's own dark themes. A player with
+  `nativeControls` needs the bottom inset itself (`VaultPlayerModal`).
+- **Kids mode:** the Player shows only the video, the lock and mute (`kids` in `PlayerScreen`), and leaving it ends the
+  session (`KidsHost`): the page had the tab bar and every option, and the mini player covered "leave Kids mode".
+- **React Compiler:** a hook must be *named* `use…`; `hook-names.test.ts` guards it.
+
+**Second part of the run (2026-12-26 night to 2026-12-27).** All 239 format files of the client's guide were downloaded on
+the phone, and one of each kind opened. Found and fixed:
+
+- **Private (live in 1.3.x):** a file moved in through "Add files", or several at once from Files, stayed in the phone's
+  Gallery without a word. Both now offer to remove that copy (`removableGalleryCopies`, `galleryRemovalSummaryKey`). A
+  file with a folder or a heart also kept its row in Downloads, with its name and picture: `deleteCompletedFileFromVidoraX`
+  now deletes the row in the older catalog too. Rows left by an earlier version stay until the user removes them: the app
+  keeps no link between a library id and Private, on purpose (`private-media-guard.ts`).
+- **Welcome pages (same code since 1.0):** the last page drew its cards and labels too far right and off the screen.
+  Its canvas centered them and the animation centered them again. Labels are now placed by measured width (`chip-row.ts`).
+- **Player:** songs keep playing outside the app, show their art in the mini player, and get no PiP and no Skip Intro.
+  Skip Intro on the small page waits for the controls to fade. Previous works past a file that can't play.
+- **Link grabber:** it scans again when the browser shows another page. Commons still answers "page did not answer": the
+  server refuses non-browser clients here, and the page's own answer needs the patched WebView (a Gradle build).
+- **Files:** folder counts leave out hidden files; Folder Sync asks before it starts; a drag to select needs a real drag;
+  the ⋮ of a selection lists only what works for it; the checksum page names files outside Downloads too; SVG drawings get
+  a gray backdrop (`DRAWING_BACKDROP`); the book viewer's buttons fit; a joined file asks for its name.
+- **Texts and layout:** American spelling; guide rows may take three lines (`GuideRow`, two cut texts off); "On this
+  device" uses the shared size and duration formats; empty PIN circles and checkboxes were invisible in the dark theme.
+- **Not the app's fault:** once, returning exactly 4 s after leaving, the Samsung firmware stopped drawing
+  ("CoreRune … stop animation in background states"). Not seen again in more than 8 tries.
+
+Gates: tsc 0, eslint 0 errors, JS 3,319/3,319. **Still no Gradle build.** Not testable until there is one: the silent-video
+speed fix, `onSystemDownload`, the offline page's title bar, the WebView message fix, watched links and subtitles with the
+browser's name, December's native format fixes, and tester items #30, #45 and #53.
 
 ## 5. How to resume
 

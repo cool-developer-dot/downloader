@@ -67,6 +67,8 @@ export type DesignPalette = {
   /** A toggle that is off. */
   switchOff: string;
   success: string;
+  /** Failures and destructive actions. The accent when left out: it is already red in every theme but Blue. */
+  error?: string;
   /** Dark page and cards (Android night mode, dark navigation / Paper bases, force-dark web pages). */
   dark: boolean;
   /**
@@ -92,7 +94,7 @@ export function designTheme(p: DesignPalette) {
   return {
     ...semanticShared,
     success: p.success,
-    error: p.accent,
+    error: p.error ?? p.accent,
     background: p.page,
     backgroundSecondary: p.card,
     surface: p.card,
@@ -268,6 +270,7 @@ export const designPalettes = {
     pressed: '#EDF1F9',
     switchOff: '#C9D0DE',
     success: '#12B76A',
+    error: '#D92D20',
     dark: false,
     chrome: 'top',
     navInactive: '#6B7385',

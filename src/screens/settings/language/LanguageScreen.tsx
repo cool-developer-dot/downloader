@@ -1,10 +1,12 @@
 import { memo, useMemo, useState } from 'react';
 
+import { resetTranslateNever } from '@/browser/language/translate-offer.service';
 import type { ActionSheetItem } from '@/components/bottom-sheets/ActionSheet';
 import { ActionSheetModal } from '@/components/bottom-sheets/ActionSheetModal';
 import { getEnabledLanguages } from '@/constants/languages';
 import { GuideScreen, useGuideInfo, useGuideSwitches, type GuideBindings } from '@/guide';
 import { languageNameKey, resolveLanguage, useTranslation } from '@/localization';
+import { announce } from '@/screens/files/announce';
 import { updateLanguagePreference } from '@/services/auth/settings.service';
 import { useSettingsStore } from '@/store/settings';
 
@@ -46,7 +48,20 @@ export const LanguageScreen = memo(function LanguageScreen() {
     },
   };
   return (
-    <GuideScreen screen={63} bindings={bindings} testID="language-screen">
+    <GuideScreen
+      screen={63}
+      bindings={bindings}
+      testID="language-screen"
+      other={[
+        {
+          id: 'language-translate-reset',
+          label: t('browserAnnotate.translateReset'),
+          onPress: () => {
+            resetTranslateNever();
+            announce(t('browserAnnotate.translateResetDone'));
+          },
+        },
+      ]}>
       {switches.sheet}
       {sheet}
       <ActionSheetModal

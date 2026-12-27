@@ -158,7 +158,21 @@ export function parseBackup(raw: string): BackupParse {
   }
   if (record.version > BACKUP_VERSION) return { ok: false, reason: 'unsupported-version' };
 
-  const rawProfiles = (record.profiles as unknown[]).filter(
+  const profiles = readBackupProfiles(record.profiles);
+  return {
+    ok: true,
+    backup: {
+      exportedAt: isoDate(record.exportedAt) ?? new Date(0).toISOString(),
+      settings: settingsRecord(record.settings),
+      profiles,
+    },
+    counts: countProfiles(profiles),
+  };
+}
+
+/** A file's profiles, checked. Also the `browser` part of the whole app's backup (src/backup/backup-format.ts). */
+export function readBackupProfiles(raw: unknown): BackupProfile[] {
+  const rawProfiles = (Array.isArray(raw) ? (raw as unknown[]) : []).filter(
     (p): p is Record<string, unknown> => !!p && typeof p === 'object' && !Array.isArray(p),
   );
   // The profile list's own rules decide which identities are valid (default first, no guest, unique names, ≤ 5).
@@ -170,19 +184,14 @@ export function parseBackup(raw: string): BackupParse {
     if (!source && !(identity.id === DEFAULT_PROFILE && hasDefault)) continue;
     profiles.push(parseProfile(source ?? {}, identity));
   }
-  const counts: BackupCounts = {
+  return profiles;
+}
+
+export function countProfiles(profiles: readonly BackupProfile[]): BackupCounts {
+  return {
     profiles: profiles.length,
     bookmarks: profiles.reduce((n, p) => n + p.bookmarks.length, 0),
     history: profiles.reduce((n, p) => n + p.history.length, 0),
     searches: profiles.reduce((n, p) => n + p.searches.length, 0),
-  };
-  return {
-    ok: true,
-    backup: {
-      exportedAt: isoDate(record.exportedAt) ?? new Date(0).toISOString(),
-      settings: settingsRecord(record.settings),
-      profiles,
-    },
-    counts,
   };
 }

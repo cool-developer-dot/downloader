@@ -60,6 +60,7 @@ export const ImportResultModal = memo(function ImportResultModal({ result, onOpe
           </>
         ) : null}
         <DsButtonRow>
+          <DsButton label={t('common.close')} variant="secondary" flex onPress={onClose} testID="playlist-import-close" />
           {playlist ? (
             <DsButton
               label={t('playlists.openPlaylist')}
@@ -68,7 +69,6 @@ export const ImportResultModal = memo(function ImportResultModal({ result, onOpe
               testID="playlist-import-open"
             />
           ) : null}
-          <DsButton label={t('common.close')} variant="secondary" flex onPress={onClose} testID="playlist-import-close" />
         </DsButtonRow>
       </View>
     </AppModal>

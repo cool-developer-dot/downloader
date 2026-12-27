@@ -38,7 +38,7 @@ export type DownloadSubtitlesSectionProps = { id: string };
  * as .vtt or .srt. Shown only for a completed download that has (or is fetching) subtitles.
  */
 export const DownloadSubtitlesSection = memo(function DownloadSubtitlesSection({ id }: DownloadSubtitlesSectionProps) {
-  const { t } = useTranslation();
+  const { t, rtl } = useTranslation();
   const item = useDownloadsStore((s) => s.engineRowsById[id] ?? null);
   const completed = item?.status === 'COMPLETED';
   const record = useSubtitleRecordsStore((s) => s.byId[id] ?? null);
@@ -91,7 +91,11 @@ export const DownloadSubtitlesSection = memo(function DownloadSubtitlesSection({
   );
 
   if (!completed || !record) {
-    return null;
+    return (
+      <Text variant="body" color="textSecondary" style={{ textAlign: rtl.textAlign }} testID="download-details-subtitles-none">
+        {t('lightDetails.noSubtitles')}
+      </Text>
+    );
   }
 
   const noteKey = record.note ? NOTE_KEYS[record.note] : undefined;

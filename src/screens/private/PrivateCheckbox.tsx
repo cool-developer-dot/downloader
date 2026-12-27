@@ -40,7 +40,7 @@ export const PrivateCheckbox = memo(function PrivateCheckbox({
             marginTop: 1,
             borderRadius: 4,
             borderWidth: 2,
-            borderColor: checked ? theme.colors.primary : theme.colors.border,
+            borderColor: checked ? theme.colors.primary : theme.colors.textSecondary,
             backgroundColor: checked ? theme.colors.primary : 'transparent',
             alignItems: 'center',
             justifyContent: 'center',

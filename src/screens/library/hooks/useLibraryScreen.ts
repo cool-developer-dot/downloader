@@ -65,6 +65,8 @@ import { useFoldersStore } from '@/store/organization/folders';
 import { useMediaFolderAssignmentsStore } from '@/store/organization/folder-assignments';
 import { useLibraryStore } from '@/store/library';
 
+import { announce } from '@/screens/files/announce';
+
 import { kindOf, playerQueueFor } from '../utils/library-kind';
 
 /** P9 #711: the background length backfill starts this long after the Library's list last changed. */
@@ -561,11 +563,9 @@ export function useLibraryScreen() {
   }, [continueQuery, loadLocalAndReconcile, recentQuery, setRefreshing]);
 
   const [actionItemId, setActionItemId] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
   const actionSheetVisible = actionItemId != null;
 
   const openItemActions = useCallback((id: string) => {
-    setActionError(null);
     setActionItemId(id);
   }, []);
 
@@ -574,65 +574,54 @@ export function useLibraryScreen() {
   }, []);
 
   const openItemExternal = useCallback(async (id: string) => {
-    setActionError(null);
     try {
       const { openCompletedFile } = await import(
         '@/downloads/completed-file/action-service'
       );
       const result = await openCompletedFile(id);
       if (!result.ok) {
-        setActionError(localizeCompletedActionError(result.error.code));
+        announce(localizeCompletedActionError(result.error.code));
       }
     } catch {
-      setActionError(translate('files.openFailed'));
+      announce(translate('files.openFailed'));
     }
   }, []);
 
   const shareItem = useCallback(async (id: string) => {
-    setActionError(null);
     try {
       const { shareCompletedFile } = await import(
         '@/downloads/completed-file/action-service'
       );
       const result = await shareCompletedFile(id);
       if (!result.ok) {
-        setActionError(localizeCompletedActionError(result.error.code));
+        announce(localizeCompletedActionError(result.error.code));
       }
     } catch {
-      setActionError(translate('files.shareFailed'));
+      announce(translate('files.shareFailed'));
     }
   }, []);
 
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
-  const [actionStatusMessage, setActionStatusMessage] = useState<string | null>(
-    null,
-  );
 
   const saveItemToDevice = useCallback(async (id: string) => {
-    setActionError(null);
-    setActionStatusMessage(null);
     try {
       const { saveCompletedFileToDevice } = await import(
         '@/downloads/completed-file/export/export-service'
       );
       const result = await saveCompletedFileToDevice(id);
       if (result.ok) {
-        setActionStatusMessage(
-          result.kind === 'already_saved'
-            ? 'already_saved'
-            : 'saved',
-        );
+        announce(translate(result.kind === 'already_saved' ? 'library.alreadySavedToDevice' : 'library.savedToDevice'));
         return;
       }
       if ('cancelled' in result && result.cancelled) {
         return;
       }
       if (!result.ok && result.error) {
-        setActionError(result.error.message);
+        announce(translate('library.unableToSave'));
       }
     } catch {
-      setActionError('Unable to save this file.');
+      announce(translate('library.unableToSave'));
     }
   }, []);
 
@@ -646,18 +635,17 @@ export function useLibraryScreen() {
   /** The delete itself, for one id (the dialog's Delete, or a request when Confirm before delete is off). */
   const runDeleteItem = useCallback(async (id: string) => {
     setDeleteLoading(true);
-    setActionError(null);
     try {
       // F8's door (F13 underneath): into the recycle bin while it is on (restorable, with Undo), permanent otherwise.
       const result = await runFilesDelete({ ids: [id], source: 'player' });
       if (result.trashed.length === 0 && result.deleted.length === 0) {
-        setActionError('Unable to delete this download');
+        announce(translate('library.deleteFailed'));
         return;
       }
       setDeleteConfirmId(null);
       setActionItemId(null);
     } catch {
-      setActionError('Unable to delete this download');
+      announce(translate('library.deleteFailed'));
     } finally {
       setDeleteLoading(false);
     }
@@ -750,9 +738,6 @@ export function useLibraryScreen() {
     closeItemActions,
     actionSheetVisible,
     actionItemId,
-    actionError,
-    actionStatusMessage,
-    clearActionStatusMessage: () => setActionStatusMessage(null),
     openItemExternal,
     shareItem,
     saveItemToDevice,

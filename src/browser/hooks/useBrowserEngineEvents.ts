@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type {
   ShouldStartLoadRequest,
   WebViewErrorEvent,
@@ -49,6 +49,8 @@ import { decideHttpNavigation, httpsUpgradeFor } from '@/browser/privacy/https-u
 import { isJavaScriptAllowed, parseJavaScriptExceptions } from '@/browser/privacy/privacy-settings';
 import { siteBlockReasonFor } from '@/browser/blocking/site-blocking.service';
 import { autoplayPolicyFor } from '@/browser/blocking/autoplay.service';
+import { onDownloadTaken, settledTab } from '@/browser/webview/download-taken';
+import { getTabWebViewTag } from '@/browser/webview/webview-view-tags';
 import {
   currentHttpPolicy,
   httpAllowedHosts,
@@ -312,11 +314,41 @@ export function useBrowserEngineEvents(): BrowserEngineEventBridge {
     [getOwningTabChrome, loadStartEpochRef, loadStartUrlRef, navigationEpochRef],
   );
 
+  /** The page this WebView really shows: `tab.url` is already the next address while a load is on its way. */
+  const shownUrlRef = useRef<string | null>(null);
+
+  // A link that turned out to be a file: no page comes, so the tab goes back to what it shows.
+  useEffect(() => {
+    if (!tabId) return undefined;
+    return onDownloadTaken((viewTag, takenAs) => {
+      if (getTabWebViewTag(tabId) !== viewTag) return;
+      const tab = getOwningTabChrome();
+      const shown = shownUrlRef.current;
+      const next = settledTab({
+        takenAs,
+        loading: tab.loading,
+        onHome: isBrowserHomeUrl(tab.url),
+        addressIsShown: shown !== null && isSameDocumentNavigationUrl(tab.url, shown),
+        shown,
+      });
+      if (next === 'home') {
+        goHome();
+      } else if (next === 'stop') {
+        updateTab(tabId, { loading: false, progress: 0 });
+      } else if (next !== 'nothing') {
+        loadStartUrlRef.current = next.backTo;
+        updateTab(tabId, { url: next.backTo, loading: false, progress: 0 });
+        if (useBrowserStore.getState().activeTabId === tabId) browserSyncService.onNavigate(next.backTo, tab.title);
+      }
+    });
+  }, [getOwningTabChrome, goHome, loadStartUrlRef, tabId, updateTab]);
+
   const onNavigationStateChange = useCallback(
     (navState: WebViewNavigation) => {
       if (!navState.url) {
         return;
       }
+      shownUrlRef.current = navState.url === 'about:blank' ? null : navState.url;
 
       const navId = navigationEpochRef.current;
       const urlMeta = sanitizeBrowserUrl(navState.url);
@@ -801,54 +833,29 @@ export function useBrowserEngineEvents(): BrowserEngineEventBridge {
     ],
   );
 
+  /**
+   * The site answered, with an error status: its own page stays on screen (a "not found" page with a search box, a
+   * sign-in page, a "checking your browser" page), as in any browser. An answer without a page of its own comes through
+   * `onError` instead (net::ERR_HTTP_RESPONSE_CODE_FAILURE) and gets the app's error page.
+   */
   const onHttpError = useCallback(
     (event: WebViewHttpErrorEvent) => {
       const owning = getOwningTabChrome();
-      if (isBrowserHomeUrl(owning.url)) {
-        return;
-      }
-      if (isStaleEvent()) {
-        return;
-      }
       const { statusCode, url, description } = event.nativeEvent;
-      if (statusCode < 400) {
-        return;
-      }
-
-      // Ignore subresource HTTP errors (favicon, ads, CDN) — only fail THIS tab's document.
       const errorUrl = typeof url === 'string' ? url.trim() : '';
-      if (!errorUrl || !isSameDocumentNavigationUrl(errorUrl, owning.url)) {
+      if (statusCode < 400 || !errorUrl || isBrowserHomeUrl(owning.url) || isStaleEvent() || !isSameDocumentNavigationUrl(errorUrl, owning.url)) {
         return;
       }
-
-      const urlMeta = sanitizeBrowserUrl(errorUrl);
       logBrowserError(navigationEpochRef.current, {
-        safeHost: urlMeta.safeHost,
+        safeHost: sanitizeBrowserUrl(errorUrl).safeHost,
         errorCode: statusCode,
         safeDescription: (description || `HTTP ${statusCode}`).slice(0, 160),
         mainFrame: true,
         currentUrlKnown: true,
         classification: 'http',
       });
-
-      setError(
-        createBrowserErrorFromClassification({
-          navigationId: navigationEpochRef.current,
-          classification: 'http',
-          source: 'webview_http',
-          failingUrl: errorUrl,
-          loadStartUrl: loadStartUrlRef.current,
-          committedUrl: owning.url,
-          errorCode: statusCode,
-          mainFrame: true,
-          statusCode,
-        }),
-      );
-      if (!tabId || tabId === useBrowserStore.getState().activeTabId) {
-        browserSyncService.onError();
-      }
     },
-    [getOwningTabChrome, isStaleEvent, loadStartUrlRef, navigationEpochRef, setError, tabId],
+    [getOwningTabChrome, isStaleEvent, navigationEpochRef],
   );
 
   const recoverFromProcessTermination = useCallback(() => {

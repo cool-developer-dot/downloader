@@ -3,6 +3,8 @@ import { Text as RNText, type TextProps as RNTextProps, type TextStyle } from 'r
 
 import { useTheme } from '@/hooks/use-theme';
 import { useRtl } from '@/localization';
+import { arrangeRtlChildren } from '@/localization/bidi';
+import { JOINED_LETTERS } from '@/localization/rtl';
 import type { ColorTokenKey } from '@/theme';
 import { nativeFontFamilies } from '@/theme/typography';
 
@@ -96,8 +98,8 @@ export const DsText = memo(function DsText({ variant = 'body', color, align, sty
     };
   }, [align, color, rtl.textAlign, rtl.writingDirection, theme.colors, variant]);
   return (
-    <RNText style={[textStyle, style]} {...rest}>
-      {children}
+    <RNText style={[textStyle, style, rtl.isRtl && JOINED_LETTERS]} {...rest}>
+      {rtl.isRtl ? arrangeRtlChildren(children) : children}
     </RNText>
   );
 });

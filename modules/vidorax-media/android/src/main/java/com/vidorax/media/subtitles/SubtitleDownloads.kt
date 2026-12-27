@@ -2,6 +2,7 @@ package com.vidorax.media.subtitles
 
 import android.content.Context
 import com.vidorax.media.MediaServices
+import com.vidorax.media.analyze.BrowserIdentity
 import com.vidorax.media.engine.DownloadEngineApi
 import com.vidorax.media.engine.DownloadRow
 import com.vidorax.media.engine.SqliteDownloadStore
@@ -266,7 +267,8 @@ internal class SubtitleDownloads(
       val store = SqliteDownloadStore(services.database)
       val downloads = SubtitleDownloads(
         store = SubtitleStore.of(context),
-        fetcher = SubtitleFetcher(HttpClient.create()),
+        // Asked as the browser does, like the video it belongs to: some servers refuse a request that names no browser.
+        fetcher = SubtitleFetcher(HttpClient.create(defaultUserAgent = { BrowserIdentity.userAgent(context.applicationContext) })),
         downloadRow = { store.find(it) },
         videoFile = { services.library.get(it)?.file },
         paths = services.paths,

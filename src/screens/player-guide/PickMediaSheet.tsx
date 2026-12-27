@@ -1,19 +1,24 @@
 import { memo, useState } from 'react';
 
 import { SheetFrame } from '@/browser/startup/components/SheetFrame';
-import { DsRow, DsRowGroup, DsSearchField, DsText } from '@/design';
+import { DsIcon, DsRow, DsRowGroup, DsSearchField, DsText } from '@/design';
+import { extensionOf } from '@/files/engine/file-types';
 import { useTranslation } from '@/localization';
+import type { PlayableItem } from '@/player/extras/browser-media';
 import { useLibraryMedia } from '@/player/extras/use-library-media';
 import { formatPlaybackTime } from '@/player/format-time';
 import { kindOf, type LibraryKind } from '@/screens/library/utils/library-kind';
-import type { LibraryItem } from '@modules/vidorax-media/src/VidoraMedia.types';
 
 export type PickMediaSheetProps = {
   /** What the picked file is for ("Trim video"); null keeps the sheet closed. */
   title: string | null;
   /** Videos, audio files, or both. */
   kind: LibraryKind | 'any';
-  onPick: (item: LibraryItem) => void;
+  /** Only VidoraX's own files: for a tool that edits. */
+  ownOnly?: boolean;
+  /** Ticked: what is chosen already (a playlist's own files). The sheet stays open for more. */
+  picked?: ReadonlySet<string>;
+  onPick: (item: PlayableItem) => void;
   onClose: () => void;
 };
 
@@ -21,10 +26,10 @@ export type PickMediaSheetProps = {
 const SEARCH_FROM = 9;
 
 /** The library's videos or songs, newest first, to choose the one a tool works on. */
-export const PickMediaSheet = memo(function PickMediaSheet({ title, kind, onPick, onClose }: PickMediaSheetProps) {
+export const PickMediaSheet = memo(function PickMediaSheet({ title, kind, ownOnly = false, picked, onPick, onClose }: PickMediaSheetProps) {
   const { t } = useTranslation();
   const open = title != null;
-  const { items } = useLibraryMedia(kind, open);
+  const { items } = useLibraryMedia(kind, { enabled: open, ownOnly });
   const [query, setQuery] = useState('');
 
   const wanted = items ?? [];
@@ -37,7 +42,7 @@ export const PickMediaSheet = memo(function PickMediaSheet({ title, kind, onPick
 
   return (
     <SheetFrame visible={open} title={title ?? ''} onClose={close} testID="pick-media-sheet">
-      <DsText variant="rowSub">{t(kind === 'audio' ? 'playerGuide.pickAudio' : 'playerGuide.pickVideo')}</DsText>
+      {kind === 'any' ? null : <DsText variant="rowSub">{t(kind === 'audio' ? 'playerGuide.pickAudio' : 'playerGuide.pickVideo')}</DsText>}
       {wanted.length >= SEARCH_FROM ? (
         <DsSearchField
           icon="search"
@@ -61,9 +66,10 @@ export const PickMediaSheet = memo(function PickMediaSheet({ title, kind, onPick
               key={item.id}
               icon={kindOf({ mimeType: item.mimeType, fileName: item.fileName }) === 'audio' ? 'music' : 'film'}
               title={item.title || item.fileName}
-              subtitle={typeof item.durationMs === 'number' ? formatPlaybackTime(item.durationMs / 1000) : undefined}
+              subtitle={[item.durationMs ? formatPlaybackTime(item.durationMs / 1000) : null, extensionOf(item.fileName ?? '').toUpperCase()].filter(Boolean).join(' · ') || undefined}
+              trailing={picked?.has(item.id) ? <DsIcon name="check" size={18} color="primary" accessibilityLabel={t('playlists.hasVideo')} /> : picked ? 'none' : undefined}
               onPress={() => {
-                setQuery('');
+                if (!picked) setQuery('');
                 onPick(item);
               }}
               testID={`pick-media-${item.id}`}

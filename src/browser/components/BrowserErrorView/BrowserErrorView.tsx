@@ -69,11 +69,6 @@ export const BrowserErrorView = memo(function BrowserErrorView({
 
   const titleKey = `browser.errors.${error.code}.title` as TranslationKey;
   const messageKey = `browser.errors.${error.code}.message` as TranslationKey;
-  // The security pages say it all in the user's language; the diagnostic reason line is English-only.
-  const safeReason =
-    isSslError || isHttpsUnavailable || isHttpsRequired
-      ? null
-      : error.safeReason ?? (error.failure?.safeReason ? error.failure.safeReason : null);
 
   return (
     <Box
@@ -92,14 +87,9 @@ export const BrowserErrorView = memo(function BrowserErrorView({
         <Text variant="bodySmall" color="textSecondary" align="center">
           {t(messageKey)}
         </Text>
-        {safeReason ? (
-          <Text variant="caption" color="textSecondary" align="center" testID={`${testID}-reason`}>
-            {safeReason}
-          </Text>
-        ) : null}
       </Box>
 
-      <Box row gap={12} style={{ flexWrap: 'wrap', justifyContent: 'center' }}>
+      <Box row rtlRow gap={12} style={{ flexWrap: 'wrap', justifyContent: 'center' }}>
         {isHttpsUnavailable ? (
           <>
             <Button

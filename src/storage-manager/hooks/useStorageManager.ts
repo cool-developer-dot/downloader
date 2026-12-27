@@ -28,7 +28,8 @@ export function useStorageManager() {
   const inFlight = useRef(false);
   const hasLoaded = useRef(false);
 
-  const load = useCallback(async (mode: 'initial' | 'refresh' = 'initial') => {
+  // `quiet`: read again on a return to the screen, with the known numbers on it and no pull-to-refresh spinner.
+  const load = useCallback(async (mode: 'initial' | 'refresh' | 'quiet' = 'initial') => {
     if (inFlight.current) {
       return;
     }
@@ -67,7 +68,7 @@ export function useStorageManager() {
 
   useFocusEffect(
     useCallback(() => {
-      void load(hasLoaded.current ? 'refresh' : 'initial');
+      void load(hasLoaded.current ? 'quiet' : 'initial');
       hasLoaded.current = true;
     }, [load]),
   );

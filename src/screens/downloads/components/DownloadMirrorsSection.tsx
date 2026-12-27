@@ -144,7 +144,7 @@ export const DownloadMirrorsSection = memo(function DownloadMirrorsSection({ dow
             keyboardType="url"
             testID="download-details-mirror-input"
           />
-          <Box row style={{ gap: 8 }}>
+          <Box row rtlRow style={{ gap: 8 }}>
             <Button
               title={t('downloadSources.mirrorSave')}
               variant="primary"

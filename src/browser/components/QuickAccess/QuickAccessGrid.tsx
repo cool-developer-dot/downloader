@@ -3,6 +3,7 @@ import { useWindowDimensions } from 'react-native';
 
 import { Box } from '@/components/base/Box';
 import { QUICK_SITES, type QuickSite } from '@/browser/config/quick-sites';
+import { useRtl } from '@/localization';
 
 import {
   getQuickAccessTokens,
@@ -28,6 +29,7 @@ export const QuickAccessGrid = memo(function QuickAccessGrid({
   density = 'default',
   testID = 'quick-access-grid',
 }: QuickAccessGridProps) {
+  const rtl = useRtl();
   const { width } = useWindowDimensions();
   const tokens = getQuickAccessTokens(density);
   const padding = horizontalPadding ?? tokens.screenPaddingX;
@@ -54,7 +56,7 @@ export const QuickAccessGrid = memo(function QuickAccessGrid({
     <Box
       testID={testID}
       style={{
-        flexDirection: 'row',
+        flexDirection: rtl.rowDirection,
         flexWrap: 'wrap',
         gap,
       }}>

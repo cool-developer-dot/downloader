@@ -90,20 +90,16 @@ function MoveConfirm({
             />
           ) : null}
         </ScrollView>
-        <Box row rtlRow gap={12}>
-          <Box flex={1}>
-            <Button title={t('common.cancel')} variant="outline" onPress={onCancel} disabled={moving} fullWidth />
-          </Box>
-          <Box flex={1}>
-            <Button
-              title={t('privateVault.moveConfirm')}
-              onPress={() => onConfirm(ticked, removeGallery)}
-              disabled={!gate.canConfirm}
-              loading={moving}
-              fullWidth
-              testID={`${testID}-move`}
-            />
-          </Box>
+        <Box gap={8}>
+          <Button
+            title={t('privateVault.moveConfirm')}
+            onPress={() => onConfirm(ticked, removeGallery)}
+            disabled={!gate.canConfirm}
+            loading={moving}
+            fullWidth
+            testID={`${testID}-move`}
+          />
+          <Button title={t('common.cancel')} variant="outline" onPress={onCancel} disabled={moving} fullWidth />
         </Box>
       </Box>
     </AppModal>

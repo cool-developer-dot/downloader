@@ -1,16 +1,13 @@
 import { Directory, File, Paths } from 'expo-file-system';
 
-import { HLS_TRANSFER } from '@/downloads/engine/hls/constants';
 import { getDownloadsRootDirectory } from '@/downloads/engine/file-paths';
-import { MULTI_RANGE } from '@/downloads/engine/multi-range/constants';
 
 import type { AppStorageBreakdown } from '../types/storage.types';
 
-const MAX_SCAN_DEPTH = 8;
-const MAX_ENTRIES_PER_DIR = 800;
+/** Long enough for the page's first frame and its safe-area insets; the numbers fill in after it. */
+const SCAN_AFTER_MS = 60;
 
 type ScanStats = {
-  truncated: boolean;
   errors: boolean;
 };
 
@@ -32,43 +29,18 @@ function readFileSize(file: File): number {
   }
 }
 
-function sumDirectoryBytes(
-  dir: Directory,
-  depth: number,
-  stats: ScanStats,
-): number {
-  if (depth > MAX_SCAN_DEPTH || !dir.exists) {
-    return 0;
-  }
-
-  let total = 0;
-
-  let entries: (Directory | File)[];
+/**
+ * A folder's size with everything in it, in one native call. Walking it from JavaScript asks the native side three
+ * times per file, and a browser cache of some thousand files then held the whole app still while a page opened.
+ */
+function sumDirectoryBytes(dir: Directory, stats: ScanStats): number {
   try {
-    entries = dir.list();
+    const size = dir.size;
+    return typeof size === 'number' && Number.isFinite(size) && size > 0 ? Math.trunc(size) : 0;
   } catch {
     stats.errors = true;
     return 0;
   }
-
-  if (entries.length > MAX_ENTRIES_PER_DIR) {
-    stats.truncated = true;
-    entries = entries.slice(0, MAX_ENTRIES_PER_DIR);
-  }
-
-  for (const entry of entries) {
-    if (isDirectory(entry)) {
-      total += sumDirectoryBytes(entry, depth + 1, stats);
-      continue;
-    }
-    total += readFileSize(entry);
-  }
-
-  return total;
-}
-
-function isTempWorkspaceFolder(name: string): boolean {
-  return name === HLS_TRANSFER.workspaceFolderName || name === MULTI_RANGE.workspaceFolderName;
 }
 
 function scanDownloadsRoot(stats: ScanStats): { videosBytes: number; tempBytes: number } {
@@ -99,11 +71,8 @@ function scanDownloadsRoot(stats: ScanStats): { videosBytes: number; tempBytes: 
 
     for (const child of children) {
       if (isDirectory(child)) {
-        if (isTempWorkspaceFolder(child.name)) {
-          tempBytes += sumDirectoryBytes(child, 0, stats);
-        } else {
-          tempBytes += sumDirectoryBytes(child, 0, stats);
-        }
+        // Folders inside a download are its workspaces (HLS segments, ranges).
+        tempBytes += sumDirectoryBytes(child, stats);
         continue;
       }
 
@@ -141,7 +110,7 @@ function scanDocumentsOtherBytes(
       if (entry.uri === downloadsRoot.uri || entry.name === downloadsRoot.name) {
         continue;
       }
-      total += sumDirectoryBytes(entry, 0, stats);
+      total += sumDirectoryBytes(entry, stats);
       continue;
     }
     total += readFileSize(entry);
@@ -151,14 +120,14 @@ function scanDocumentsOtherBytes(
 }
 
 export function scanAppStorageSync(): AppStorageBreakdown {
-  const stats: ScanStats = { truncated: false, errors: false };
+  const stats: ScanStats = { errors: false };
   const downloadsRoot = getDownloadsRootDirectory();
   const { videosBytes, tempBytes } = scanDownloadsRoot(stats);
 
   let cacheBytes = 0;
   try {
     if (Paths.cache.exists) {
-      cacheBytes = sumDirectoryBytes(Paths.cache, 0, stats);
+      cacheBytes = sumDirectoryBytes(Paths.cache, stats);
     }
   } catch {
     stats.errors = true;
@@ -178,15 +147,24 @@ export function scanAppStorageSync(): AppStorageBreakdown {
     cacheBytes,
     tempBytes,
     otherBytes,
-    estimated: stats.truncated || stats.errors,
+    estimated: stats.errors,
     scanError: stats.errors ? 'partial_scan' : null,
   };
 }
 
-/** Yield to the UI thread before running a filesystem scan. */
-export async function scanAppStorageAsync(): Promise<AppStorageBreakdown> {
-  await new Promise<void>((resolve) => {
-    setTimeout(resolve, 0);
+let pending: Promise<AppStorageBreakdown> | null = null;
+
+/** The scan, after the page asking for it is drawn. Callers in the same moment (the Storage page has three) share one. */
+export function scanAppStorageAsync(): Promise<AppStorageBreakdown> {
+  pending ??= new Promise<AppStorageBreakdown>((resolve, reject) => {
+    setTimeout(() => {
+      pending = null;
+      try {
+        resolve(scanAppStorageSync());
+      } catch (error) {
+        reject(error);
+      }
+    }, SCAN_AFTER_MS);
   });
-  return scanAppStorageSync();
+  return pending;
 }

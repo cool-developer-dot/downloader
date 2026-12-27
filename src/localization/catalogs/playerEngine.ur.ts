@@ -8,7 +8,7 @@ export const playerEngineUr: CatalogStrings<typeof playerEngineEn> = {
   streamLinkA11y: 'ویڈیو لنک',
   streamPaste: 'پیسٹ کریں',
   streamPlay: 'چلائیں',
-  streamChecking: 'لنک چیک ہو رہا ہے…',
+  streamChecking: 'جانچ ہو رہی ہے…',
   streamOpenA11y: 'نیٹ ورک اسٹریم کھولیں',
   streamFormats:
     'MP4، WebM، MKV، HLS (‎.m3u8) اور DASH (‎.mpd) لنک چلتے ہیں۔ YouTube اور محفوظ (DRM) ویڈیوز سپورٹ نہیں ہیں۔',
@@ -86,7 +86,7 @@ export const playerEngineUr: CatalogStrings<typeof playerEngineEn> = {
   audioOnly: 'صرف آواز',
   audioOnlySub: 'بیٹری بچانے کے لیے تصویر بند؛ اسکرین بند ہونے پر بھی آواز چلتی رہتی ہے۔ VidoraX بند ہونے تک۔',
   audioOnlyCover: 'صرف آواز',
-  audioOnlyCoverSub: 'بیٹری بچانے کے لیے تصویر بند ہے۔ آواز میں جا کر دوبارہ چلائیں۔',
+  audioOnlyCoverSub: 'بیٹری بچانے کے لیے تصویر بند ہے۔ تصویر کے لیے “صرف آواز” پر دوبارہ ٹیپ کریں۔',
   durationMinutes: '{m} منٹ',
   durationHours: '{h} گھنٹے',
   durationHoursMinutes: '{h} گھنٹے {m} منٹ',

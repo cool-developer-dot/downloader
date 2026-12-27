@@ -29,6 +29,7 @@ import {
   renameVideoBookmarkIn,
   useVideoBookmarks,
 } from '@/player/video-bookmarks-store';
+import { stoppedByReadOnly } from '@/screens/files/announce';
 import { useDownloadsStore } from '@/store/downloads';
 
 import { announcePlayer } from './use-player-not-yet';
@@ -227,7 +228,7 @@ export function usePlayerLibraryStats({
         return;
       }
     }
-    if (deletingRef.current) {
+    if (deletingRef.current || stoppedByReadOnly()) {
       return;
     }
     deletingRef.current = true;

@@ -37,7 +37,7 @@ export const AudioOptionsRow = memo(function AudioOptionsRow({
           Audio
         </Text>
       )}
-      <Box row style={{ flexWrap: 'wrap', gap: theme.spacing[4] }}>
+      <Box row rtlRow style={{ flexWrap: 'wrap', gap: theme.spacing[4] }}>
         {options.map((option) => (
           <Box
             key={option.id}

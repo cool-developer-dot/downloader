@@ -39,4 +39,5 @@ export const downloadSourcesUr: CatalogStrings<typeof downloadSourcesEn> = {
   mirrorsNone: 'کوئی مرر نہیں',
   batchMirrorsHint: 'مررز شامل کرنے کے لیے انہیں اسی لائن میں لنک کے بعد | لگا کر لکھیں',
   batchMirrorsAdded: '+{count} مررز',
+  batchMirrorsAddedOne: '+{count} مرر',
 };

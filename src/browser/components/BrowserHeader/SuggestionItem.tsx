@@ -8,7 +8,7 @@ import { DsIcon, ds, type DsIconName } from '@/design';
 import type { OmniboxSuggestion, SuggestionKind } from '@/browser/suggestions';
 import { BROWSER_TOUCH_TARGET } from '@/browser/constants';
 import { useTranslation } from '@/localization';
-import { formatHistoryRelativeTime } from '@/screens/history/utils/history-format';
+import { formatRelativeDate } from '@/utils/relative-date';
 import { EngineBadge } from '@/browser/components/EngineBadge';
 import { getSearchEngine, SEARCH_ENGINES, type SearchEngineId } from '@/browser/search/search-engines';
 import type { TranslateFn } from '@/localization';
@@ -70,7 +70,7 @@ export const SuggestionItem = memo(function SuggestionItem({
   onPress,
   testID,
 }: SuggestionItemProps) {
-  const { t } = useTranslation();
+  const { t, rtl } = useTranslation();
   const theme = useTheme();
   const [faviconFailed, setFaviconFailed] = useState(false);
   const [pressed, setPressed] = useState(false);
@@ -80,7 +80,7 @@ export const SuggestionItem = memo(function SuggestionItem({
   const isCalculator = item.kind === 'calculator';
   const metaLine =
     item.kind === 'history' && item.visitedAt
-      ? formatHistoryRelativeTime(item.visitedAt)
+      ? formatRelativeDate(item.visitedAt)
       : item.kind === 'frequent' && item.visitCount
         ? t('browserAddress.visits', { count: item.visitCount })
         : item.subtitle;
@@ -106,7 +106,7 @@ export const SuggestionItem = memo(function SuggestionItem({
         minHeight: BROWSER_TOUCH_TARGET + 8,
         paddingHorizontal: ds.space.cardPad,
         paddingVertical: 10,
-        flexDirection: 'row',
+        flexDirection: rtl.rowDirection,
         alignItems: 'center',
         gap: ds.space.rowGap,
         backgroundColor: isPressed ? theme.colors.surfacePressed : 'transparent',
@@ -167,7 +167,7 @@ export const SuggestionItem = memo(function SuggestionItem({
         </Box>
       ) : (
       <Box gap={4} style={{ alignItems: 'flex-end', maxWidth: 72 }}>
-        <Box row gap={4} style={{ alignItems: 'center' }}>
+        <Box row rtlRow gap={4} style={{ alignItems: 'center' }}>
           {item.bookmarked || item.kind === 'bookmark' ? (
             <DsIcon name="bookmark" size={12} color="primary" strokeWidth={2} />
           ) : null}

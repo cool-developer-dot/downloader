@@ -185,6 +185,8 @@ export interface AppMemoryInfo {
 export type VidoraWebEvents = {
   onNetworkMedia: (event: NetworkMediaBatchEvent) => void;
   onWebDownload: (event: WebDownloadEvent) => void;
+  /** Any other download from a page, which went to Android's DownloadManager at once: the tab stops waiting for a page. */
+  onSystemDownload: (event: { viewTag: number }) => void;
   /** A link was shared to the app while it was running. */
   onSharedText: (event: SharedTextEvent) => void;
   /** B6 #240 / B21: a captured key was pressed (sent on key down only; the key up is swallowed too). */
