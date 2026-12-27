@@ -75,4 +75,16 @@ class PdfFilesTest {
     assertEquals(PdfFiles.Fetch.Failed("notPdf"), html)
     assertEquals(PdfFiles.Fetch.Failed("unsafe"), PdfFiles.fetch("file:///sdcard/a.pdf", null, null, target))
   }
+
+  /** #281: a page's picture is fetched the same way, with its own limit and the page's site as the referer. */
+  @Test fun fetchesAPictureWithItsOwnRules() {
+    val made = mutableListOf<FakeConnection>()
+    val target = File(folder.root, "picture")
+    val open = { url: java.net.URL -> FakeConnection(url, 200, emptyMap(), ByteArray(2_000)).also { made += it } }
+    val got = PdfFiles.fetch("https://a.test/p.png", "UA", null, target, 5_000, { _, _ -> true }, "https://page.test/", open)
+    assertTrue(got is PdfFiles.Fetch.Done)
+    assertEquals(2_000, target.length())
+    assertEquals("https://page.test/", made[0].sent["Referer"])
+    assertEquals(PdfFiles.Fetch.Failed("tooLarge"), PdfFiles.fetch("https://a.test/p.png", "UA", null, target, 1_000, { _, _ -> true }, null, open))
+  }
 }

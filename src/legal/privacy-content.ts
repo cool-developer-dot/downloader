@@ -60,6 +60,8 @@ export const privacyDocument: LegalDocument = {
         'privacy.sections.thirdParties.p1',
         'privacy.sections.thirdParties.p2',
         'privacy.sections.thirdParties.p3',
+        // #281 Copy text from image.
+        'imageText.privacy',
       ],
     },
     {

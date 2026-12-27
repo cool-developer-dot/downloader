@@ -6,9 +6,6 @@ import type { GUIDE_SCREENS } from './placement';
  * place and wording are already there.
  */
 export const NOT_BUILT = {
-  // Reading text out of a picture needs an on-device text recogniser, which is not in the app.
-  3: ['xCopyFromImage'],
-  38: ['xCopyTextFromImage'],
   // RAR is a closed format: reading it needs its own native library.
   57: ['f838'],
 } as const satisfies { [N in keyof typeof GUIDE_SCREENS]?: readonly string[] };

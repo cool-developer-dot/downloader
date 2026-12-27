@@ -5,6 +5,7 @@ import { Text } from '@/components/base/Text';
 import { Button } from '@/components/buttons/Button';
 import { useTheme } from '@/hooks/use-theme';
 import { useTranslation } from '@/localization';
+import { getVidoraWeb, isVidoraWebAvailable } from '@modules/vidorax-web';
 
 import { AppLockScreen } from './AppLockScreen';
 import { useAppLockStore } from './app-lock.store';
@@ -87,6 +88,18 @@ export const AppLockGate = memo(function AppLockGate({ children }: PropsWithChil
       }),
     [],
   );
+
+  // Sheets, menus and dialogs are windows in front of this one: Android hides them until the PIN, also one that opens
+  // meanwhile. Straight from the store, so they are gone before the app is seen again.
+  useEffect(() => {
+    const hideOthers = (locked: boolean) => {
+      if (isVidoraWebAvailable()) void getVidoraWeb().setAppLocked?.(locked).catch(() => undefined);
+    };
+    hideOthers(useAppLockStore.getState().status === 'LOCKED');
+    return useAppLockStore.subscribe((state, previous) => {
+      if (state.status !== previous.status) hideOthers(state.status === 'LOCKED');
+    });
+  }, []);
 
   const neutralBg = theme.colors.background;
 

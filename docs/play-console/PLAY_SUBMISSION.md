@@ -142,10 +142,22 @@ party ("data transferred to a device the user controls is not collection"). The 
 announces titles to, apps on the same phone, and only once the user allows it.
 Privacy policy: the "Remote control and other apps" section (`src/legal/privacy-content.ts`).
 
-Next version (after 1.3.4): still **nothing collected**. The FTP server is the same case as Remote control (the user's own
-computer on their own Wi-Fi, with a password shown on the phone). Wrong-PIN photos (camera) and saved download logins stay
-on the phone and are not in any backup. The privacy policy names all three; **the policy on the website must get the same
-sentences before the release** (`remoteControl.privacyP4`, `filesGuide.selfiePrivacy`, `downloadSignIn.policy`).
+Next version (after 1.3.4), **the answers change** for Copy text from image (#281). It reads pictures on the phone with
+Google's ML Kit (`com.google.mlkit:text-recognition`, model in the app); no picture and no text leaves the phone. The library
+itself sends Google usage and performance logs, encrypted, not shared, with no switch
+([Google's disclosure](https://developers.google.com/ml-kit/android-data-disclosure)). Add to the 1.3.1 answers below:
+
+- **App info and performance → Diagnostics**: Collected, not shared, purpose **Analytics** (phone model and Android version,
+  app version, how long a reading took, error codes).
+- **Device or other IDs**: Collected, not shared, purpose **Analytics** (a number made for each installation; Google: "not
+  intended to uniquely identify a user or physical device"). The QR scanner (`play-services-code-scanner`) is on the same
+  page of Google's, so this answer covers it too.
+
+The rest of the next version collects nothing. The FTP server is the same case as Remote control (the user's own computer on
+their own Wi-Fi, with a password shown on the phone). Wrong-PIN photos (camera) and saved download logins stay on the phone
+and are not in any backup. The privacy policy names all four; **the policy on the website must get the same
+sentences before the release** (`remoteControl.privacyP4`, `filesGuide.selfiePrivacy`, `downloadSignIn.policy`,
+`imageText.privacy`).
 
 ## Permission declarations
 

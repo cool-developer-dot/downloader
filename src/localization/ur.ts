@@ -80,6 +80,7 @@ import { filesUr } from './catalogs/files.ur';
 import { guideUr } from './catalogs/guide.ur';
 import { guideUiUr } from './catalogs/guideUi.ur';
 import { guideNotesUr } from './catalogs/guideNotes.ur';
+import { imageTextUr } from './catalogs/imageText.ur';
 import { filesGuideUr } from './catalogs/filesGuide.ur';
 import { settingsGuideUr } from './catalogs/settingsGuide.ur';
 import { playerGuideUr } from './catalogs/playerGuide.ur';
@@ -3055,6 +3056,7 @@ export const ur: CatalogStrings<typeof en> = {
   guide: guideUr,
   guideUi: guideUiUr,
   guideNotes: guideNotesUr,
+  imageText: imageTextUr,
   guideInfo: guideInfoUr,
   playerGuide: playerGuideUr,
   filesGuide: filesGuideUr,

@@ -21,7 +21,5 @@ export const lightUtilitiesEn = {
   zuhr: 'Zuhr',
   asr: 'Asr',
   prayerCardA11y: 'Prayer times for {place}: Fajr {fajr}, Zuhr {zuhr}, Asr {asr}',
-  copyTextFromImage: 'Copy text from image',
   voiceCommands: 'Voice commands',
-  ocrReason: 'Reading text from pictures isn’t part of VidoraX.',
 } as const;

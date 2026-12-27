@@ -23,6 +23,7 @@ import com.vidorax.web.blocking.ContentBlocking
 import com.vidorax.web.display.LayerPaint
 import com.vidorax.web.display.PageLayout
 import com.vidorax.web.fonts.BundledFonts
+import com.vidorax.web.imagetext.ImageText
 import com.vidorax.web.keys.VidoraKeyChannel
 import com.vidorax.web.performance.AppTraffic
 import com.vidorax.web.performance.ImageBlocking
@@ -42,6 +43,7 @@ import com.vidorax.web.network.WebDownloadRoute
 import com.vidorax.web.privacy.SitePrivacy
 import com.vidorax.web.profiles.IncognitoProfiles
 import com.vidorax.web.profiles.WebProfiles
+import com.vidorax.web.security.LockedWindows
 import com.vidorax.web.security.SecureWindow
 import com.vidorax.web.apps.AppLinks
 import com.vidorax.web.devtools.RemoteDebugging
@@ -144,6 +146,9 @@ class VidoraWebModule : Module() {
   // B21 #245: the system Photo Picker (or document picker) for the start page's background.
   private lateinit var startPagePhotoLauncher: AppContextActivityResultLauncher<StartPagePhotoContract.Request, android.net.Uri?>
   private lateinit var voiceSearchLauncher: AppContextActivityResultLauncher<com.vidorax.web.voice.VoiceSearchContract.Request, String?>
+
+  // App Lock: no sheet or dialog stays in front of the PIN screen.
+  private val lockedWindows = LockedWindows { appContext.currentActivity }
 
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
@@ -271,10 +276,18 @@ class VidoraWebModule : Module() {
 
     OnCreate {
       RNCWebViewHooks.setListener(webViewHooks)
+      (appContext.reactContext as? ReactContext)?.let {
+        it.addExtraWindowEventListener(lockedWindows)
+        it.addWindowFocusChangeListener(lockedWindows)
+      }
     }
 
     OnDestroy {
       RNCWebViewHooks.removeListener(webViewHooks)
+      (appContext.reactContext as? ReactContext)?.let {
+        it.removeExtraWindowEventListener(lockedWindows)
+        it.removeWindowFocusChangeListener(lockedWindows)
+      }
       networkObserver.setHasListeners(false)
       VidoraKeyChannel.setListener(null)
       BrowserWindows.setListener(null)
@@ -697,6 +710,37 @@ class VidoraWebModule : Module() {
       QrScanner.scan(context) { promise.resolve(it) }
     }
 
+    // #281 Copy text from image: Android's photo picker (no permission), then the words of that picture, or of one on
+    // the page in this tab, fetched with the tab's own cookies. { status: ok | empty | unreadable | tooLarge | failed, text }.
+    AsyncFunction("pickPicture") Coroutine { ->
+      startPagePhotoLauncher.launch(StartPagePhotoContract.Request())?.toString()
+    }
+
+    AsyncFunction("readImageText") { viewTag: Int, source: String, pageUrl: String?, promise: Promise ->
+      val app = context
+      if (source.startsWith("content://")) {
+        val uri = Uri.parse(source)
+        Thread { promise.resolve(ImageText.read { app.contentResolver.openInputStream(uri) }) }.start()
+        return@AsyncFunction
+      }
+      val webView = webViewFor(viewTag)
+      if (webView == null || !PdfFiles.isHttp(source)) return@AsyncFunction promise.resolve(ImageText.result("failed"))
+      val cookies = SiteCookies.jarFor(webView)
+      val ua = webView.settings.userAgentString
+      Thread {
+        val file = File(app.cacheDir, "picture-${System.nanoTime()}")
+        val got = PdfFiles.fetch(source, ua, cookies, file, ImageText.MAX_BYTES, { _, _ -> true }, ImageText.refererOf(pageUrl))
+        promise.resolve(
+          when (got) {
+            is PdfFiles.Fetch.Done -> ImageText.read { file.inputStream() }
+            is PdfFiles.Fetch.Failed -> ImageText.result(if (got.reason == "tooLarge") "tooLarge" else "failed")
+          },
+        )
+        file.delete()
+        File("${file.path}.part").delete()
+      }.start()
+    }.runOnQueue(Queues.MAIN)
+
     // B22 #273: whether an app (youtube, instagram, facebook, tiktok, x, maps) is installed, and opening a page in it.
     Function("isAppInstalled") { app: String ->
       AppLinks.installedPackage(app) { AppLinks.isInstalled(context, it) } != null
@@ -730,6 +774,11 @@ class VidoraWebModule : Module() {
     // B11 #106: no screenshots or recent-apps preview while an incognito tab is on screen.
     AsyncFunction("setWindowSecure") { secure: Boolean ->
       SecureWindow.set(appContext.currentActivity, secure)
+    }.runOnQueue(Queues.MAIN)
+
+    // App Lock: hides every sheet and dialog while the PIN screen is up.
+    AsyncFunction("setAppLocked") { locked: Boolean ->
+      lockedWindows.setLocked(locked)
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("getCertificate") { viewTag: Int ->

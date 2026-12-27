@@ -58,8 +58,20 @@ internal object PdfFiles {
     data class Failed(val reason: String) : Fetch
   }
 
-  /** Blocking: call off the main thread. */
-  fun fetch(url: String, userAgent: String?, jar: CookieManager?, target: File, open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }): Fetch {
+  /**
+   * Blocking: call off the main thread. The defaults fetch a PDF; Copy text from image (#281) fetches a page's picture
+   * the same way, with its own limit, `accepts` and `referer`.
+   */
+  fun fetch(
+    url: String,
+    userAgent: String?,
+    jar: CookieManager?,
+    target: File,
+    maxBytes: Long = MAX_BYTES,
+    accepts: (ByteArray, Int) -> Boolean = ::isPdfHeader,
+    referer: String? = null,
+    open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
+  ): Fetch {
     var current = url
     repeat(MAX_REDIRECTS + 1) {
       if (!isHttp(current)) return Fetch.Failed("unsafe")
@@ -69,6 +81,7 @@ internal object PdfFiles {
         connection.connectTimeout = 15_000
         connection.readTimeout = 30_000
         userAgent?.let { connection.setRequestProperty("User-Agent", it) }
+        referer?.let { connection.setRequestProperty("Referer", it) }
         jar?.getCookie(current)?.takeIf { it.isNotBlank() }?.let { connection.setRequestProperty("Cookie", it) }
         val code = connection.responseCode
         if (code in 300..399) {
@@ -78,7 +91,7 @@ internal object PdfFiles {
         }
         if (code !in 200..299) return Fetch.Failed("http")
         val length = connection.contentLengthLong
-        if (length > MAX_BYTES) return Fetch.Failed("tooLarge")
+        if (length > maxBytes) return Fetch.Failed("tooLarge")
         target.parentFile?.mkdirs()
         val temp = File(target.path + ".part")
         var total = 0L
@@ -90,7 +103,7 @@ internal object PdfFiles {
               val n = input.read(buffer)
               if (n < 0) break
               if (first) {
-                if (!isPdfHeader(buffer, n)) {
+                if (!accepts(buffer, n)) {
                   output.close()
                   temp.delete()
                   return Fetch.Failed("notPdf")
@@ -98,7 +111,7 @@ internal object PdfFiles {
                 first = false
               }
               total += n
-              if (total > MAX_BYTES) {
+              if (total > maxBytes) {
                 output.close()
                 temp.delete()
                 return Fetch.Failed("tooLarge")

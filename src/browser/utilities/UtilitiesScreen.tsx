@@ -8,6 +8,9 @@ import { watchPage, type WatchOutcome } from '@/browser/page-alerts/page-alerts.
 import { MAX_WATCHES } from '@/browser/page-alerts/page-alerts-core';
 import { savePageNote } from '@/browser/notes/notes.service';
 import { requestAddressBarFocus } from '@/browser/services/address-bar-focus';
+import { ImageTextSheet } from '@/browser/image-text/ImageTextSheet';
+import { pickPictureToRead } from '@/browser/image-text/image-text.service';
+import type { PictureToRead } from '@/browser/image-text/image-text.store';
 import { openQrSheet } from '@/browser/share-qr/share-qr.service';
 import { selectActiveTab, selectCurrentUrl, selectPageTitle, useBrowserStore } from '@/browser/stores';
 import { isValidBrowserPageUrl } from '@/browser/utils';
@@ -97,6 +100,13 @@ export const UtilitiesScreen = memo(function UtilitiesScreen() {
     });
   }, [needsPage, t]);
 
+  // #281: a picture from the phone; one on a page is read from the Page menu or a long press.
+  const [picture, setPicture] = useState<PictureToRead | null>(null);
+  const readPicture = useCallback(async () => {
+    const picked = await pickPictureToRead();
+    if (picked) setPicture(picked);
+  }, []);
+
   const bindings: GuideBindings<38> = {
     f268: { onPress: calculator, testID: 'browser-utilities-calculator' },
     f249: { onPress: createQr, testID: 'browser-utilities-create-qr' },
@@ -106,6 +116,7 @@ export const UtilitiesScreen = memo(function UtilitiesScreen() {
     xQuickConverter: { onPress: converter, testID: 'browser-utilities-converter' },
     xInstallWebApp: { onPress: installWebApp, testID: 'browser-utilities-install' },
     xVoiceCommands: { onPress: voiceSearch, hint: t('voiceSearch.commandsHint'), testID: 'browser-utilities-voice' },
+    xCopyTextFromImage: { onPress: () => void readPicture(), hint: t('imageText.pickHint'), testID: 'browser-utilities-image-text' },
   };
 
   return (
@@ -139,6 +150,7 @@ export const UtilitiesScreen = memo(function UtilitiesScreen() {
         onClose={close}
         testID="open-in-app-never-sheet"
       />
+      {picture ? <ImageTextSheet key={picture.uri} picture={picture} onClose={() => setPicture(null)} onAnother={() => void readPicture()} /> : null}
     </GuideScreen>
   );
 });

@@ -160,6 +160,9 @@ export interface SelectionActionEvent {
   text: string;
 }
 
+/** #281: `unreadable` = not a picture the phone can open; `failed` = it could not be fetched or read. */
+export type ImageTextResult = { status: 'ok' | 'empty' | 'unreadable' | 'tooLarge' | 'failed'; text: string | null };
+
 /**
  * B21 #245: the start page's background photo after `pickStartPageImage`: a JPEG in the app's own storage
  * (`<filesDir>/start-page/`), or `{ error: 'unreadable' }` when the picked file wasn't a readable image.
@@ -419,6 +422,13 @@ export interface VidoraWebModuleApi {
   saveQrImage?(rows: string[], name: string): Promise<boolean>;
   /** B22 #30: the Google code scanner (no CAMERA permission in VidoraX). */
   scanQrCode?(): Promise<{ status: 'scanned' | 'cancelled' | 'unavailable'; text: string | null }>;
+  /** #281: Android's photo picker; the picked picture's address, or null when the user cancelled. */
+  pickPicture?(): Promise<string | null>;
+  /**
+   * #281: the words in a picture, read on the phone: one from `pickPicture`, or one on the page of this tab (`viewTag`),
+   * fetched with the tab's own cookies.
+   */
+  readImageText?(viewTag: number, source: string, pageUrl: string | null): Promise<ImageTextResult>;
   /** B22 #273: whether one of youtube, instagram, facebook, tiktok, x, maps is installed (manifest `<queries>`). */
   isAppInstalled?(app: string): boolean;
   /** B22 #273: opens an https page in that app. False when not installed or refused. */
@@ -469,6 +479,8 @@ export interface VidoraWebModuleApi {
   deleteTabCookie?(viewTag: number, url: string, name: string | null): Promise<number>;
   /** B11 #106: FLAG_SECURE on the app window (no screenshots, no recent-apps preview). Resolves the state. */
   setWindowSecure?(secure: boolean): Promise<boolean>;
+  /** App Lock: hides every sheet, menu and dialog (each a window in front of the PIN screen) until it is false again. */
+  setAppLocked?(locked: boolean): Promise<void>;
   /**
    * B14 #121 / #114: ad and tracker blocking (through the patch script's interceptRequest hook). Replaces the whole
    * snapshot: the two switches and the sites where ads and trackers load ("Allow ads on this site"; lowercase hosts,

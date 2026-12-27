@@ -82,6 +82,7 @@ import { ensureDevtools } from '@/browser/devtools/devtools.service';
 import { DevtoolsPanel } from '@/browser/devtools/components/DevtoolsPanel';
 import { HighlightsHost } from '@/browser/highlights/components/HighlightsHost';
 import { DrawOnPageHost } from '@/browser/draw/components/DrawOnPageHost';
+import { ImageTextHost } from '@/browser/image-text/ImageTextSheet';
 import { PageImagesHost } from '@/browser/page-tools/PageImagesSheet';
 import { TranslateOfferBanner } from '@/browser/language/components/TranslateOfferBanner';
 import { CaptureHost } from '@/browser/capture/components/CaptureHost';
@@ -383,6 +384,8 @@ const BrowserScreenBody = memo(function BrowserScreenBody() {
         <CaptureHost />
         <DrawOnPageHost />
         <PageImagesHost />
+        {/* #281: the words of a picture on the page. */}
+        <ImageTextHost />
         {pageControlsVisible ? <TranslateOfferBanner bottom={MEDIA_BAR_CLEARANCE} /> : null}
         <ScrollJumpButton visible={pageControlsVisible} bottom={PAGE_CONTROLS_BOTTOM} />
         <SwipeArrow shared={swipe.shared} bottom={24} />

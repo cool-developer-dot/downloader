@@ -29,6 +29,11 @@ dependencies {
   implementation "androidx.webkit:webkit:1.14.0"
   // B22 #30: Google code scanner (Play services shows the camera; no CAMERA permission in this app).
   implementation "com.google.android.gms:play-services-code-scanner:16.1.0"
+  // #281 Copy text from image: Google's text recogniser with its model in the app, so it reads offline and at once
+  // (Latin letters only; about 4 MB). The picture never leaves the phone.
+  implementation "com.google.mlkit:text-recognition:16.0.1"
+  // SVG drawings on pages: the version expo-image already puts in the app.
+  implementation "com.caverock:androidsvg-aar:1.4"
 
   testImplementation "junit:junit:4.13.2"
   // B1: real android.graphics Bitmap/JPEG for the tab-preview snapshot test (same version as vidorax-media).

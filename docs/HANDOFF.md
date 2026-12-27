@@ -3288,9 +3288,9 @@ protected" message, a pasted PNG, `.MOD` and `.asf`. Found there and fixed:
 
 ### 4.61 The features the guide had and the app did not (branch `claude/priceless-diffie-a786db`, 2026-12-27)
 
-Ten of the twelve are built and tested on the Galaxy A17 (Android 16). **Left out by the owner's decision (2026-12-27):**
-Extract RAR (#838, would need the junrar library) and Copy Text from Image (#281, would need Google's text recognition).
-They are all that is in `src/guide/not-built.ts`; don't build them unasked. Not released: main and Play still have 1.3.4.
+Ten of the twelve are built and tested on the Galaxy A17 (Android 16); Copy Text from Image (#281) followed the same day
+(§4.62). **Left out by the owner's decision (2026-12-27):** Extract RAR (#838, would need the junrar library), all that is in
+`src/guide/not-built.ts`; don't build it unasked. Not released: main and Play still have 1.3.4.
 
 | Feature | Where | How |
 | --- | --- | --- |
@@ -3338,6 +3338,67 @@ Mac, then passed alone and in four full runs; the code was not touched.
 Gates: 3,364 JS tests, tsc and eslint clean, 1,399 Kotlin tests, release build. Before a release: the website's privacy
 policy needs the same three sentences as the app's (`docs/play-console/PLAY_SUBMISSION.md`), and Play's Data safety must
 cover the camera.
+
+### 4.62 Copy text from image (#281) (branch `claude/priceless-diffie-a786db`, 2026-12-27)
+
+Google's text recogniser with its model in the app (`com.google.mlkit:text-recognition:16.0.1`): offline, at once, no
+permission, 16 KB pages. It adds about 5 MB to the download (12.6 MB on the phone). **Latin letters only**: it has no Urdu or
+Arabic, and the sheet says so when nothing is found.
+
+- **Where:** Utilities (38) "Copy text from image" reads a picture from the phone (Android's photo picker). Page menu (3)
+  "Copy from image" shows the page's pictures, and a tap reads that one (`usePageImages.show('text')`). A long press on a
+  picture has it too, next to "Download image".
+- **Native:** `modules/vidorax-web/.../imagetext/ImageText.kt`. A picture is turned upright (EXIF), kept under 16 MP, laid on
+  white where it is see-through (and read once more on black when white shows nothing), a small one is enlarged, and one longer
+  than 3,200 px is read in pieces cut between two lines. A page's picture is fetched by `PdfFiles.fetch` with the tab's own
+  cookies and the page's site as referer, at most 30 MB, and deleted after reading.
+- **Order of the words** (`ImageText.inRows`): the recogniser gave the prices of a receipt after all its items. Short pieces go
+  back to the row they stand in, also in a photo that leans; columns of sentences stay one after the other; lines with only
+  dots or dashes (a poster's ornaments) are left out.
+- **SVG:** a page's SVG logo is drawn 1,600 px large with androidsvg (the version expo-image already brings) and then read.
+- **JS:** `src/browser/image-text/`. Nothing is saved: neither the picture nor its words.
+- **App Lock:** its test found that every open sheet stayed in front of the PIN screen: fixed for all of them in §4.63.
+- **Privacy:** ML Kit sends Google usage logs (never the picture). `imageText.privacy` is in the app's policy; the website's
+  policy and Play's Data safety form need it before a release (`docs/play-console/PLAY_SUBMISSION.md`).
+- **Checked on the Galaxy A17 (release build):** 13 pictures of its own, scored against their words. Receipt, table, two
+  columns, dark, small, accents, both see-through ones, a leaning photo, a 12 MP photo lying on its side and a 12,000 px long
+  one: 95 to 100 % of the words, except one "Words" for "words" in a six-word picture. The Urdu one and the empty one say that nothing was found. About 3 s
+  from Done to the words with the script's own waiting in it, 6 s for the long one. On Wikipedia, eff.org, svelte.dev and xkcd:
+  posters, banners, three SVG logos, a long press, a page without pictures, Download Images as before. Copy, Share, selecting a
+  part, cancelling the picker, the app in Urdu, App Lock with the picker and after leaving the app. Reading a 28 KB picture sent
+  about 250 bytes, so the picture stays on the phone. Not tried: with the network switched off, a picture behind a login.
+- **Its limits:** hand-drawn letters inside a ruled table come out jumbled, and now and then two words are joined or a letter is
+  wrong. Android's photo picker marks a picture first and then wants "Done".
+- **Gates:** JS tests 3,367/3,367, tsc 0, ESLint 0 errors, Android unit tests 211 (web) + 1,399 (media), release build, 16 KB, no new
+  permission. Not committed, not released.
+
+### 4.63 App Lock: nothing in front of the PIN screen (branch `claude/priceless-diffie-a786db`, 2026-12-27)
+
+Leaving the app with a sheet, menu or dialog open and App Lock on, then coming back, showed that sheet in front of the PIN
+screen, readable and with working buttons. `AppLockGate` draws the lock in the app's main window, and each `Modal` is a window
+of its own above it. The same code is in the live 1.3.4.
+
+- **Fix, in one place:** `modules/vidorax-web/.../security/LockedWindows.kt`. `AppLockGate` passes each change of the lock to
+  `setAppLocked`, straight from the store. While locked, every other window of the app's main screen is fully see-through and
+  takes no touches, keys or keyboard. After the PIN it is as it was, with what was typed in it. A sheet that opens while the
+  app is locked (a link check that ends then) waits behind the PIN too.
+- **Which windows:** React Native's Modals through `ExtraWindowEventListener`, before their first frame, on every Android. From
+  Android 10 also other dialogs (a page's `alert()`), through `WindowInspector`; before it only the Modals, because there the
+  fingerprint prompt is a dialog of the app. The separate browser window and the saved-page screen close themselves already.
+- **Don't** hide them with the decor view's visibility (`Dialog.hide()`): `isShowing` is then false, React Native skips the
+  dismiss of a Modal that closes while locked, and an empty window that takes every touch comes back after the PIN.
+- **A new sheet needs nothing of its own**, as long as it is a `Modal`. Something drawn in the main window outside
+  `AppLockGate` (Paper's `Portal`, Gorhom's sheets) would still be above the lock; nothing uses them that way today.
+- **Checked on the Galaxy A17 (release build):** a settings sheet, the browser menu (also opened in the same instant as
+  leaving), the address bar's window, the image-text sheet and a page's `prompt()` with a half-typed word: each time only the
+  PIN screen, not darkened, and after the PIN the window as it was and working. The Private folder's "add files" window closes
+  while locked and leaves no window behind. Back and a wrong PIN don't get past the lock; cold start; cancelling the photo
+  picker doesn't lock; a page's fullscreen video ends by itself. No crash. Not tried: fingerprint unlock (it needs the owner's
+  finger; the prompt is Android's own) and Android 9 or older (unit test only).
+- **Still seen, not from a sheet:** Android shows its own snapshot of the last page for about 0.4 s before the PIN screen. It
+  has always been so; `Activity.setRecentsScreenshotEnabled(false)` (Android 13+) while App Lock is on would stop it.
+- **Gates:** JS tests 3,367/3,367, tsc 0, ESLint 0 errors, Android unit tests 218 (web, 7 new in `LockedWindowsTest`), release
+  build. Not committed, not released.
 
 ## 5. How to resume
 

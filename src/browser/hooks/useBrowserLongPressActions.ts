@@ -15,6 +15,7 @@ import { backgroundTabNotice } from '@/browser/tabs/background-tab-notice';
 import { useTranslation } from '@/localization';
 import { isIncognitoInFront, liveIncognitoProfile } from '@/browser/incognito/incognito-state';
 import { downloadImage } from '@/browser/capture/image-download';
+import { useImageText } from '@/browser/image-text/image-text.store';
 
 function isActionableLink(url: string): boolean {
   const trimmed = url.trim().toLowerCase();
@@ -55,7 +56,7 @@ export function useBrowserLongPressActions(): BrowserLongPressController {
   }, [t]);
 
   const context: BrowserActionContext | null = useMemo(() => {
-    // B17 #280: an image without a link has no link actions, only "Download image".
+    // B17 #280: an image without a link has no link actions, only the picture's own.
     if (!payload || !isActionableLink(payload.href)) {
       return null;
     }
@@ -98,6 +99,13 @@ export function useBrowserLongPressActions(): BrowserLongPressController {
             onPress: () => {
               void downloadImage(payload.imageSrc!, payload.pageUrl);
             },
+          },
+          {
+            // #281
+            id: 'copy_image_text',
+            label: t('guide.xCopyTextFromImage'),
+            icon: 'text-recognition',
+            onPress: () => useImageText.getState().read({ uri: payload.imageSrc!, pageUrl: payload.pageUrl }),
           },
         ]
       : [];

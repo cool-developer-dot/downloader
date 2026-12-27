@@ -78,6 +78,7 @@ import { filesEn } from './catalogs/files.en';
 import { guideEn } from './catalogs/guide.en';
 import { guideUiEn } from './catalogs/guideUi.en';
 import { guideNotesEn } from './catalogs/guideNotes.en';
+import { imageTextEn } from './catalogs/imageText.en';
 import { filesGuideEn } from './catalogs/filesGuide.en';
 import { settingsGuideEn } from './catalogs/settingsGuide.en';
 import { playerGuideEn } from './catalogs/playerGuide.en';
@@ -3054,6 +3055,7 @@ export const en = {
   guide: guideEn,
   guideUi: guideUiEn,
   guideNotes: guideNotesEn,
+  imageText: imageTextEn,
   guideInfo: guideInfoEn,
   playerGuide: playerGuideEn,
   filesGuide: filesGuideEn,

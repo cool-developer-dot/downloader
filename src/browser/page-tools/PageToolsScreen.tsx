@@ -188,7 +188,7 @@ export const PageToolsScreen = memo(function PageToolsScreen() {
     f280: {
       onPress: () => {
         back();
-        usePageImages.getState().show();
+        usePageImages.getState().show('download');
       },
       ...pageOnly,
     },
@@ -196,6 +196,15 @@ export const PageToolsScreen = memo(function PageToolsScreen() {
     f73: { onPress: copySelection, testID: 'page-tools-copy' },
     f74: { onPress: shareSelection, testID: 'page-tools-share' },
     xTranslateSelection: { onPress: translateSelected, testID: 'page-tools-translate' },
+    // #281: the page's pictures, to tap the one to read.
+    xCopyFromImage: {
+      onPress: () => {
+        back();
+        usePageImages.getState().show('text');
+      },
+      ...pageOnly,
+      testID: 'page-tools-image-text',
+    },
   };
 
   return (
