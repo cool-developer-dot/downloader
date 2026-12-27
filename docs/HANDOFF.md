@@ -3406,7 +3406,7 @@ Google AdMob through `react-native-google-mobile-ads` 17.6.1 (native: rebuild ne
 
 | Ad | Where | Limits |
 | --- | --- | --- |
-| Banner | After the last item of Downloads, Files, Player tab (and its Videos / Audio lists), Watch history | Only with items in the list; at most 100 dp high, marked "Ad", takes no room until loaded |
+| Banner | After the last item of the Player tab (and its Videos / Audio lists), Watch history, and Files when its + button is off. Not in Downloads: the + button would cover it | Only with items in the list; at most 100 dp high, marked "Ad", takes no room until loaded |
 | Full screen | Leaving the Player, before the list comes back | Player open 1 min or more, nothing playing on (mini player, TV), no error, not opened from another app; none in the first 24 h; every second such exit; 15 min apart; 3 a day, both full-screen kinds together; only if already loaded |
 | App open | Coming back to VidoraX | Away 30 min or more; once a day; the same 24 h, 15 min and 3 a day; never on a fresh start, with App Lock locked, in Kids mode, on the Player / Private / PIN screens, over an open web page, while something plays, or when a link, file, widget or shortcut brought the user (`arrival.ts`) |
 | Video | Settings › Ads › Take a break from ads: the user chooses it | Watched to the end: no other ads for 4 h, up to 24 h collected |
@@ -3416,8 +3416,9 @@ Google AdMob through `react-native-google-mobile-ads` 17.6.1 (native: rebuild ne
 - The rules are pure and tested (`ad-policy.ts`); `ads.ts` does consent (Google UMP), loading and showing; `AdsHost` starts it
   4 s after a quiet moment. Every failure ends in "no ad". State: MMKV `vidorax.ads.v1`, not in backups.
 - App Lock: an ad VidoraX showed gets 90 s before the PIN is asked (30 s for pickers as before); tapping the ad locks at once.
-- **IDs** (from the client, 2026-12-27): app ID, full screen and App open are in. **Banner and video have no ID yet, so both are
-  off** and their Settings row is hidden; put the ID in `src/ads/ad-units.ts` and they appear. `check-release.sh` refuses
+- **IDs** (from the client, 2026-12-27): app ID, full screen and App open are in. The banner ID came on 2026-12-28.
+  **Video has no ID yet, so it is off**
+  and its Settings row is hidden; put the ID in `src/ads/ad-units.ts` and it appears. `check-release.sh` refuses
   sample IDs and IDs of another account. Only the package from Play asks for real ads; development builds and test builds
   with their own package name get Google's test ads. Never tap real ads on your own phone.
 - **AdMob console:** publish a message under Privacy & messaging (European regulations, US states) or Google returns no
@@ -3464,6 +3465,16 @@ Not done: an outside penetration test.
 - Outside links: `vidorax://downloads` opens, `remote-control` and `settings?…` do nothing. Download, playback, Copy text from
   image and the sheets above the PIN checked again on the joined build. No crash.
 - Gates: 3,405 JS tests, tsc and ESLint clean, 218 + 1,399 Android tests, `check-mac.sh`.
+- **Client test APK** (`~/Downloads/VidoraX-1.4.0-Client-Test/`, 2026-12-27): "VidoraX Test", `com.vidorax.fast.clienttest`, beside
+  the real app, arm64 + armv7, debug key. Google's test ads of all four kinds, banner and video included, and short waits
+  (no first-day pause, 20 s apart, 10 s away, no daily limit); never for Play. All four tried on the A17; after the video no
+  other ads. Found there: the + button of Downloads and Files covered the banner, so it is gone from screens with that button.
+- **AdMob account not approved (2026-12-28):** the client's banner ID, asked from the A17 as a test device, got code 3, "Account
+  not approved yet" (admob/answer/9905175#1). It holds for the whole account, so no real ad shows yet, and whether the ID is of
+  the banner type is still unproven. The library hides this text for banners (it says "lack of ad inventory").
+- **TikTok live (client, 2026-12-28, @aljazeeraenglish/live):** TikTok shows guests "Log in for full experience" and no video, in
+  the app and in a desktop browser alike. Not worked around, like Dailymotion's sign-up wall. Recording after the user's own
+  login, with Live recording on, is untested.
 - **To build for Play:** NDK 27.1.12297006 (r27b) is no longer on the Mac; the test builds used 28.2.
 
 ## 5. How to resume

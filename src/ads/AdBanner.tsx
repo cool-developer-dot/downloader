@@ -18,7 +18,8 @@ const MAX_HEIGHT = 100;
 /**
  * One small banner after the last item of a list, where nothing is left to tap: never between items, never over
  * content or next to buttons, and marked as an ad. Takes no room until an ad is there. Put it only where the user's own
- * content is listed, not on empty pages, menus, the browser, the player or anything private.
+ * content is listed, not on empty pages, menus, the browser, the player or anything private, and never on a screen with
+ * the round + button: that floats over the end of the list, and Google allows nothing on top of an ad.
  */
 export const AdBanner = memo(function AdBanner({ style }: { style?: StyleProp<ViewStyle> }) {
   const ready = useAdsRuntime((state) => state.ready);

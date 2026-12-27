@@ -14,8 +14,10 @@ app whose privacy policy, "Ads" answer or Data safety does not match what the ap
    b) Put app-ads.txt (same folder) on the website, so that this address opens it:
       https://stalwart-elf-2d4d21.netlify.app/app-ads.txt
    c) Apps -> VidoraX -> App settings: link the app to its Google Play listing, then wait for "Ready".
-   d) Banner and rewarded video have no ad unit ID yet, so both are off. Full-screen ads and the ad on coming back
-      are on. Send the two IDs if they are wanted in a later version.
+   d) The AdMob account must be approved. On 28 December 2026 Google answered "Account not approved yet", so no real
+      ad of any kind shows until then. Open AdMob -> Home and finish what it asks for (payment details, address,
+      identity).  https://support.google.com/admob/answer/9905175
+   e) Full-screen, coming-back and banner ads are on. Rewarded video has no ad unit ID yet, so it is off.
    Risk to know: Google's rules refuse ads in apps that help download streaming videos where the site forbids it.
    https://support.google.com/admob/answer/10502938   AdMob may refuse or limit VidoraX because of it.
 

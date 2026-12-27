@@ -226,7 +226,7 @@ export const FilesScreen = memo(function FilesScreen() {
         ListFooterComponent={
           <View style={{ gap: 18, marginTop: 18 }}>
             <GuideGroups screen={26} bindings={browse.bindings} only={['hNavigate', 'hSelectingFiles', 'hPlusMenu']} />
-            {folders.length > 0 ? <AdBanner /> : null}
+            {folders.length > 0 && !plusButton ? <AdBanner /> : null}
           </View>
         }
         contentContainerStyle={{ paddingHorizontal: ds.space.screenX, paddingBottom: plusButton ? 88 : 24 }}

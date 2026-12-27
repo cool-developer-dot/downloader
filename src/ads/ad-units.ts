@@ -9,7 +9,7 @@
 export type AdUnit = 'banner' | 'interstitial' | 'appOpen' | 'rewarded';
 
 export const REAL_AD_UNITS: Readonly<Record<AdUnit, string>> = {
-  banner: '',
+  banner: 'ca-app-pub-2502329697902383/1466947689',
   interstitial: 'ca-app-pub-2502329697902383/8296929319',
   appOpen: 'ca-app-pub-2502329697902383/2351990574',
   rewarded: '',
