@@ -21,6 +21,8 @@ import {
   isSocialCdnUrl,
 } from '@/downloads/engine/source-capability';
 import type { MediaRequestContext } from '@/downloads/types/request-context';
+import { v2HandoffRejectionMessage } from '@/downloads/v2/enqueue-request';
+import { NO_ANSWER_REASON } from '@/downloads/v2/source-refresh';
 
 import { verifyMediaCandidate } from './candidate-verifier.service';
 import { isLikelyExpiredMediaUrl } from './expiring-url.service';
@@ -228,6 +230,16 @@ export async function runPreDownloadGate(
     // Content-Type may refuse it now.
     userRequested: true,
   });
+
+  if (!verification.ok && verification.rejectionReason === 'mime_unverified' && !verification.status) {
+    // No answer at all (the website is silent or the phone is offline): nothing is known about the file itself.
+    return {
+      ok: false,
+      reason: NO_ANSWER_REASON,
+      userMessage: v2HandoffRejectionMessage('SOURCE_UNREACHABLE'),
+      refreshable: true,
+    };
+  }
 
   if (!verification.ok) {
     return {

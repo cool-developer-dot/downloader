@@ -244,6 +244,37 @@ export function takeVerifyRerun(
   return { allowed: true, budget: { key, count: budget.count + 1 } };
 }
 
+/** How often in a row the website did not answer while the current video of a page was being checked. */
+export type SiteSilence = { key: string; failures: number };
+
+/** The silence after one more check of `key` ended: counted while the site stays silent, over with any other answer. */
+export function nextSiteSilence(
+  previous: SiteSilence | null,
+  key: string | null,
+  siteAnswered: boolean,
+): SiteSilence | null {
+  if (!key || siteAnswered) {
+    return null;
+  }
+  return { key, failures: previous?.key === key ? previous.failures + 1 : 1 };
+}
+
+/**
+ * What the bar says about a silent site. One missed answer is still "Detecting video" (it is asked again within
+ * seconds); two in a row, or one when the detecting time is over, is `NO_ANSWER`: the website's problem, never "can't
+ * be downloaded".
+ */
+export function siteSilenceState(
+  silence: SiteSilence | null,
+  key: string | null,
+  timeIsUp: boolean,
+): 'RETRYING' | 'NO_ANSWER' | null {
+  if (!silence || !key || silence.key !== key) {
+    return null;
+  }
+  return silence.failures > 1 || timeIsUp ? 'NO_ANSWER' : 'RETRYING';
+}
+
 /** Legitimate clear reasons (documentation / diagnostics). */
 export const LEGITIMATE_CTA_CLEAR_REASONS = [
   'CONTENT_CHANGED',

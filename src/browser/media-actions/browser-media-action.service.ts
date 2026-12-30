@@ -1011,9 +1011,8 @@ export const browserMediaActionService = {
   },
 
   /**
-   * A download this browser started failed because its link must be fetched fresh from the page (expired, refused,
-   * gone). Its video is no longer "already in your downloads": the page may offer it again with the link it has now,
-   * which is exactly what the failure message tells the user to do. Returns whether anything was released.
+   * A download this browser started ended with nothing saved (failed or cancelled). Its video is no longer "already in
+   * your downloads": the page may offer it again with the link it has now. Returns whether anything was released.
    */
   releaseConsumedDownload(downloadId: string): boolean {
     let released = false;
@@ -1037,7 +1036,7 @@ export const browserMediaActionService = {
       logBrowserCta('consumed_released', {
         tabId,
         fingerprintHash: fingerprintDiagHash(consumed.fingerprint),
-        result: 'source_needs_refresh',
+        result: 'nothing_saved',
       });
       released = true;
       if (activeTabId === tabId) {

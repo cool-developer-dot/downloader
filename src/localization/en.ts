@@ -974,6 +974,8 @@ export const en = {
       downloadedVideo: 'Downloaded',
       protectedVideo: 'Protected video — can’t be downloaded',
       unsupportedVideo: 'This video can’t be downloaded',
+      siteNoAnswer: 'The website isn’t answering',
+      siteNoAnswerRetry: 'Try again',
       download: 'Download',
       preparingDownload: 'Preparing download…',
       cantDownload: "This video can't be downloaded by VidoraX.",

@@ -8,6 +8,7 @@ import type { MediaRequestContext } from '@/downloads/types/request-context';
 import type { PreDownloadGateResult } from '@/media-detection/services/pre-download-gate.service';
 
 import {
+  NO_ANSWER_REASON,
   SOURCE_EXPIRED_MESSAGE,
   SOURCE_TRUSTED_WINDOW_MS,
   resolveFreshSourceForEnqueue,
@@ -194,6 +195,15 @@ describe('pre-enqueue source freshness', () => {
     assert.equal(result.ok, false);
     assert.equal(result.ok === false && result.reason, 'SOURCE_EXPIRED');
     assert.equal(result.ok === false && result.message, SOURCE_EXPIRED_MESSAGE);
+  });
+
+  test('a website that gives no answer is said to be unreachable, never that the video is invalid or expired', async () => {
+    const result = await resolveFreshSourceForEnqueue(
+      { sourceUrl: PLAIN, pageUrl: PAGE_URL, requestContext: requestContext(), verifiedAtMs: NOW - 300_000 },
+      { lookupLiveSource: noLiveSource, gate: gateFail(NO_ANSWER_REASON), now: () => NOW },
+    );
+    assert.equal(result.ok, false);
+    assert.equal(result.ok === false && result.reason, 'SOURCE_UNREACHABLE');
   });
 
   test('a source that is simply not media is refused as unverified, not as expired', async () => {

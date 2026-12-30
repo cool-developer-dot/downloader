@@ -1,24 +1,29 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { newlyFailedForFreshSource } from './consumed-release-rows';
+import { newlyEndedWithoutFile } from './consumed-release-rows';
 
-const running = { status: 'RUNNING', errorCode: null };
+const running = { status: 'DOWNLOADING', errorCode: null };
 
-test('a row that has just failed for want of a fresh link is reported once', () => {
-  for (const errorCode of ['SOURCE_EXPIRED', 'HTTP_403', 'HTTP_404']) {
+test('a download that has just failed, for whatever reason, is reported once', () => {
+  // NETWORK: the website stopped answering; the page must offer its video again, not stay silent.
+  for (const errorCode of ['NETWORK', 'SOURCE_EXPIRED', 'HTTP_403', 'NO_SPACE', null]) {
     const failed = { status: 'FAILED', errorCode };
-    assert.deepEqual(newlyFailedForFreshSource({ a: failed }, { a: running }), ['a']);
-    assert.deepEqual(newlyFailedForFreshSource({ a: { ...failed } }, { a: failed }), []);
+    assert.deepEqual(newlyEndedWithoutFile({ a: failed }, { a: running }), ['a']);
+    assert.deepEqual(newlyEndedWithoutFile({ a: { ...failed } }, { a: failed }), []);
   }
 });
 
-test('other failures, other states and unchanged rows are not reported', () => {
-  const noSpace = { status: 'FAILED', errorCode: 'NO_SPACE' };
-  const completed = { status: 'COMPLETED', errorCode: null };
-  const expired = { status: 'FAILED', errorCode: 'SOURCE_EXPIRED' };
-  assert.deepEqual(newlyFailedForFreshSource({ a: noSpace }, { a: running }), []);
-  assert.deepEqual(newlyFailedForFreshSource({ a: completed }, { a: running }), []);
-  assert.deepEqual(newlyFailedForFreshSource({ a: expired, b: running }, { a: expired, b: running }), []);
-  assert.deepEqual(newlyFailedForFreshSource({ a: expired, b: noSpace }, { b: running }), ['a']);
+test('a cancelled download is reported, and a retried one that fails again is reported again', () => {
+  const failed = { status: 'FAILED', errorCode: 'NETWORK' };
+  assert.deepEqual(newlyEndedWithoutFile({ a: { status: 'CANCELLED' } }, { a: running }), ['a']);
+  assert.deepEqual(newlyEndedWithoutFile({ a: running }, { a: failed }), []);
+  assert.deepEqual(newlyEndedWithoutFile({ a: failed }, { a: running }), ['a']);
+});
+
+test('finished, running, unchanged and duplicate downloads are not reported', () => {
+  const failed = { status: 'FAILED', errorCode: 'NETWORK' };
+  assert.deepEqual(newlyEndedWithoutFile({ a: { status: 'COMPLETED' } }, { a: running }), []);
+  assert.deepEqual(newlyEndedWithoutFile({ a: { status: 'FAILED', errorCode: 'DUPLICATE' } }, { a: running }), []);
+  assert.deepEqual(newlyEndedWithoutFile({ a: failed, b: running }, { a: failed, b: running }), []);
 });

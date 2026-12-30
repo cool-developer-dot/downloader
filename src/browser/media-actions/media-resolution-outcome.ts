@@ -80,6 +80,8 @@ const NETWORK_REASONS = new Set<string>([
   'NETWORK_ERROR',
   'NETWORK_TIMEOUT',
   'PROBE_TIMEOUT',
+  // The website did not answer when the video was checked right before its download.
+  'SOURCE_UNREACHABLE',
 ]);
 
 export type ClassifyMediaResolutionInput = {

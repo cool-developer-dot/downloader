@@ -3477,6 +3477,45 @@ Not done: an outside penetration test.
   login, with Live recording on, is untested.
 - **To build for Play:** NDK 27.1.12297006 (r27b) is no longer on the Mac; the test builds used 28.2.
 
+### 4.66 "These links don't work" (samplelib.com) and the SD card page (2026-12-30)
+
+Client list: 12 samplelib.com files. All are ordinary (H.264/AAC MP4, VP9/Opus WebM) and all 12 downloaded on the A17 in
+the client's own test APK with the exact size of the original; one MP4 and one WebM were played.
+
+- **Outages are the website's.** samplelib.com has two servers (82.25.115.72 and 2.56.91.35, DNS TTL 60 s). After about
+  ten downloads in a row the first stopped answering the phone while still answering the Mac on the same Wi-Fi; links
+  failed whenever DNS pointed there. A per-device block is the likely reason, not proven. When a site "stops working",
+  resolve its name again before testing an address.
+- **Ours, fixed:** the bar went blank (or would say "can't be downloaded" after 30 s) when the site was silent. Now
+  "The website isn't answering · Try again" (`NO_ANSWER`, `siteSilenceState` in `cta-persistence.ts`). A check the page
+  itself cancelled no longer counts as a network failure.
+- **Ours, fixed:** Downloads > + > Download opened a sheet with only "Play" and "Change link"; the quality row was the
+  only way to start. It now has a "Download ..." button (`quality-selection-download`).
+- **Ours, fixed:** a download that failed on the network (or was cancelled) left its video "taken" for the page, so
+  opening the same link again showed an empty bar. Only expired links were given back; now every download that ends
+  with nothing saved is (`newlyEndedWithoutFile`, `consumed-release.ts`). "Try again" in the Downloads list also works.
+  The page also looks for the given-back video afresh (`consumedLiveRef` in `useBrowserMediaAction.ts`); without that
+  the bar showed "Download file" instead of "Video available", because the detecting time was long over.
+- **Ours, fixed:** tapping Download on an offer older than 20 s while the website was silent said "The source did not
+  return a valid video" / "Still finding a downloadable source". The check before the download now tells "no answer"
+  apart (`NO_ANSWER_REASON`, `SOURCE_UNREACHABLE`): "Couldn't reach the video source. Try again."
+- **Ours, fixed:** picking a phone folder on the SD card page left "No SD card folders yet"; a dialog now says where it
+  was saved and opens it.
+
+Unit tests 3,410 pass, tsc 0 errors, eslint 0 errors. **All five checked on the A17** in full builds; the last one is
+`~/Downloads/VidoraX-1.4.0-Client-Test/VidoraX-1.4.0-client-test-4.apk`. All 12 links complete with exact sizes (the paste
+sheet, the silent-site message and the SD card dialog were checked in earlier builds of the same day). Seen on the
+phone: a download that failed ("Network error" after 74 s) and one that was cancelled both gave "Video available" back
+at once; with the site silent for almost two minutes a running download waited and finished by itself.
+To make a real failure quickly: Downloads > menu > Failed · Retry, retry limit 1 and timeout 15 s, then tap Download on a
+loaded page while the site is silent.
+
+Known, not fixed: one crash at start, "Pausing an activity that is not the current activity" (React Native's own check,
+`ReactHostImpl.onHostPause`), when Android started the app twice within a second right after an update.
+
+Notes: "Video already downloaded" after deleting a gallery copy is right, because the library keeps its own copy. The
+Gradle cache had been cleared; refilling it made this build take 69 minutes instead of 3 to 5.
+
 ## 5. How to resume
 
 1. **Read `docs/ARCHITECTURE.md` in full** if you haven't. It is the spec. Then `docs/ROADMAP.md` for what comes next.

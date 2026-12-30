@@ -975,6 +975,8 @@ export const ur: CatalogStrings<typeof en> = {
       downloadedVideo: 'ڈاؤن لوڈ مکمل',
       protectedVideo: 'محفوظ ویڈیو — ڈاؤن لوڈ نہیں ہو سکتی',
       unsupportedVideo: 'یہ ویڈیو ڈاؤن لوڈ نہیں ہو سکتی',
+      siteNoAnswer: 'ویب سائٹ جواب نہیں دے رہی',
+      siteNoAnswerRetry: 'دوبارہ کوشش کریں',
       download: 'ڈاؤن لوڈ',
       preparingDownload: 'ڈاؤن لوڈ تیار ہو رہا ہے…',
       cantDownload: 'یہ ویڈیو VidoraX سے ڈاؤن لوڈ نہیں ہو سکتی۔',

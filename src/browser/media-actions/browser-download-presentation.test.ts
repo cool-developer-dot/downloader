@@ -240,6 +240,16 @@ describe('Detecting video… only for the current video while it is actively res
     );
   });
 
+  test('a website that does not answer is never called a video that can’t be downloaded', () => {
+    const b = playerOver('xd4e5f6');
+    const idle = { ...initialBrowserMediaActionState, pageUrl: PAGE };
+    assert.equal(present(idle, { liveNoAnswer: true, liveDetectingExhausted: true }).statusNotice, 'NO_ANSWER');
+    // Steady while it is asked again; a real verdict or an offer still wins.
+    assert.equal(present(idle, { liveNoAnswer: true, liveDetecting: true }).statusNotice, 'NO_ANSWER');
+    assert.equal(present(idle, { liveNoAnswer: true, liveVerdict: 'PROTECTED' }).statusNotice, 'PROTECTED');
+    assert.equal(present(offerFor(b), { liveNoAnswer: true }).showCard, true);
+  });
+
   test('the give-up answer never replaces an offer, a verdict or detection still running', () => {
     const b = playerOver('xd4e5f6');
     // An offer for the current video: the card wins.

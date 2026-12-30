@@ -75,7 +75,9 @@ export type BrowserMediaStatusNotice =
   /** The current video was already downloaded before this attempt (or the user came back to it after it finished). */
   | 'ALREADY_DOWNLOADED'
   | 'PROTECTED'
-  | 'UNSUPPORTED';
+  | 'UNSUPPORTED'
+  /** The website does not answer, so the video cannot be checked now: tapping tries again. */
+  | 'NO_ANSWER';
 
 /** What a download of the current video says in the action area; null: nothing (failed, cancelled, removed). */
 export type BrowserDownloadProgressNotice = Extract<
@@ -168,6 +170,8 @@ export type BrowserDownloadPresentationInput = {
    * simply vanished after "Detecting video", leaving the user waiting for an answer that never came.
    */
   liveDetectingExhausted?: boolean;
+  /** The website stopped answering while the current video was checked: nothing is known against the video itself. */
+  liveNoAnswer?: boolean;
   /** The current video's player is hidden: no video is on screen right now. */
   liveOwnerHidden?: boolean;
 };
@@ -862,6 +866,10 @@ function resolveStatusNotice(args: {
   // VidoraX never downloads from YouTube: that is a video's final answer there.
   if (liveStrong && isYouTubeLink(input.currentPageUrl)) {
     return 'UNSUPPORTED';
+  }
+  // The file may be perfectly fine: its website is not answering. Steady while it is asked again in the background.
+  if (liveStrong && input.liveNoAnswer && shellState === 'TRACKING_CURRENT_VIDEO') {
+    return 'NO_ANSWER';
   }
   // The video on screen has no answer yet and detection is working on it right now. Only for the live video (the
   // offer for a previous one is already gone: TRACKING), never after its final verdict.

@@ -14,9 +14,14 @@ import type { MediaRequestContext } from '@/downloads/types/request-context';
 import type { PreDownloadGateResult } from '@/media-detection/services/pre-download-gate.service';
 import { assessExpiringMediaUrl } from '@/media-detection/services/expiring-url.service';
 
+import { v2HandoffRejectionMessage } from './enqueue-request';
+
 /** Shown when the link is gone and the page can no longer supply a new one. */
 export const SOURCE_EXPIRED_MESSAGE =
   'Open the video page again to refresh the download link.';
+
+/** The gate's reason when the website gave no answer at all, so nothing is known about the file itself. */
+export const NO_ANSWER_REASON = 'no_answer';
 
 /**
  * A source verified this recently, with no expiry evidence in its URL, is taken as still current: the
@@ -69,7 +74,7 @@ export type ResolveFreshSourceResult =
     }
   | {
       ok: false;
-      reason: 'SOURCE_EXPIRED' | 'SOURCE_UNVERIFIED';
+      reason: 'SOURCE_EXPIRED' | 'SOURCE_UNVERIFIED' | 'SOURCE_UNREACHABLE';
       message: string;
     };
 
@@ -145,6 +150,9 @@ export async function resolveFreshSourceForEnqueue(
     }
   }
 
+  if (!result.ok && result.reason === NO_ANSWER_REASON) {
+    return { ok: false, reason: 'SOURCE_UNREACHABLE', message: v2HandoffRejectionMessage('SOURCE_UNREACHABLE') };
+  }
   if (!result.ok) {
     const expired = isExpiryShaped(result.reason) || assessExpiringMediaUrl(url, now()).isExpired;
     return expired

@@ -5,13 +5,14 @@ Play still shows 1.0.3. Upload 1.4.0 only; skip every 1.3.x build.
 This is the first version with ads, so steps 1 to 6 must be done BEFORE the release is sent for review: Google rejects an
 app whose privacy policy, "Ads" answer or Data safety does not match what the app does.
 
-1) Privacy policy website
+1) Privacy policy website: DONE 28 December 2026 (live, checked)
    Make the changes in privacy-policy-changes.txt (same folder).
 
 2) AdMob console
    a) Privacy & messaging: publish a message for "European regulations" and one for "US states". Without it Google
       shows no ads in those countries. (Checked on a phone on 27 December 2026: none is published for this app yet.)
-   b) Put app-ads.txt (same folder) on the website, so that this address opens it:
+   b) DONE 28 December 2026 (live, checked); now press "Check for updates" in AdMob.
+      Put app-ads.txt (same folder) on the website, so that this address opens it:
       https://stalwart-elf-2d4d21.netlify.app/app-ads.txt
    c) Apps -> VidoraX -> App settings: link the app to its Google Play listing, then wait for "Ready".
    d) The AdMob account must be approved. On 28 December 2026 Google answered "Account not approved yet", so no real

@@ -1,13 +1,13 @@
 /**
- * A download started from the browser that fails because its link must be fetched fresh (expired, refused, gone)
- * gives its video back to the page's offer. "Open the video page again" then shows "Video available" with the link
- * the page has now, instead of a page that still remembers the video as already downloaded.
+ * A download started from the browser that ends with nothing saved (failed for any reason, or cancelled) gives its
+ * video back to the page's offer. The page then shows "Video available" with the link it has now, instead of an empty
+ * bar for a video it still remembers as taken.
  */
 import { notifyBrowserDetectionSync } from '@/media-detection/services/browser-sync.service';
 import { useDownloadsStore } from '@/store/downloads';
 
 import { browserMediaActionService } from './browser-media-action.service';
-import { newlyFailedForFreshSource, type DownloadRowLike } from './consumed-release-rows';
+import { newlyEndedWithoutFile, type DownloadRowLike } from './consumed-release-rows';
 
 let detach: (() => void) | null = null;
 
@@ -20,7 +20,7 @@ export function ensureConsumedReleaseOnFailure(): void {
     if (state.engineRowsById === previous.engineRowsById) {
       return;
     }
-    const ids = newlyFailedForFreshSource(
+    const ids = newlyEndedWithoutFile(
       state.engineRowsById as Record<string, DownloadRowLike>,
       previous.engineRowsById as Record<string, DownloadRowLike>,
     );

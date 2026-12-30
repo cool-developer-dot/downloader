@@ -5,6 +5,7 @@ import { View } from 'react-native';
 import { showAppDialog } from '@/components/modals/app-dialog';
 import { DsButton, DsHeader, DsRow, DsRowGroup, DsScreen, DsText } from '@/design';
 import { addFolder, listAddedFolders, removeFolder, type AddedFolderView } from '@/files/folder-access/folder-access-api';
+import { isRemovableTree, type AddedFolder } from '@/files/folder-access/folder-access-model';
 import { useTranslation } from '@/localization';
 import { navigation } from '@/navigation';
 import { routePaths } from '@/navigation/constants/route-paths';
@@ -28,24 +29,36 @@ export const AddedFoldersScreen = memo(function AddedFoldersScreen() {
 
   useFocusEffect(reload);
 
+  const openFolder = useCallback((folder: AddedFolder) => {
+    void sensitiveAllowed(folder.label).then((allowed) => {
+      if (allowed) navigation.push({ pathname: routePaths.addedFolder, params: { tree: folder.treeUri, name: folder.label } });
+    });
+  }, []);
+
   const add = useCallback(async () => {
     const folder = await addFolder();
-    if (folder) {
-      reload();
+    if (!folder) {
+      return;
     }
-  }, [reload]);
+    reload();
+    // Android's picker opens on the phone's own storage: a folder from there is added but not listed on this page.
+    if (sdOnly && !isRemovableTree(folder.treeUri)) {
+      const openIt = await showAppDialog({
+        title: t('filesCore.notRemovableTitle'),
+        message: t('filesCore.notRemovableMessage', { name: folder.label }),
+        confirmLabel: t('filesCore.notRemovableOpen'),
+        cancelLabel: t('common.close'),
+      });
+      if (openIt) openFolder(folder);
+    }
+  }, [openFolder, reload, sdOnly, t]);
 
   const open = useCallback(
     (folder: AddedFolderView) => {
-      if (!folder.accessible) {
-        void add();
-        return;
-      }
-      void sensitiveAllowed(folder.label).then((allowed) => {
-        if (allowed) navigation.push({ pathname: routePaths.addedFolder, params: { tree: folder.treeUri, name: folder.label } });
-      });
+      if (folder.accessible) openFolder(folder);
+      else void add();
     },
-    [add],
+    [add, openFolder],
   );
 
   const confirmRemove = useCallback(

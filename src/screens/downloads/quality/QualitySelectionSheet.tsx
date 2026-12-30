@@ -181,6 +181,11 @@ export const QualitySelectionSheet = memo(function QualitySelectionSheet({
   const effectiveTrack: Track = track === 'audio' && audioOptions.length > 0 ? 'audio' : videoOptions.length > 0 ? 'video' : 'audio';
   const shownOptions = effectiveTrack === 'audio' ? audioOptions : videoOptions;
   const bestId = shownOptions.find((option) => option.downloadable)?.id ?? null;
+  // What the Download button takes: the chosen quality of the list on screen, else the best one in it.
+  const downloadTarget =
+    shownOptions.find((option) => option.id === selectedId && option.downloadable) ??
+    shownOptions.find((option) => option.id === bestId) ??
+    null;
 
   const chooseAudio = useCallback(() => {
     if (audioOptions.length === 0) {
@@ -234,7 +239,7 @@ export const QualitySelectionSheet = memo(function QualitySelectionSheet({
     if (phase === 'ready') {
       const showPlay = isPlayableOffer(selectedOption);
       const showChangeLink = !isBrowserQualityHandoff;
-      if (!createError && !showPlay && !showChangeLink) {
+      if (!createError && !showPlay && !showChangeLink && !downloadTarget) {
         return null;
       }
       return (
@@ -243,6 +248,18 @@ export const QualitySelectionSheet = memo(function QualitySelectionSheet({
             <DsText variant="body" color="primary" accessibilityLiveRegion="polite">
               {createError}
             </DsText>
+          ) : null}
+          {downloadTarget ? (
+            // A tap on a quality row downloads it too, but a row reads as a choice: the way to start must be a button.
+            <DsButton
+              label={downloadButtonLabel(downloadTarget.label, downloadTarget.isLive === true)}
+              icon="download"
+              fullWidth
+              onPress={() => handleRowPress(downloadTarget.id)}
+              loading={creating}
+              disabled={creating || playing}
+              testID="quality-selection-download"
+            />
           ) : null}
           {showPlay || showChangeLink ? (
             <DsButtonRow>

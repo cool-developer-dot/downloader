@@ -57,7 +57,10 @@ import {
   shouldInvalidateCurrentMedia,
   shouldRetainAvailableCta,
   shouldStartVerification,
+  nextSiteSilence,
+  siteSilenceState,
   takeVerifyRerun,
+  type SiteSilence,
 } from './cta-persistence';
 import { browserMediaActionService } from './browser-media-action.service';
 import type { BrowserMediaActionState } from './browser-media-action.types';
@@ -173,6 +176,8 @@ export type BrowserMediaActionViewModel = BrowserMediaActionState & {
   isRecording: boolean;
   /** Plays the offer online in the VidoraX player (F17) — the offer stays available, nothing is downloaded. */
   play: () => Promise<{ ok: true } | { ok: false; message: string }>;
+  /** Checks the video on screen again, after its website did not answer. */
+  retryDetection: () => void;
 };
 
 /**
@@ -197,6 +202,10 @@ function liveMediaIdentityOf(tabId: string, pageUrl: string | null | undefined):
     );
   }
   return generalPageMediaContextStore.get(tabId)?.currentMediaIdentity ?? null;
+}
+
+function siteSilenceKey(identity: string | null | undefined, pageUrl: string | null | undefined): string | null {
+  return identity ? `${identity}|${pageUrl ?? ''}` : null;
 }
 
 export function useBrowserMediaAction(
@@ -232,6 +241,16 @@ export function useBrowserMediaAction(
       setVerifyRevision((n) => n + 1);
     }
   }, []);
+  /** The website not answering while the current video is checked (see `siteSilenceState`). */
+  const [siteSilence, setSiteSilence] = useState<SiteSilence | null>(null);
+  /** Bumped when the user asks to look again: the detecting time starts over. */
+  const [detectRound, setDetectRound] = useState(0);
+  const retryDetection = useCallback(() => {
+    rerunBudgetRef.current = { key: '', count: 0 };
+    setSiteSilence(null);
+    setDetectRound((n) => n + 1);
+    setVerifyRevision((n) => n + 1);
+  }, []);
   const prevNavRef = useRef<string | null>(null);
   const qualityHandoffRef = useRef<{
     tabId: string;
@@ -247,7 +266,7 @@ export function useBrowserMediaAction(
     });
   }, []);
 
-  // A download that failed for want of a fresh link gives its video back to the page's offer.
+  // A download that ended with nothing saved gives its video back to the page's offer.
   useEffect(() => {
     ensureConsumedReleaseOnFailure();
   }, []);
@@ -1255,10 +1274,10 @@ export function useBrowserMediaAction(
         if (!signal.aborted) {
           clearOrRetain();
         }
-        return classifyMediaResolutionOutcome({
-          rejectionReason: 'PROBE_FAILED',
-          hasCandidates: true,
-        });
+        // A check the page overtook says nothing about the website.
+        return classifyMediaResolutionOutcome(
+          signal.aborted ? { staleToken: true } : { rejectionReason: 'PROBE_FAILED', hasCandidates: true },
+        );
       } finally {
         // The page moved on while this ran — a trigger arrived meanwhile, a navigation or a new owner cancelled it,
         // or its result described a player state that is gone. The page reports each video only once, so waiting for
@@ -1517,6 +1536,15 @@ export function useBrowserMediaAction(
           pipelineRejectionFor(outcome.reason) === 'PROTECTED' ? 'PROTECTED' : 'UNSUPPORTED',
         );
       }
+      if (
+        outcome.kind !== 'STALE_CONTEXT' &&
+        identityAtStart &&
+        liveMediaIdentityOf(tabId, pageUrl) === identityAtStart
+      ) {
+        setSiteSilence((previous) =>
+          nextSiteSilence(previous, siteSilenceKey(identityAtStart, pageUrl), outcome.kind !== 'NETWORK_FAILURE'),
+        );
+      }
       // A temporary network/server answer is no verdict: look again shortly (bounded per media/owner/page), instead of
       // waiting for the page to happen to request the file again.
       if (outcome.kind === 'NETWORK_FAILURE') {
@@ -1723,12 +1751,28 @@ export function useBrowserMediaAction(
       clearTimeout(capTimer);
       setExpiredDetecting(null);
     };
-  }, [liveIdentity, liveUnstarted]);
+  }, [liveIdentity, liveUnstarted, detectRound]);
   const detectingExpiry = expiredDetecting?.identity === liveIdentity ? expiredDetecting : null;
+  // The video on screen was given back (its download failed or was cancelled): it is new to the page again. Without a
+  // fresh look its detecting time is long over, and the bar would call it a video that can't be downloaded.
+  const liveConsumed = browserMediaActionService.isContentIdentityConsumed(liveIdentity);
+  const consumedLiveRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (liveIdentity && !liveConsumed && consumedLiveRef.current === liveIdentity) {
+      retryDetection();
+    }
+    consumedLiveRef.current = liveConsumed ? liveIdentity : null;
+  }, [liveConsumed, liveIdentity, retryDetection]);
+  const silence = siteSilenceState(
+    siteSilence,
+    siteSilenceKey(liveIdentity, lastNavigation),
+    Boolean(detectingExpiry?.capped),
+  );
   const liveDetecting =
     Boolean(liveIdentity) &&
     !liveOwner.hidden &&
     ((!detectingExpiry && !liveUnstarted) ||
+      silence === 'RETRYING' ||
       browserMediaActionService.hasPendingVerdict(liveIdentity) ||
       (!detectingExpiry?.capped && browserMediaActionService.isVerifying(liveIdentity)));
   // The cap passed and nothing came of it: the bar says so instead of disappearing without an answer.
@@ -1760,12 +1804,14 @@ export function useBrowserMediaAction(
         consumedNotice,
         liveDetecting,
         liveDetectingExhausted,
+        liveNoAnswer: silence === 'NO_ANSWER',
         liveOwnerHidden: liveOwner.hidden,
       }),
     [
       consumedNotice,
       liveDetecting,
       liveDetectingExhausted,
+      silence,
       offerDuplicateNotice,
       liveOwner.hidden,
       serviceRevision,
@@ -2194,6 +2240,7 @@ export function useBrowserMediaAction(
     play,
     isLive,
     isRecording,
+    retryDetection,
   };
 }
 

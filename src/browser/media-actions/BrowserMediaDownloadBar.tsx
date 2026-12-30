@@ -44,6 +44,7 @@ const NOTICE_LABEL_KEYS: Record<BrowserMediaStatusNotice, TranslationKey> = {
   ALREADY_DOWNLOADED: 'browser.media.alreadyDownloaded',
   PROTECTED: 'browser.media.protectedVideo',
   UNSUPPORTED: 'browser.media.unsupportedVideo',
+  NO_ANSWER: 'browser.media.siteNoAnswer',
 };
 
 /** Notices about the current video's download (shown on the Download bar itself when an offer is up). */
@@ -457,6 +458,34 @@ export const BrowserMediaDownloadBar = memo(function BrowserMediaDownloadBar({
               {t('downloads.downloadFileAction')} · {fileName}
             </Text>
             <Icon name="download" size={20} color="primary" />
+          </Pressable>
+        </Animated.View>
+      ) : notice === 'NO_ANSWER' && noticeLabel ? (
+        // The website is silent, the video itself may be fine: say so, and let the user try again.
+        <Animated.View entering={FadeInDown.duration(220)} exiting={FadeOutDown.duration(160)} style={{ width: '100%', elevation: 8 }}>
+          <Pressable
+            testID="browser-media-retry"
+            accessibilityRole="button"
+            accessibilityLiveRegion="polite"
+            accessibilityLabel={`${noticeLabel}. ${t('browser.media.siteNoAnswerRetry')}`}
+            onPress={action.retryDetection}
+            style={{
+              minHeight: BROWSER_TOUCH_TARGET,
+              width: '100%',
+              paddingHorizontal: theme.spacing[16],
+              backgroundColor: theme.colors.card,
+              borderTopWidth: StyleSheet.hairlineWidth,
+              borderTopColor: theme.colors.border,
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexDirection: rtl.rowDirection,
+            }}>
+            <Text variant="button" color="textPrimary" numberOfLines={2} style={{ flexShrink: 1 }}>
+              {noticeLabel}
+            </Text>
+            <Text variant="button" color="primary" numberOfLines={1} style={{ marginHorizontal: theme.spacing[8] }}>
+              {t('browser.media.siteNoAnswerRetry')}
+            </Text>
           </Pressable>
         </Animated.View>
       ) : notice && noticeLabel ? (
