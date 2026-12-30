@@ -119,6 +119,10 @@ export interface BridgeActiveVideoPayload {
   /** Rendered box in CSS px (not the intrinsic video size). */
   displayWidth: number | null;
   displayHeight: number | null;
+  /** Has the browser's own controls and does not start by itself: it plays only because the user pressed play. */
+  waitsForPlay: boolean;
+  /** The full file the player's own card offers for download, when the player shows a copy of the same name. */
+  originalFile: string | null;
   isDisplayed: boolean;
   isVisibleStyle: boolean;
   recentlyPlayed: boolean;

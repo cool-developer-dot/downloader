@@ -399,6 +399,8 @@ function sanitizeActiveVideo(raw: unknown): BridgeActiveVideoPayload | null {
     }),
     displayWidth: sanitizeFiniteNumber(obj.displayWidth, { min: 0, max: 100_000 }),
     displayHeight: sanitizeFiniteNumber(obj.displayHeight, { min: 0, max: 100_000 }),
+    waitsForPlay: obj.waitsForPlay === true,
+    originalFile: sanitizeActiveVideoSrc(obj.originalFile, pageUrl),
     isDisplayed: obj.isDisplayed !== false,
     isVisibleStyle: obj.isVisibleStyle !== false,
     recentlyPlayed: Boolean(obj.recentlyPlayed),

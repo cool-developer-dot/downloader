@@ -6,9 +6,23 @@ import { classifyFalsePositive, isFalsePositive } from './false-positive.filter'
 describe('false-positive filter: a link the user pasted is judged by its bytes, not its path', () => {
   const sample = 'https://samplelib.com/lib/preview/mp4/sample-5s.mp4';
 
-  test('a page-found /preview/ video is still taken for a thumbnail', () => {
-    assert.equal(classifyFalsePositive({ url: sample, mimeType: 'video/mp4' }), 'non_media_extension');
-    assert.equal(isFalsePositive({ url: 'https://x.test/preview/a.mp4', mimeType: 'video/mp4' }), true);
+  test('a video file in a /preview/ folder is let through: the player that shows it decides (samplelib)', () => {
+    assert.equal(classifyFalsePositive({ url: sample, mimeType: 'video/mp4' }), null);
+    assert.equal(isFalsePositive({ url: 'https://x.test/preview/a.webm' }), false);
+    assert.equal(isFalsePositive({ url: 'https://x.test/thumbnail/clip-720p.mp4?token=1' }), false);
+  });
+
+  test('a file named as a preview, a picture, or a sized-down copy is still taken for a thumbnail', () => {
+    for (const url of [
+      'https://x.test/v/123/preview.mp4',
+      'https://x.test/v/clip_preview.mp4',
+      'https://x.test/preview/thumb-12.webm',
+      'https://x.test/preview/a.jpg',
+      'https://x.test/preview/a.mp4?width=320',
+      'https://x.test/preview/12345',
+    ]) {
+      assert.equal(classifyFalsePositive({ url }), 'non_media_extension', url);
+    }
   });
 
   test('the same URL pasted by the user is not (samplelib sample files live under /preview/)', () => {

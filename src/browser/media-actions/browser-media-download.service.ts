@@ -12,6 +12,7 @@ import { findExistingDownload, getV2Engine, handOffVerifiedVariant, type V2Dupli
 import { resolveDuplicateChoice } from '@/downloads/v2/duplicate-choice';
 import type { V2DownloadEntry } from '@/downloads/v2/projection';
 import { resolveFreshSourceForEnqueue } from '@/downloads/v2/source-refresh';
+import { generalPageMediaContextStore } from '@/media-detection/general-media/general-page-context';
 import { runPreDownloadGate } from '@/media-detection/services/pre-download-gate.service';
 import { stableResourcePath } from '@/media-detection/social-source/resource-identity';
 import { useMediaDetectionStore } from '@/media-detection/stores';
@@ -22,6 +23,7 @@ import { useDownloadsStore } from '@/store/downloads';
 import { directMediaFileTitle, pickDownloadTitle } from './download-title';
 import { refreshStaleDirectSource } from './direct-analysis.service';
 import { lookupLiveMediaTitle } from './live-media-title';
+import { resolveOriginalFile } from './original-file';
 
 export type BrowserDownloadResult =
   /**
@@ -271,10 +273,20 @@ export async function enqueueVerifiedBrowserVariant(
     return { ok: false, message: fresh.message, reason: fresh.reason };
   }
 
-  const option =
-    fresh.url === sourceOption.sourceUrl
-      ? sourceOption
-      : { ...sourceOption, sourceUrl: fresh.url };
+  const player = generalPageMediaContextStore.getActive();
+  const original =
+    isHls || isDash || isSplit
+      ? null
+      : await resolveOriginalFile({
+          offeredUrl: input.option.sourceUrl,
+          player: player && { currentSrc: player.activeVideoCurrentSrc, originalFile: player.activeVideoOriginalFile },
+          requestContext: fresh.requestContext ?? sourceContext,
+          sameFile: (a, b) => mediaIdentityKey(a) === mediaIdentityKey(b),
+          gate: (request) =>
+            runPreDownloadGate({ ...request, transport: 'PROGRESSIVE', transportStreamFile: false }),
+        });
+  const url = original?.url ?? fresh.url;
+  const option = url === sourceOption.sourceUrl ? sourceOption : { ...sourceOption, sourceUrl: url };
 
   const title = titleForBrowserDownload(payload.title, input.option.sourceUrl, pageUrl);
 
@@ -284,7 +296,7 @@ export async function enqueueVerifiedBrowserVariant(
       title,
       pageUrl,
       thumbnailUrl: payload.thumbnailUrl || input.selection.thumbnailUrl || null,
-      requestContext: fresh.requestContext ?? sourceContext,
+      requestContext: original?.requestContext ?? fresh.requestContext ?? sourceContext,
       // The engine recognises the video by the source the offer carried, not by the refreshed/redirected link.
       identityUrl: input.option.sourceUrl,
       // Keyed on the stable resource, so a refreshed signature is still the same one download.

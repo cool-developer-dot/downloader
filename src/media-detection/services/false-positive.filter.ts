@@ -4,6 +4,7 @@ import { isSmoothFragmentUrl, isSmoothManifestUrl } from '../parsers/smooth.pars
 import {
   isLikelySocialProfileAsset,
   isLikelySocialThumbnail,
+  isVideoFileInThumbnailFolder,
 } from '../platform/cdn-hosts';
 import { isLikelyTikTokProgressiveMediaUrl } from '../social/tiktok-media-resource';
 import { parseUrl } from '../utils/parsed-url';
@@ -122,7 +123,7 @@ export function classifyFalsePositive(input: {
     return 'analytics';
   }
 
-  if (!userRequested && isLikelySocialThumbnail(url)) {
+  if (!userRequested && isLikelySocialThumbnail(url) && !isVideoFileInThumbnailFolder(url)) {
     return 'non_media_extension';
   }
 

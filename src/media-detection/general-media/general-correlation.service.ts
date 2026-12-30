@@ -13,6 +13,7 @@ import { isLikelyMediaSegment, isUserRequestedTransportStream } from '../service
 import {
   isLikelySocialProfileAsset,
   isLikelySocialThumbnail,
+  isVideoFileInThumbnailFolder,
 } from '../platform/cdn-hosts';
 import { scoreMediaCorrelation } from '../services/media-correlation.service';
 import {
@@ -166,6 +167,11 @@ export function isTinyPreviewContext(context: GeneralPageMediaContext): boolean 
     (dw != null && dh != null && dw > 0 && dh > 0 && dw * dh < TINY_DISPLAY_AREA_CSS_PX);
 
   if (!smallDims) {
+    return false;
+  }
+
+  // A small player with its own controls that waits for the user (a list of sample files) is no preview, even muted.
+  if (context.activeVideoWaitsForPlay === true) {
     return false;
   }
 
@@ -349,8 +355,14 @@ function buildEvidence(
   // userInteractionSignal is raised by any playback, so it cannot lift a penalty that requires playback; unmuting does.
   const tinyPreview = isTinyPreviewContext(context) && srcMatch === true;
 
-  const poster = isPosterOrImageResource(media);
-  const thumbnail = isThumbnailResource(media);
+  // The user is watching this very file: the name of its folder (`/preview/`) no longer makes it a teaser. A muted
+  // player that started by itself is one.
+  const watchedOnPurpose =
+    srcMatch === true &&
+    (context.activeVideoMuted !== true || context.activeVideoWaitsForPlay === true) &&
+    isVideoFileInThumbnailFolder(media.url);
+  const poster = !watchedOnPurpose && isPosterOrImageResource(media);
+  const thumbnail = !watchedOnPurpose && isThumbnailResource(media);
 
   return {
     tabMatch,

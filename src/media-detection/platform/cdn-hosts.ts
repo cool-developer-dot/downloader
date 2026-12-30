@@ -43,6 +43,27 @@ export function matchesPlatformCdn(
   return patterns.some((pattern) => host.includes(pattern));
 }
 
+const THUMBNAIL_WORD = '(?:thumb(?:nail)?s?|previews?|poster|cover|sprites?)';
+const THUMBNAIL_WORD_IN_NAME = new RegExp(`(?:^|[_.-])${THUMBNAIL_WORD}(?:[_.-]|$)`, 'i');
+
+/**
+ * A video file whose own name says nothing of a thumbnail, in a folder that does (`/preview/mp4/sample-5s.mp4`). The
+ * folder alone proves nothing: whether it is a teaser is decided by the player that shows it.
+ */
+export function isVideoFileInThumbnailFolder(url: string): boolean {
+  try {
+    const { pathname, search } = parseUrl(url);
+    const name = pathname.split('/').pop() ?? '';
+    return (
+      /\.(?:mp4|webm|mov|m4v|mkv|avi|mpe?g|ogv|flv|wmv|3gp)$/i.test(name) &&
+      !THUMBNAIL_WORD_IN_NAME.test(name) &&
+      !isLikelySocialThumbnail(`https://x.invalid/${name}${search}`)
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function isLikelySocialThumbnail(url: string): boolean {
   const lower = url.toLowerCase();
   return (

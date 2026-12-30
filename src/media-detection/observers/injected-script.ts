@@ -1743,6 +1743,35 @@ ${MSE_OBSERVATION_SOURCE}
     return false;
   }
 
+  /** Last path part of an address, without its query. */
+  function fileNameOf(url) {
+    var path = String(url).split('#')[0].split('?')[0];
+    return path.slice(path.lastIndexOf('/') + 1);
+  }
+
+  /**
+   * The full file a list offers beside its player: a download link in the player's own card, to a file of the same
+   * name on the same site (/preview/mp4/a-2160p.mp4 plays, /mp4/a-2160p.mp4 downloads).
+   */
+  function originalFileOf(el, rawSrc) {
+    try {
+      var name = fileNameOf(rawSrc);
+      if (name.indexOf('.') <= 0) return null;
+      var node = el.parentElement;
+      for (var depth = 0; depth < 8 && node; depth++) {
+        if (isSharedMediaContainer(node, el)) return null;
+        var links = node.querySelectorAll ? node.querySelectorAll('a[download]') : [];
+        for (var i = 0; i < links.length && i < 16; i++) {
+          var href = links[i].href ? String(links[i].href) : '';
+          if (!href || href === String(rawSrc) || fileNameOf(href) !== name) continue;
+          if (new URL(href).origin === new URL(String(rawSrc), location.href).origin) return href.slice(0, 2048);
+        }
+        node = node.parentElement;
+      }
+    } catch (e) {}
+    return null;
+  }
+
   function readAssociatedContentId(el, skipLocation) {
     try {
       var node = el;
@@ -1952,6 +1981,8 @@ ${MSE_OBSERVATION_SOURCE}
       viewportCenterDistance: viewportCenterDistance(el),
       displayWidth: displayBox ? Math.round(displayBox.width) : null,
       displayHeight: displayBox ? Math.round(displayBox.height) : null,
+      waitsForPlay: el.controls === true && el.autoplay !== true,
+      originalFile: rawSrc && !isBlob ? originalFileOf(el, rawSrc) : null,
       isDisplayed: isElementDisplayed(el),
       isVisibleStyle: isVisibleStyle(el),
       recentlyPlayed: recentlyPlayed || (typeof el.paused === 'boolean' && !el.paused),

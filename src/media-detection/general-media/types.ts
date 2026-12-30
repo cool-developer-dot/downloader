@@ -70,6 +70,10 @@ export type GeneralPageMediaContext = {
   /** Rendered box of the active player in CSS px, when known. */
   activeVideoDisplayWidth?: number | null;
   activeVideoDisplayHeight?: number | null;
+  /** Native controls and no autoplay: the active player plays only because the user pressed play. */
+  activeVideoWaitsForPlay?: boolean;
+  /** The full file the active player's own card offers for download (same name, same site). */
+  activeVideoOriginalFile?: string | null;
   /**
    * A recycled blob/MSE player just switched to its next source. Its player library requested that source (the
    * manifest or file behind the new blob) moments before attaching it, so requests observed in this previous

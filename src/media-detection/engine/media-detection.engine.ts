@@ -897,6 +897,8 @@ class MediaDetectionEngine {
       viewportCenterDistance: payload.viewportCenterDistance,
       displayWidth: payload.displayWidth,
       displayHeight: payload.displayHeight,
+      waitsForPlay: payload.waitsForPlay,
+      originalFile: payload.originalFile,
       isDisplayed: payload.isDisplayed,
       isVisibleStyle: payload.isVisibleStyle,
       recentlyPlayed: payload.recentlyPlayed,

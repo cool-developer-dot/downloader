@@ -3516,6 +3516,28 @@ Known, not fixed: one crash at start, "Pausing an activity that is not the curre
 Notes: "Video already downloaded" after deleting a gallery copy is right, because the library keeps its own copy. The
 Gradle cache had been cleared; refilling it made this build take 69 minutes instead of 3 to 5.
 
+### 4.67 No Download button on samplelib's own page (2026-12-30, client video)
+
+The client plays videos on `samplelib.com/sample-videos.html`; the bar said "Detecting video" for ever. §4.66 had tested
+only the 12 direct links. **Always reproduce on the page the client uses.**
+
+- **Cause:** the players' files are in a folder named `/preview/`. `isLikelySocialThumbnail` takes that word for a teaser
+  and `false-positive.filter.ts` dropped the file (only pasted links were exempt; an old test even demanded it).
+- **Fix:** a real video file whose own name says nothing of a thumbnail gets through (`isVideoFileInThumbnailFolder`),
+  and the player decides (`watchedOnPurpose` in `general-correlation.service.ts`): with sound, or with native controls
+  and no autoplay (`waitsForPlay`), it is offered. A muted autoplaying teaser from such a folder is still refused, and
+  so are files named `preview.mp4`, `thumb-12.webm`, or sized down by `?width=`.
+- **Reduced copies:** four of samplelib's 38 players (4K, H.265, one VP9, one vertical) play a small copy, e.g. 277 KB
+  for a 24 MB file. When the player's own card has an `a[download]` link to a file of the same name on the same site
+  (`originalFileOf` in the injected script), that file is saved (`original-file.ts`). If it does not answer within 8 s
+  the played file is saved.
+- **Checked on the A17** on that page: all 12 videos of the client's list played, got the button after 3 to 8 s and were
+  saved with the exact size of the original (the 4K one 25,148,899 bytes); the page's own download arrow too. Mixkit and
+  W3Schools still offer their video, Pexels' moving teasers are still not offered. Commons could not be reached from
+  this network that day (TLS reset, also from the Mac). APK: `VidoraX-1.4.0-client-test-5.apk`.
+- Known: every video saved from such a list is named after the page ("Sample Videos for Testing (3)").
+- Tests: `preview-folder-player.test.ts` (the client's page), `original-file.test.ts`, `false-positive.filter.test.ts`.
+
 ## 5. How to resume
 
 1. **Read `docs/ARCHITECTURE.md` in full** if you haven't. It is the spec. Then `docs/ROADMAP.md` for what comes next.

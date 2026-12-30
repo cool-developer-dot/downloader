@@ -84,6 +84,10 @@ export type ActiveVideoEvidence = {
   /** Rendered box in CSS px, when the page reported it. */
   displayWidth?: number | null;
   displayHeight?: number | null;
+  /** Native controls and no autoplay: it plays only because the user pressed play. */
+  waitsForPlay?: boolean;
+  /** The full file the player's own card offers for download. */
+  originalFile?: string | null;
   isDisplayed: boolean;
   isVisibleStyle: boolean;
   recentlyPlayed: boolean;
