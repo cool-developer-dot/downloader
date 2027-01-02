@@ -3538,6 +3538,28 @@ only the 12 direct links. **Always reproduce on the page the client uses.**
 - Known: every video saved from such a list is named after the page ("Sample Videos for Testing (3)").
 - Tests: `preview-folder-player.test.ts` (the client's page), `original-file.test.ts`, `false-positive.filter.test.ts`.
 
+### 4.68 Full-screen seek bar off the bottom of the screen (2027-01-02, client video)
+
+Sideways in full screen the knob was half cut off and the times were off the screen.
+
+- **Cause:** the stage is the same view as the page's video card. React Native keeps a node's computed flex basis when its
+  style changes (`YogaLayoutableShadowNode::updateYogaProps` only marks it dirty), so with `flex: 1` the stage kept the
+  card's height (screen width - 32 dp for a tall video) as its smallest size: 352 + the 88 dp dock on a 384 dp screen.
+  Upright there was room enough to hide it. **A view that switches between a fixed height and `flex: 1` needs
+  `flexShrink: 1`.**
+- **Fix:** `PLAYER_STAGE_STYLE` (`src/player/stage-layout.ts`) can shrink. The dock lies over the bottom of the picture,
+  so the picture no longer changes size when the controls show; the overlay layer (subtitle files, next episode, skip
+  intro) and the one-hand buttons move up by its measured height. With a subtitle track **inside** the video on, the
+  dock takes its own room instead: the player draws those at the picture's bottom edge and cannot move them.
+- The bar's touch area starts 48 dp above the bottom: the A17's home-gesture strip sideways is 48 dp.
+- Also: the big time label is hidden while the preview frame (which has the time) shows; the info line stays while
+  dragging, so the bar does not move under the thumb.
+- **Checked on the A17** with the client's scene, reproduced first with client-test-5: swipe gestures and three buttons,
+  tall and wide clip, sideways and upright, drag, tap, hide / show, in and out, lock, info line, one-hand, built-in
+  subtitles. Subtitle files, the next-episode card and skip intro were not seen on the phone.
+  APK: `VidoraX-1.4.0-client-test-6.apk`. Tests: `stage-layout.test.ts`.
+- Client test APKs are signed with `android/app/debug.keystore`, so they install over each other.
+
 ## 5. How to resume
 
 1. **Read `docs/ARCHITECTURE.md` in full** if you haven't. It is the spec. Then `docs/ROADMAP.md` for what comes next.

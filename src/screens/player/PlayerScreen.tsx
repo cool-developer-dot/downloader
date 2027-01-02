@@ -48,6 +48,7 @@ import {
   type SeekStepSeconds,
 } from '@/player';
 import { setSeekStepSeconds, useSeekStepSeconds } from '@/player/seek-step-preference';
+import { PLAYER_DOCK_BOTTOM, PLAYER_STAGE_STYLE, stageBottomInsets } from '@/player/stage-layout';
 import type { MirrorMode, VideoFit } from '@/player/video-display';
 import { MAX_SUBTITLE_BYTES, usePlayerSubtitles } from '@/player/subtitles/use-player-subtitles';
 import { subtitleEncodingLabel } from '@/player/subtitles/subtitle-labels';
@@ -453,6 +454,7 @@ const PlayerSessionView = memo(function PlayerSessionView({
   );
 
   const [surfaceHeight, setSurfaceHeight] = useState(480);
+  const [dockHeight, setDockHeight] = useState(0);
 
   // The picture as displayed (rotation applied) from the library; the player's own track size is the fallback.
   const libraryResolution = useDownloadsStore((state) =>
@@ -1600,6 +1602,8 @@ const PlayerSessionView = memo(function PlayerSessionView({
   const pageLayout = !kids && !isFullscreen && !pipActive && !showError && window.height >= window.width;
   // #721's box: full screen, controls hidden. A top subtitle (P4) keeps below it.
   const infoBoxVisible = showInfo && !pageLayout && !overlayVisible && !session.isSeeking && !startupCoverVisible;
+  // The seek bar's dock: over the bottom of the stage (see `dockOverPicture`), so the picture keeps its size when the controls come and go.
+  const dockVisible = !pageLayout && (overlayVisible || session.isSeeking) && !startupCoverVisible;
   // Locked on the page: the controls under the lock overlay are hidden from TalkBack too, not only from touch.
   const pageA11yHidden = locked && pageLayout;
   const pageBg = theme.colors.background;
@@ -1837,6 +1841,10 @@ const PlayerSessionView = memo(function PlayerSessionView({
   const skipIntroVisible =
     extras.skipIntro && !isSong && canCommand && !castOn && introLeft > 3 && (session.durationSeconds ?? 0) > extras.introSeconds * 3;
   const oneHand = extras.oneHand && isFullscreen;
+  // Subtitles inside the video are drawn by the player at the picture's bottom edge and cannot move up: with them on,
+  // the dock takes its own room under the picture instead of lying over them.
+  const dockOverPicture = subtitles.current.kind !== 'embedded';
+  const stageInsets = stageBottomInsets({ dockVisible: dockVisible && dockOverPicture, dockHeight, oneHand });
 
   // #721 with the controls showing: between the volume button and the speed chip (P8: after the first dock button),
   // never over them.
@@ -1938,7 +1946,9 @@ const PlayerSessionView = memo(function PlayerSessionView({
         <PlayerAdjustmentHud hud={sideGestures.hud} />
         <SwipeSeekHud hud={swipeSeek.hud} />
         {/* Single chrome container — avoids cover→controls remount swap shimmer. Clear of the cutout (P2 #576). */}
-        <View style={[StyleSheet.absoluteFill, cutoutInsets]} pointerEvents="box-none">
+        <View
+          style={[StyleSheet.absoluteFill, cutoutInsets, stageInsets.controls != null ? { bottom: stageInsets.controls } : null]}
+          pointerEvents="box-none">
           {pageLayout ? (
             overlayVisible && !startupCoverVisible ? (
               <PlayerCardOverlay
@@ -2034,7 +2044,14 @@ const PlayerSessionView = memo(function PlayerSessionView({
           )}
         </View>
         {/* The feedback, the info overlay and the lock pill, clear of the camera cutout in full screen (P2 #576). */}
-        <View style={[StyleSheet.absoluteFill, cutoutInsets, styles.overlayLayer]} pointerEvents="box-none">
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            cutoutInsets,
+            stageInsets.overlays != null ? { bottom: stageInsets.overlays } : null,
+            styles.overlayLayer,
+          ]}
+          pointerEvents="box-none">
           {/*
             P3 / P4: subtitle files in the user's style. Clear of what shows over the picture: the card's timeline and
             top row, the full-screen top bar, and the info box at the top end.
@@ -2067,7 +2084,8 @@ const PlayerSessionView = memo(function PlayerSessionView({
           <SeekFeedbackOverlay
             previewSeconds={seekPreviewSeconds}
             durationSeconds={session.durationSeconds}
-            visible={session.isSeeking}
+            // The frame above the bar already carries the time; over a tall one the two lay on top of each other.
+            visible={session.isSeeking && !seekPreview.frame}
           />
           <DoubleTapSeekFeedback side={doubleTapSide} seconds={seekStepSeconds} />
           <LongPressSpeedPill visible={longPressActive} />
@@ -2076,7 +2094,7 @@ const PlayerSessionView = memo(function PlayerSessionView({
             visible={nextEpisode.visible && !locked && !pipActive && !showError}
             title={nextEpisode.visible ? nextEpisode.nextTitle : ''}
             secondsLeft={nextEpisode.visible ? nextEpisode.secondsLeft : 0}
-            bottom={pageLayout ? (overlayVisible ? 56 : 12) : overlayVisible ? 120 : 16}
+            bottom={pageLayout ? (overlayVisible ? 56 : 12) : overlayVisible ? (oneHand ? 120 : 12) : 16}
             onPlayNow={() => {
               if (nextEpisode.visible) {
                 goToMedia(nextEpisode.nextId);
@@ -2087,7 +2105,7 @@ const PlayerSessionView = memo(function PlayerSessionView({
           <SkipIntroButton
             // On the small card it would cover Next: there it waits until the controls fade.
             visible={skipIntroVisible && !locked && !pipActive && !showError && !startupCoverVisible && !(pageLayout && overlayVisible)}
-            bottom={pageLayout ? 12 : overlayVisible ? 120 : 16}
+            bottom={pageLayout ? 12 : overlayVisible ? (oneHand ? 120 : 12) : 16}
             onPress={() => {
               seekExact(extras.introSeconds);
               bumpControls();
@@ -2112,15 +2130,18 @@ const PlayerSessionView = memo(function PlayerSessionView({
           testID="player-page-groups">
           <GuideGroups screen={19} bindings={guide.bindings} />
         </ScrollView>
-      ) : (overlayVisible || session.isSeeking) && !startupCoverVisible ? (
+      ) : dockVisible ? (
         <Box
+          onLayout={(event) => setDockHeight(event.nativeEvent.layout.height)}
+          testID="player-timeline-dock"
           px={16}
           pl={cutoutInsets ? 16 + cutoutInsets.left : undefined}
           pr={cutoutInsets ? 16 + cutoutInsets.right : undefined}
-          pb={isFullscreen ? 12 + (cutoutInsets?.bottom ?? 0) : 16}
+          // In full screen the bar's whole touch area keeps above Android's swipe-up-to-go-home strip.
+          pb={isFullscreen ? PLAYER_DOCK_BOTTOM + (cutoutInsets?.bottom ?? 0) : 16}
           pt={8}
           gap={4}
-          style={styles.timelineDock}>
+          style={dockOverPicture ? [styles.timelineDock, styles.dockOverPicture] : styles.timelineDock}>
           <PlayerTimeline
             positionSeconds={castOn ? cast.positionSeconds : session.positionSeconds}
             durationSeconds={castOn ? cast.durationSeconds : session.durationSeconds}
@@ -2135,8 +2156,8 @@ const PlayerSessionView = memo(function PlayerSessionView({
             onClearLoop={repeat.clear}
             bookmarkMarkers={p9.markers}
           />
-          {/* The info line (#721); mute and speed are quick buttons on the video now. */}
-          {session.isSeeking || !showInfo ? null : (
+          {/* The info line (#721); it stays while seeking, so the bar does not move under the thumb. */}
+          {!showInfo ? null : (
             <Box row style={styles.dockActions}>
               {dockInfoLine}
             </Box>
@@ -2522,10 +2543,7 @@ const styles = StyleSheet.create({
   fullscreenBody: {
     ...StyleSheet.absoluteFill,
   },
-  stage: {
-    flex: 1,
-    position: 'relative',
-  },
+  stage: PLAYER_STAGE_STYLE,
   page: {
     flex: 1,
   },
@@ -2568,6 +2586,12 @@ const styles = StyleSheet.create({
   },
   timelineDock: {
     backgroundColor: 'rgba(0,0,0,0.55)',
+  },
+  dockOverPicture: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
   },
   dockActions: {
     alignItems: 'center',
