@@ -100,7 +100,7 @@ export interface ProbeRequest {
    * HLS/DASH: the same choice as `EnqueueRequest.variant`, so the verdict is about the variant that enqueue would
    * download (omitted = the best decodable variant capped by `DownloadSettings.preferredMaxHeight`).
    */
-  variant?: { videoId?: string; audioId?: string; maxHeight?: number };
+  variant?: { videoId?: string; audioId?: string; maxHeight?: number; audioOnly?: boolean };
   /**
    * `split` only (required): the audio file that goes with the video file `url`. Both are classified for their role
    * (a picture / sound, not encrypted) and, when their headers state lengths, checked to be one video's.
@@ -348,8 +348,11 @@ export interface EnqueueRequest {
    * picks that exact variant, `maxHeight` the best one up to that height; neither = the best decodable variant
    * (capped by `DownloadSettings.preferredMaxHeight`). `audioId` (a `ProbeAudioTrack.id`) picks the separate audio
    * rendition/representation; omitted = the default one. A chosen variant is downloaded exactly, never substituted.
+   * `audioOnly` (every kind but `live`): the finished file is the video's sound, an M4A. A separate audio track is
+   * downloaded on its own; otherwise the video is downloaded, its sound taken out and the video dropped.
+   * AUDIO_TRACK_MISSING when it has none.
    */
-  variant?: { videoId?: string; audioId?: string; maxHeight?: number };
+  variant?: { videoId?: string; audioId?: string; maxHeight?: number; audioOnly?: boolean };
   request: RequestContext;
   title: string;
   site: SiteId;

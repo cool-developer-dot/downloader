@@ -518,7 +518,7 @@ internal class DownloadEngine(
    */
   private fun identityOf(request: EnqueueRequest): String? = if (request.kind == SourceKind.LIVE) null else DownloadIdentity.of(
     url = request.identityUrl ?: request.url,
-    variant = if (request.kind.isStream()) streamChoice(request.variant) else null,
+    variant = storedChoice(request),
     pageUrl = request.pageUrl,
   )
 
@@ -577,7 +577,7 @@ internal class DownloadEngine(
       saveToGallery = request.saveToGallery,
       createdAt = ts,
       updatedAt = ts,
-      variant = if (request.kind.isStream()) streamChoice(request.variant) else null,
+      variant = storedChoice(request),
       identityKey = identity,
       audioUrl = request.audioUrl.takeIf { request.kind == SourceKind.SPLIT },
     )
@@ -616,6 +616,16 @@ internal class DownloadEngine(
     if (running) launchWorker(id)
     return kept
   }
+
+  /** What a row keeps of the request's choice: a stream's variant, and "Audio only" for anything but a recording. */
+  private fun storedChoice(request: EnqueueRequest): VariantChoice? {
+    val stream = if (request.kind.isStream()) streamChoice(request.variant) else null
+    if (request.variant?.audioOnly != true || request.kind == SourceKind.LIVE) return stream
+    return (stream ?: VariantChoice(videoId = null, audioId = null, maxHeight = null)).copy(audioOnly = true)
+  }
+
+  /** "Audio only": the row's finished file is the video's sound. */
+  private val DownloadRow.soundOnly: Boolean get() = variant?.audioOnly == true
 
   private fun SourceKind?.isStream(): Boolean = this == SourceKind.HLS || this == SourceKind.DASH || this == SourceKind.LIVE
 
@@ -1008,6 +1018,10 @@ internal class DownloadEngine(
       finalizeAndComplete(id, gen, start, partFile, probe.container, probe.contentType)
       return
     }
+    if (start.soundOnly) {
+      extractSound(id, gen, start, TrackFile(partFile, MediaProcessor.trackContainer(probe.container)))
+      return
+    }
     // An AVI whose own header declares a video stream is a video even when Android cannot decode its picture (DivX 3):
     // it is kept for "Open with" (MediaProcessor), never refused as an audio file.
     val declaredAviVideo = probe.container == Container.AVI && AviHeader.declaresVideoStream(partFile)
@@ -1054,11 +1068,11 @@ internal class DownloadEngine(
         id,
         gen,
         start,
-        dashJobs(id, resolved),
+        dashJobs(id, resolved, start.soundOnly),
         audioContainer = if (resolved.plan.audioOnly) Container.M4A else null,
         reResolve = {
           when (val again = dashOrFail(id, gen, start, expired = true)) {
-            is DashResolution.Tracks -> dashJobs(id, again)
+            is DashResolution.Tracks -> dashJobs(id, again, start.soundOnly)
             null -> null
             else -> {
               fail(id, gen, DownloadErrorCode.UNSUPPORTED_FORMAT, "The source changed format")
@@ -1071,11 +1085,15 @@ internal class DownloadEngine(
     }
   }
 
-  /** A DASH download's tracks: the video representation and, when separate, its audio — each a file or segments. */
-  private fun dashJobs(id: String, resolved: DashResolution.Tracks): List<TrackJob> {
+  /**
+   * A DASH download's tracks: the video representation and, when separate, its audio — each a file or segments.
+   * [soundOnly]: the separate audio alone, when there is one.
+   */
+  private fun dashJobs(id: String, resolved: DashResolution.Tracks, soundOnly: Boolean): List<TrackJob> {
     val plan = resolved.plan
     val video = dashJob(plan.video, if (plan.audioOnly) TrackRole.AUDIO else TrackRole.VIDEO, partFileFor(id), checkpointFileFor(id), resolved.video?.sizeBytes)
     val audio = plan.audioTrack?.let { dashJob(it, TrackRole.AUDIO, audioPartFor(id), audioCheckpointFor(id), resolved.audio?.sizeBytes) }
+    if (soundOnly && audio != null) return listOf(audio)
     return listOfNotNull(video, audio)
   }
 
@@ -1138,18 +1156,22 @@ internal class DownloadEngine(
       id,
       gen,
       start,
-      hlsJobs(id, plan),
+      hlsJobs(id, plan, start.soundOnly),
       // Segment links expired: re-read the playlists (fresh tokens) and continue from the checkpoints. A playlist
       // that no longer describes the same stream restarts that track from zero instead of splicing another one in.
-      reResolve = { planOrFail(id, gen, start, expired = true)?.let { hlsJobs(id, it) } },
+      reResolve = { planOrFail(id, gen, start, expired = true)?.let { hlsJobs(id, it, start.soundOnly) } },
       // One timeline split by discontinuities cannot be rewritten as one MP4: such a stream is kept as it downloaded.
-      keepAsDownloaded = plan.hasDiscontinuities,
+      // ("Audio only" has no picture to stay in sync with: its parts are joined one after the other.)
+      keepAsDownloaded = (plan.audio.takeIf { start.soundOnly } ?: plan).hasDiscontinuities,
     )
   }
 
-  /** The variant's media playlist and, when its sound is a separate rendition, that rendition's playlist. */
-  private fun hlsJobs(id: String, plan: HlsPlan): List<TrackJob> = listOfNotNull(
-    TrackJob.Segmented(TrackRole.VIDEO, plan, partFileFor(id), checkpointFileFor(id)),
+  /**
+   * The variant's media playlist and, when its sound is a separate rendition, that rendition's playlist.
+   * [soundOnly]: the separate rendition alone, when there is one.
+   */
+  private fun hlsJobs(id: String, plan: HlsPlan, soundOnly: Boolean): List<TrackJob> = listOfNotNull(
+    TrackJob.Segmented(TrackRole.VIDEO, plan, partFileFor(id), checkpointFileFor(id)).takeUnless { soundOnly && plan.audio != null },
     plan.audio?.let { TrackJob.Segmented(TrackRole.AUDIO, it, audioPartFor(id), audioCheckpointFor(id)) },
   )
 
@@ -1358,13 +1380,14 @@ internal class DownloadEngine(
       id,
       gen,
       start,
-      splitJobs(id, resolved),
-      reResolve = { splitOrFail(id, gen, start, expired = true)?.let { splitJobs(id, it) } },
+      splitJobs(id, resolved, start.soundOnly),
+      reResolve = { splitOrFail(id, gen, start, expired = true)?.let { splitJobs(id, it, start.soundOnly) } },
     )
   }
 
-  private fun splitJobs(id: String, resolved: SplitResolution.Ready): List<TrackJob> = listOf(
-    TrackJob.Whole(TrackRole.VIDEO, resolved.video.finalUrl, partFileFor(id), resolved.video.sizeBytes),
+  /** [soundOnly]: the audio file alone. */
+  private fun splitJobs(id: String, resolved: SplitResolution.Ready, soundOnly: Boolean): List<TrackJob> = listOfNotNull(
+    TrackJob.Whole(TrackRole.VIDEO, resolved.video.finalUrl, partFileFor(id), resolved.video.sizeBytes).takeUnless { soundOnly },
     TrackJob.Whole(TrackRole.AUDIO, resolved.audio.finalUrl, audioPartFor(id), resolved.audio.sizeBytes),
   )
 
@@ -1504,6 +1527,11 @@ internal class DownloadEngine(
       finalizeAndComplete(id, gen, start, track.job.partFile, audioContainer, null)
       return
     }
+    val separateSound = results.singleOrNull()?.takeIf { start.soundOnly && it.job.role == TrackRole.AUDIO }
+    if (separateSound != null) {
+      extractSound(id, gen, start, TrackFile(separateSound.job.partFile, separateSound.container), brokenTimeline = keepAsDownloaded)
+      return
+    }
     val video = results.first { it.job.role == TrackRole.VIDEO }
     val audio = results.firstOrNull { it.job.role == TrackRole.AUDIO }
     // The video track is checked like any finished download (clean container, no encrypted track, a picture).
@@ -1513,6 +1541,10 @@ internal class DownloadEngine(
       expectedBytes = if (video.job is TrackJob.Segmented) video.bytes else null,
     )
     if (!verifiedOrFail(id, gen, video.job.partFile, expectation)) return
+    if (start.soundOnly) {
+      extractSound(id, gen, start, TrackFile(video.job.partFile, video.container), brokenTimeline = keepAsDownloaded)
+      return
+    }
     if (failedAsAudioOnly(id, gen, video.job.partFile, "This stream has no video")) return
 
     val videoFile = TrackFile(video.job.partFile, video.container, video.timeOffsetUs)
@@ -1574,6 +1606,10 @@ internal class DownloadEngine(
       }
     }
 
+  /** "Audio only": the sound of the downloaded [track] becomes the finished file; the video is never kept. */
+  private suspend fun extractSound(id: String, gen: Long, start: DownloadRow, track: TrackFile, brokenTimeline: Boolean = false) =
+    processAndFinalize(id, gen, start, ProcessingInput.Sound(track, brokenTimeline), keptContainer = Container.M4A, contentType = null)
+
   /**
    * Turns the downloaded file(s) into the library file ([MediaProcessing]): kept as downloaded, remuxed, merged or
    * transcoded; a produced file is verified like any download before it is finalized. Progress events carry the
@@ -1590,6 +1626,7 @@ internal class DownloadEngine(
     val total = when (input) {
       is ProcessingInput.Single -> input.track.file.length()
       is ProcessingInput.Split -> input.video.file.length() + input.audio.file.length()
+      is ProcessingInput.Sound -> input.track.file.length()
     }
     val result = try {
       processing.process(input, paths.workDir(id)) { stage, fraction ->
@@ -1619,7 +1656,9 @@ internal class DownloadEngine(
       is ProcessingResult.Done -> {
         val container = if (result.operation == ProcessingOperation.KEEP) keptContainer else result.container
         if (result.operation != ProcessingOperation.KEEP) {
-          val verdict = verification.verify(result.file, VerifyExpectation(container = container, expectedBytes = null))
+          // An M4A the app wrote is sniffed as MP4 (no M4A brand): any clean container passes.
+          val expected = container.takeIf { it != Container.M4A }
+          val verdict = verification.verify(result.file, VerifyExpectation(container = expected, expectedBytes = null))
           if (verdict is VerifyResult.Invalid) {
             val code = if (verdict.reason == ProbeFailure.DRM_PROTECTED) DownloadErrorCode.DRM_PROTECTED else DownloadErrorCode.INVALID_MEDIA
             fail(id, gen, code, "The processed file failed verification")

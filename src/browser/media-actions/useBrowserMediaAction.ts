@@ -307,6 +307,11 @@ export function useBrowserMediaAction(
         return;
       }
       const handoff = qualityHandoffRef.current;
+      if (created?.audioOnly) {
+        browserMediaActionService.endQualitySelection(handoff?.tabId);
+        qualityHandoffRef.current = null;
+        return;
+      }
       const fp =
         handoff?.fingerprint ??
         browserMediaActionService.getState().mediaFingerprint;

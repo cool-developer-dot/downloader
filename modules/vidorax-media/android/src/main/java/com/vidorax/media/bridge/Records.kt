@@ -104,10 +104,12 @@ data class VariantChoiceRecord(
   @Field val videoId: String? = null,
   @Field val audioId: String? = null,
   @Field val maxHeight: Int? = null,
+  /** "Audio only": the sound of the video is saved, not the video. Valid for every kind but `live`. */
+  @Field val audioOnly: Boolean? = null,
 ) : Record {
   fun toModel(): VariantChoice {
     if (maxHeight != null && maxHeight <= 0) invalid("variant.maxHeight must be positive")
-    return VariantChoice(videoId.nonBlank(), audioId.nonBlank(), maxHeight)
+    return VariantChoice(videoId.nonBlank(), audioId.nonBlank(), maxHeight, audioOnly == true)
   }
 }
 

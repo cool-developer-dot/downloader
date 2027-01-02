@@ -92,6 +92,11 @@ data class VariantChoice(
   val videoId: String?,
   val audioId: String?,
   val maxHeight: Int?,
+  /**
+   * "Audio only": the saved file is the video's sound. A separate audio track is downloaded on its own; a video that
+   * carries its sound is downloaded and the sound taken out of it. Any source kind but a live recording.
+   */
+  val audioOnly: Boolean = false,
 )
 
 /**

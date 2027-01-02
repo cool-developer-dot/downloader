@@ -24,7 +24,10 @@ export const lightVideoSheetEn = {
   rowHint: 'Downloads this quality',
   playRowHint: 'Long press to play it online instead',
   qualitiesA11y: 'Qualities',
-  noAudioOnly: 'This video has no separate audio to download. Download the video, then use Convert → Audio.',
+  noAudioOnly: 'This video has no sound to save.',
+  noAudioLive: 'This is a live stream. Record it first, then use Convert → Audio.',
+  /** Under "Audio · M4A" when the app takes the sound out of the video itself. */
+  audioFromVideo: 'Sound of this video, without the picture',
   // What a pasted link turned out to be, and the steps of checking it.
   reasonAudio: 'This audio file can’t be downloaded.',
   reasonStream: 'This stream was detected but can’t be downloaded yet.',

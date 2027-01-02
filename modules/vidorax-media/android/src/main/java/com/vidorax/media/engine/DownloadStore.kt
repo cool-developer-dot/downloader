@@ -28,7 +28,7 @@ internal val DownloadState.isTerminal: Boolean
 private val SECRET_HEADERS = setOf("cookie", "authorization", "proxy-authorization")
 
 /**
- * A persisted `downloads` row. `variant_json` holds an HLS or DASH choice; `audio_url` the audio file of a split
+ * A persisted `downloads` row. `variant_json` holds an HLS or DASH choice, or "Audio only"; `audio_url` the audio file of a split
  * download (the legacy manifest column stays NULL).
  */
 internal data class DownloadRow(
@@ -392,7 +392,7 @@ internal object RequestContextJson {
 }
 
 /**
- * JSON form of an HLS or DASH [VariantChoice] for `variant_json`. An HLS variant id is a playlist URL: only its
+ * JSON form of a [VariantChoice] for `variant_json` (an HLS or DASH choice, or any download's "Audio only"). An HLS variant id is a playlist URL: only its
  * scheme://host/path is kept (enough to re-select it from a refreshed playlist), never a signed query. A DASH
  * variant id is the manifest's representation id, kept as the manifest names it (bounded).
  */
@@ -404,6 +404,7 @@ internal object VariantChoiceJson {
     choice.videoId?.let { json.put("videoId", persistedId(it)) }
     choice.audioId?.let { json.put("audioId", persistedId(it)) }
     choice.maxHeight?.let { json.put("maxHeight", it) }
+    if (choice.audioOnly) json.put("audioOnly", true)
     return json.toString()
   }
 
@@ -418,6 +419,7 @@ internal object VariantChoiceJson {
         videoId = json.optString("videoId").ifBlank { null },
         audioId = json.optString("audioId").ifBlank { null },
         maxHeight = if (json.has("maxHeight")) json.getInt("maxHeight") else null,
+        audioOnly = json.optBoolean("audioOnly", false),
       )
     }.getOrNull()
   }

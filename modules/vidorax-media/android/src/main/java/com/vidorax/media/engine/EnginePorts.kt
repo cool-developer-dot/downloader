@@ -170,6 +170,7 @@ internal fun interface MediaProcessing {
         is ProcessingInput.Single ->
           ProcessingResult.Done(input.track.file, MediaProcessor.keptContainer(input.track.container), ProcessingOperation.KEEP)
         is ProcessingInput.Split -> ProcessingResult.Failed(DownloadErrorCode.MUX_FAILED, "merging is not available")
+        is ProcessingInput.Sound -> ProcessingResult.Failed(DownloadErrorCode.MUX_FAILED, "taking the sound out is not available")
       }
     }
   }

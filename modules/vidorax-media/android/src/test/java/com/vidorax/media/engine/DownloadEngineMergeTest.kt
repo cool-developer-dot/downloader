@@ -15,6 +15,7 @@ import com.vidorax.media.model.ProgressPhase
 import com.vidorax.media.model.RequestContext
 import com.vidorax.media.model.SiteId
 import com.vidorax.media.model.SourceKind
+import com.vidorax.media.model.VariantChoice
 import com.vidorax.media.net.HttpClient
 import com.vidorax.media.net.UrlPolicy
 import com.vidorax.media.plan.DashPlanner
@@ -402,5 +403,110 @@ class DownloadEngineMergeTest {
     assertEquals(Container.MP4, item.container)
     assertTrue(item.file.name.endsWith(".mp4"))
     assertMerged(item.file)
+  }
+
+  // ---------- Audio only ----------
+
+  private fun soundOnly(path: String, kind: SourceKind, audioPath: String? = null) =
+    request(path, kind, audioPath).copy(variant = VariantChoice(videoId = null, audioId = null, maxHeight = null, audioOnly = true))
+
+  private fun assertSoundOnly(id: String): File {
+    val row = row(id)
+    assertEquals("${row.errorCode} ${row.errorMessage}", DownloadState.COMPLETED, row.state)
+    val item = library.items[id]!!
+    assertEquals(Container.M4A, item.container)
+    assertTrue(item.file.name, item.file.name.endsWith(".m4a"))
+    val info = checkNotNull(MediaFiles.read(item.file, TrackContainer.MP4)) { "the finished file is readable" }
+    assertNotNull("sound", info.audio)
+    assertEquals("no picture", null, info.video)
+    assertFalse("the video is not kept", paths.workDir(id).exists())
+    return item.file
+  }
+
+  @Test fun audioOnlyOfAStreamWithItsSoundInsideTakesTheSoundOut() = runBlocking {
+    serve("/s/av.ts", fixture("/media/process/av.ts"), type = "video/mp2t")
+    playlist("/s/index.m3u8", "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2.0,\nav.ts\n#EXT-X-ENDLIST")
+    val engine = engine()
+    val record = engine.enqueue(soundOnly("/s/index.m3u8", SourceKind.HLS))
+    engine.awaitIdle()
+    val duration = MediaFiles.read(assertSoundOnly(record.id), TrackContainer.MP4)!!.audio!!.durationUs!!
+    assertTrue("$duration", duration in 1_800_000L..2_300_000L)
+  }
+
+  @Test fun audioOnlyOfAStreamCutByDiscontinuitiesKeepsTheSoundOfEveryPart() = runBlocking {
+    serve("/c/av.ts", fixture("/media/process/av.ts"), type = "video/mp2t")
+    serve("/c/again.ts", fixture("/media/process/av.ts"), type = "video/mp2t")
+    playlist("/c/index.m3u8", "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2.0,\nav.ts\n#EXT-X-DISCONTINUITY\n#EXTINF:2.0,\nagain.ts\n#EXT-X-ENDLIST")
+    val engine = engine()
+    val record = engine.enqueue(soundOnly("/c/index.m3u8", SourceKind.HLS))
+    engine.awaitIdle()
+    val duration = MediaFiles.read(assertSoundOnly(record.id), TrackContainer.MP4)!!.audio!!.durationUs!!
+    assertTrue("$duration", duration in 3_600_000L..4_600_000L)
+  }
+
+  @Test fun audioOnlyOfAVideoFileTakesTheSoundOut() = runBlocking {
+    serve("/o/av.mp4", fixture("/media/progressive/av.mp4"))
+    val engine = engine()
+    val record = engine.enqueue(soundOnly("/o/av.mp4", SourceKind.PROGRESSIVE))
+    engine.awaitIdle()
+    assertSoundOnly(record.id)
+    Unit
+  }
+
+  @Test fun audioOnlyOfASplitSourceDownloadsOnlyTheAudioFile() = runBlocking {
+    val video = fixture("/media/process/split-video.mp4")
+    serve("/q/video.mp4", video)
+    serve("/q/audio.m4a", fixture("/media/process/split-audio.m4a"), type = "audio/mp4")
+    val engine = engine()
+    val record = engine.enqueue(soundOnly("/q/video.mp4", SourceKind.SPLIT, "/q/audio.m4a"))
+    engine.awaitIdle()
+    assertSoundOnly(record.id)
+    assertEquals("only the classifying read of the video", 1, count("/q/video.mp4"))
+  }
+
+  @Test fun audioOnlyOfAStreamWithASeparateRenditionNeverFetchesThePicture() = runBlocking {
+    for (name in listOf("vinit.mp4", "fv0.m4s", "fv1.m4s", "ainit.mp4", "fa0.m4s", "fa1.m4s", "fa2.m4s")) {
+      serve("/g/$name", fixture("/media/hls-split/$name"))
+    }
+    playlist(
+      "/g/master.m3u8",
+      """
+      #EXTM3U
+      #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="main",DEFAULT=YES,URI="audio.m3u8"
+      #EXT-X-STREAM-INF:BANDWIDTH=300000,RESOLUTION=96x54,CODECS="avc1.64000a,mp4a.40.2",AUDIO="a"
+      video.m3u8
+      """,
+    )
+    playlist("/g/video.m3u8", "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:1\n#EXT-X-MAP:URI=\"vinit.mp4\"\n#EXTINF:1.0,\nfv0.m4s\n#EXTINF:1.0,\nfv1.m4s\n#EXT-X-ENDLIST")
+    playlist("/g/audio.m3u8", "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-TARGETDURATION:1\n#EXT-X-MAP:URI=\"ainit.mp4\"\n#EXTINF:1.02,\nfa0.m4s\n#EXTINF:1.0,\nfa1.m4s\n#EXTINF:0.02,\nfa2.m4s\n#EXT-X-ENDLIST")
+    val engine = engine()
+    val record = engine.enqueue(soundOnly("/g/master.m3u8", SourceKind.HLS))
+    engine.awaitIdle()
+    assertSoundOnly(record.id)
+    assertEquals(0, count("/g/fv1.m4s"))
+  }
+
+  @Test fun audioOnlyOfAVideoWithoutSoundSaysSo() = runBlocking {
+    serve("/w/silent.mp4", fixture("/media/progressive/video-only.mp4"))
+    val engine = engine()
+    val record = engine.enqueue(soundOnly("/w/silent.mp4", SourceKind.PROGRESSIVE))
+    engine.awaitIdle()
+    assertEquals(DownloadErrorCode.AUDIO_TRACK_MISSING, row(record.id).errorCode)
+    assertTrue(library.items.isEmpty())
+  }
+
+  @Test fun theSoundAndTheVideoOfOneLinkAreTwoDownloads() = runBlocking {
+    serve("/d/av.mp4", fixture("/media/progressive/av.mp4"))
+    val engine = engine()
+    val sound = engine.enqueue(soundOnly("/d/av.mp4", SourceKind.PROGRESSIVE))
+    engine.awaitIdle()
+    val video = engine.enqueue(request("/d/av.mp4", SourceKind.PROGRESSIVE))
+    engine.awaitIdle()
+    assertSoundOnly(sound.id)
+    assertEquals(DownloadState.COMPLETED, row(video.id).state)
+    assertMerged(library.items[video.id]!!.file)
+    assertTrue(row(sound.id).identityKey != row(video.id).identityKey)
+    // The choice survives a restart with its row.
+    assertEquals(true, VariantChoiceJson.decode(VariantChoiceJson.encode(row(sound.id).variant!!))?.audioOnly)
   }
 }

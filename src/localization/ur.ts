@@ -1228,6 +1228,7 @@ export const ur: CatalogStrings<typeof en> = {
     completedToast: 'ویڈیو ڈاؤن لوڈ ہو گئی',
     alreadyDownloadingToast: 'ویڈیو پہلے سے ڈاؤن لوڈ ہو رہی ہے',
     alreadyDownloadedToast: 'ویڈیو پہلے ہی ڈاؤن لوڈ ہو چکی ہے',
+    audioAlreadyDownloadedToast: 'آڈیو پہلے ہی ڈاؤن لوڈ ہو چکی ہے',
     filterAll: 'تمام',
     filterRunning: 'چل رہا',
     filterQueued: 'قطار میں',

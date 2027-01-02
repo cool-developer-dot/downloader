@@ -26,6 +26,9 @@ export type QualityOptionRowProps = {
 
 /** "1080p · MP4" for a video, "MP3 · 192 kbps" for audio; the label alone when the rest is unknown. */
 export function qualityRowTitle(option: DownloadQualityOption, kbps: (value: number) => string): string {
+  if (option.extractAudio) {
+    return `${option.label} · M4A`;
+  }
   if (option.isAudioOnly) {
     const bitrate = option.audioBitrate ?? option.averageBitrate ?? option.bitrate;
     const rate = typeof bitrate === 'number' && Number.isFinite(bitrate) && bitrate > 0 ? kbps(Math.round(bitrate / 1000)) : null;
@@ -39,10 +42,14 @@ export function qualityRowTitle(option: DownloadQualityOption, kbps: (value: num
 /** "Best · 120 MB", "54 MB", or the size alone; the unsupported badge for a quality that can't be downloaded. */
 export function qualityRowSubtitle(
   option: DownloadQualityOption,
-  input: { best: boolean; bestLabel: string; unsupportedLabel: string; notPlayableLabel?: string },
+  input: { best: boolean; bestLabel: string; unsupportedLabel: string; notPlayableLabel?: string; fromVideoLabel?: string },
 ): string | undefined {
   if (!option.downloadable) {
     return input.unsupportedLabel;
+  }
+  // The only audio there is, of a size nobody knows yet: the row says where it comes from.
+  if (option.extractAudio) {
+    return input.fromVideoLabel;
   }
   const size = formatQualityFileSize(option.estimatedFileSize ?? option.fileSize)?.replace(/^≈\s*/, '') ?? null;
   // A quality this phone cannot decode is saved as it is: never "Best", and its row says it may not play here.
@@ -75,6 +82,7 @@ export const QualityOptionRow = memo(function QualityOptionRow({
     bestLabel: t('lightVideoSheet.best'),
     unsupportedLabel: t('downloads.unsupportedBadge'),
     notPlayableLabel: t('lightVideoSheet.notPlayableHere'),
+    fromVideoLabel: t('lightVideoSheet.audioFromVideo'),
   });
   const canPlay = Boolean(onPlay) && !unsupported;
 

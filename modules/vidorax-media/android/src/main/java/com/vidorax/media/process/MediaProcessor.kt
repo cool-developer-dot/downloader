@@ -36,6 +36,12 @@ internal sealed interface ProcessingInput {
    * being refused as two different videos' tracks.
    */
   data class Split(val video: TrackFile, val audio: TrackFile, val sameTimeline: Boolean = false) : ProcessingInput
+
+  /**
+   * "Audio only": the sound of [track] — a video with its sound, or a separate audio track — as an M4A.
+   * [brokenTimeline]: a stream cut by discontinuities, whose parts each have their own clock.
+   */
+  data class Sound(val track: TrackFile, val brokenTimeline: Boolean = false) : ProcessingInput
 }
 
 internal enum class ProcessingOperation { KEEP, REMUX, MERGE, TRANSCODE }
@@ -86,6 +92,9 @@ internal object AndroidCodecSupport : CodecSupport {
  * - **Transcode** only a track the output cannot carry (MP3/AC-3 audio in MP4, MPEG-2 video…) to AAC / H.264 with the
  *   platform codecs; everything else is copied.
  *
+ * - **Sound** ("Audio only"): the audio track alone as an M4A — AAC copied as it is, anything else converted to AAC so
+ *   it plays everywhere (copied when this device has no decoder for it but an MP4 can carry it).
+ *
  * Every produced file is re-read and checked (a video track, the audio track when one went in, the expected length)
  * before it is reported as done. Failures carry the code the download fails with.
  */
@@ -104,6 +113,7 @@ internal class MediaProcessor(
       when (input) {
         is ProcessingInput.Single -> single(input.track, workDir, onProgress)
         is ProcessingInput.Split -> split(input.video, input.audio, workDir, onProgress, input.sameTimeline)
+        is ProcessingInput.Sound -> sound(input.track, input.brokenTimeline, workDir, onProgress)
       }
     } catch (e: ProcessingException) {
       ProcessingResult.Failed(e.code, e.message ?: "processing failed")
@@ -329,6 +339,148 @@ internal class MediaProcessor(
     return verified(merged.output, expectAudio = true, expectedDurationUs = expected, operation = ProcessingOperation.TRANSCODE, onProgress, merged, sameTimeline)
   }
 
+  // --- the sound alone ---
+
+  /**
+   * The sound of a transport stream cut by discontinuities: taken part by part ([TsParts]), then joined — copied when
+   * every part has the same sound format, else converted into one. A part without sound (a silent ad) is left out.
+   */
+  private suspend fun soundOfParts(
+    track: TrackFile,
+    parts: List<Pair<Long, Long>>,
+    workDir: File,
+    onProgress: (ProcessingStage, Double?) -> Unit,
+  ): ProcessingResult {
+    val context = currentCoroutineContext()
+    val cut = File(workDir, "sound-part.ts")
+    val sounds = ArrayList<File>(parts.size)
+    try {
+      for ((index, range) in parts.withIndex()) {
+        copyRange(track.file, range.first, range.second, cut) { context.ensureActive() }
+        when (val result = sound(track.copy(file = cut), brokenTimeline = true, workDir, onProgress = { _, _ -> }, whole = true)) {
+          is ProcessingResult.Done -> {
+            val kept = File(workDir, "sound-part-$index.m4a")
+            kept.delete()
+            if (!result.file.renameTo(kept)) return ProcessingResult.Failed(DownloadErrorCode.MUX_FAILED, "A part of the sound could not be kept")
+            sounds += kept
+          }
+          is ProcessingResult.Failed -> if (result.code != DownloadErrorCode.AUDIO_TRACK_MISSING) return result
+        }
+        onProgress(ProcessingStage.REMUXING, (index + 1.0) / parts.size)
+      }
+      if (sounds.isEmpty()) return ProcessingResult.Failed(DownloadErrorCode.AUDIO_TRACK_MISSING, "This video has no sound")
+      val output = File(workDir, PROCESSED_SOUND)
+      val copied = SoundJoiner.fits(sounds)
+      if (copied) {
+        SoundJoiner.join(sounds, output) { context.ensureActive() }
+      } else {
+        val converted = File(workDir, TRANSCODED_AUDIO)
+        onProgress(ProcessingStage.TRANSCODING, 0.0)
+        transcoder.transcode(TranscodeRequest(sounds.first(), TrackKind.AUDIO, next = sounds.drop(1)), converted) {
+          onProgress(ProcessingStage.TRANSCODING, it)
+        }
+        SoundJoiner.join(listOf(converted), output) { context.ensureActive() }
+        converted.delete()
+      }
+      return verifiedSound(output, if (copied) ProcessingOperation.REMUX else ProcessingOperation.TRANSCODE, onProgress)
+    } finally {
+      cut.delete()
+      sounds.forEach { it.delete() }
+    }
+  }
+
+  private fun copyRange(from: File, start: Long, end: Long, to: File, ensureActive: () -> Unit) {
+    try {
+      java.io.RandomAccessFile(from, "r").use { input ->
+        input.seek(start)
+        to.outputStream().use { out ->
+          val bytes = ByteArray(256 * 1024)
+          var left = end - start
+          while (left > 0) {
+            ensureActive()
+            val n = input.read(bytes, 0, minOf(left, bytes.size.toLong()).toInt())
+            if (n < 0) break
+            out.write(bytes, 0, n)
+            left -= n
+          }
+        }
+      }
+    } catch (e: java.io.IOException) {
+      val full = e.message?.contains("ENOSPC") == true || e.message?.contains("No space left", ignoreCase = true) == true
+      throw ProcessingException(if (full) DownloadErrorCode.NO_SPACE else DownloadErrorCode.MUX_FAILED, "A part of the video could not be read", e)
+    }
+  }
+
+  /** [whole]: the file is one part already, not to be cut again. */
+  private suspend fun sound(
+    downloaded: TrackFile,
+    brokenTimeline: Boolean,
+    workDir: File,
+    onProgress: (ProcessingStage, Double?) -> Unit,
+    whole: Boolean = false,
+  ): ProcessingResult {
+    if (brokenTimeline && !whole && downloaded.container == TrackContainer.TS) {
+      val context = currentCoroutineContext()
+      val parts = TsParts.find(downloaded.file) { context.ensureActive() }
+      if (parts.size > 1) return soundOfParts(downloaded, parts, workDir, onProgress)
+    }
+    if (downloaded.container == TrackContainer.MPEG_PS && Mpeg1SystemStream.isMpeg1(downloaded.file)) {
+      val rewrapped = File(workDir, REWRAPPED_PS)
+      val context = currentCoroutineContext()
+      onProgress(ProcessingStage.REMUXING, null)
+      Mpeg1SystemStream.rewrap(downloaded.file, rewrapped) { context.ensureActive() }
+      return try {
+        sound(downloaded.copy(file = rewrapped), brokenTimeline, workDir, onProgress)
+      } finally {
+        rewrapped.delete()
+      }
+    }
+    // Packed audio is read as ADTS; one that is not (MP3) is recognised from its bytes.
+    val track = if (MediaFiles.read(downloaded.file, downloaded.container) != null) downloaded else downloaded.copy(container = TrackContainer.UNKNOWN)
+    val info = MediaFiles.read(track.file, track.container)
+      ?: return ProcessingResult.Failed(DownloadErrorCode.UNSUPPORTED_FORMAT, "The sound of this video cannot be read")
+    if (info.encrypted) return ProcessingResult.Failed(DownloadErrorCode.DRM_PROTECTED, "This video is protected")
+    val audio = info.audio ?: return ProcessingResult.Failed(DownloadErrorCode.AUDIO_TRACK_MISSING, "This video has no sound")
+
+    val output = File(workDir, PROCESSED_SOUND)
+    val copied = audio.mimeType == AAC || (!codecs.canDecode(audio.mimeType) && audio.mimeType in Remuxer.MP4_AUDIO)
+    if (!copied && !codecs.canDecode(audio.mimeType)) {
+      return ProcessingResult.Failed(DownloadErrorCode.TRANSCODE_FAILED, "This device cannot decode ${audio.mimeType}")
+    }
+    val converted = File(workDir, TRANSCODED_AUDIO)
+    val source = if (copied) {
+      RemuxSource(track.file, track.container, takeVideo = false)
+    } else {
+      onProgress(ProcessingStage.TRANSCODING, 0.0)
+      transcoder.transcode(TranscodeRequest(track.file, TrackKind.AUDIO), converted) { onProgress(ProcessingStage.TRANSCODING, it) }
+      // Written again below: the converter leaves some 400 KB of free space at the front of its file.
+      RemuxSource(converted, TrackContainer.MP4, takeVideo = false)
+    }
+    val context = currentCoroutineContext()
+    onProgress(ProcessingStage.REMUXING, 0.0)
+    remuxer.remux(
+      listOf(source),
+      output,
+      OutputContainer.MP4,
+      onProgress = { onProgress(ProcessingStage.REMUXING, it) },
+      ensureActive = { context.ensureActive() },
+      soundOnly = true,
+      joinTimeline = brokenTimeline && copied,
+    )
+    converted.delete()
+    return verifiedSound(output, if (copied) ProcessingOperation.REMUX else ProcessingOperation.TRANSCODE, onProgress)
+  }
+
+  private fun verifiedSound(output: File, operation: ProcessingOperation, onProgress: (ProcessingStage, Double?) -> Unit): ProcessingResult {
+    onProgress(ProcessingStage.VERIFYING, null)
+    val produced = MediaFiles.read(output, TrackContainer.MP4)
+    if (produced == null || produced.audio == null || produced.video != null) {
+      output.delete()
+      return ProcessingResult.Failed(DownloadErrorCode.INVALID_MEDIA, "The audio file cannot be read back")
+    }
+    return ProcessingResult.Done(output, Container.M4A, operation)
+  }
+
   // --- helpers ---
 
   private suspend fun remux(
@@ -384,8 +536,8 @@ internal class MediaProcessor(
     // recording's two playlists start and stop at their own segment edges: one stream's tracks, kept in sync by their
     // timestamps, with the sound already trimmed to the picture.
     val audioSpan = remux?.audioSpanUs
-    if (audioSpan != null && !sameTimeline) {
-      val videoSpan = remux.videoSpanUs
+    val videoSpan = remux?.videoSpanUs
+    if (audioSpan != null && videoSpan != null && !sameTimeline) {
       if (abs(videoSpan.first - audioSpan.first) > MAX_START_SKEW_US) {
         output.delete()
         return ProcessingResult.Failed(DownloadErrorCode.TRACK_MISMATCH, "The audio and video do not start together")
@@ -406,6 +558,8 @@ internal class MediaProcessor(
   companion object {
     const val PROCESSED_MP4 = "processed.mp4"
     const val PROCESSED_WEBM = "processed.webm"
+    const val PROCESSED_SOUND = "processed-sound.m4a"
+    private const val AAC = "audio/mp4a-latm"
     const val TRANSCODED_VIDEO = "transcoded-video.mp4"
     const val TRANSCODED_AUDIO = "transcoded-audio.mp4"
 

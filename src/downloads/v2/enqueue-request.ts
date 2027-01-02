@@ -265,7 +265,9 @@ function positiveBytes(option: DownloadQualityOption): number | undefined {
  * actually downloadable is the native classifier's call right before enqueue (see `handOffVerifiedVariant`).
  */
 export function buildV2EnqueueRequest(input: V2HandoffInput): V2EnqueueDecision {
-  const { option } = input;
+  // "Audio only" of a video is requested as the video it comes from, marked `audioOnly`: the engine saves its sound.
+  const audioOnly = input.option.extractAudio === true && input.option.isLive !== true;
+  const option = audioOnly ? { ...input.option, isAudioOnly: false } : input.option;
   const source = httpUrl(option.sourceUrl);
   if (!source) {
     return { ok: false, reason: option.sourceUrl?.startsWith('blob:') ? 'UNSUPPORTED_SOURCE' : 'INVALID_SOURCE' };
@@ -307,8 +309,8 @@ export function buildV2EnqueueRequest(input: V2HandoffInput): V2EnqueueDecision 
       url: option.sourceUrl,
       kind: split ? 'split' : live ? 'live' : hls ? 'hls' : dash ? 'dash' : 'progressive',
       ...(audioSource ? { audioUrl: audioSource.toString() } : {}),
-      ...(maxHeight || videoId
-        ? { variant: { ...(videoId ? { videoId } : {}), ...(maxHeight ? { maxHeight } : {}) } }
+      ...(maxHeight || videoId || audioOnly
+        ? { variant: { ...(videoId ? { videoId } : {}), ...(maxHeight ? { maxHeight } : {}), ...(audioOnly ? { audioOnly } : {}) } }
         : {}),
       request: toV2RequestContext(input.requestContext, pageUrl),
       title: input.title.trim() || 'Video',

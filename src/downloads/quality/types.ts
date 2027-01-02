@@ -77,6 +77,8 @@ export type DownloadQualityOption = {
    * both and merges them (`kind: 'split'`).
    */
   audioSourceUrl?: string | null;
+  /** "Audio only" of a video: `sourceUrl` is the video, the engine saves only its sound (see `extracted-audio.ts`). */
+  extractAudio?: boolean;
 };
 
 /** @deprecated Prefer DownloadQualityOption — alias retained for Week 6 callers. */

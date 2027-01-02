@@ -109,7 +109,7 @@ class RemuxerTest {
       out,
       OutputContainer.MP4,
     )
-    assertEquals("video/avc", outcome.videoFormat.sampleMimeType)
+    assertEquals("video/avc", outcome.videoFormat?.sampleMimeType)
     assertEquals("audio/mp4a-latm", outcome.audioFormat?.sampleMimeType)
     val info = checkNotNull(MediaFiles.read(out, TrackContainer.MP4))
     assertNotNull(info.video)
@@ -445,6 +445,28 @@ class RemuxerTest {
     val info = checkNotNull(MediaFiles.read(result.file, TrackContainer.MP4))
     assertEquals("the MPEG-4 video is copied, not re-encoded", "video/mp4v-es", info.video?.mimeType)
     assertEquals("audio/mp4a-latm", info.audio?.mimeType)
+  }
+
+  @Test
+  fun `audio only copies AAC and converts any other sound to AAC`() = runBlocking {
+    val asked = mutableListOf<TranscodeRequest>()
+    val processor = MediaProcessor(transcoder = { request, out, _ ->
+      asked += request
+      fixture("split-audio.m4a").copyTo(out, overwrite = true)
+      TranscodeOutcome(out, "audio/mp4a-latm")
+    })
+    val copied = processor.process(ProcessingInput.Sound(TrackFile(fixture("av.ts"), TrackContainer.TS)), tmp.newFolder())
+    assertEquals(ProcessingOperation.REMUX, (copied as ProcessingResult.Done).operation)
+    assertTrue(asked.isEmpty())
+    val converted = processor.process(ProcessingInput.Sound(TrackFile(fixture("xvid-mp3.avi"), TrackContainer.AVI)), tmp.newFolder())
+    assertEquals(ProcessingOperation.TRANSCODE, (converted as ProcessingResult.Done).operation)
+    assertEquals(TrackKind.AUDIO, asked.single().track)
+    for (done in listOf(copied, converted)) {
+      assertEquals(Container.M4A, done.container)
+      val info = MediaFiles.read(done.file, TrackContainer.MP4)!!
+      assertNotNull(info.audio)
+      assertNull(info.video)
+    }
   }
 
   @Test

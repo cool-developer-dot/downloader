@@ -3560,6 +3560,32 @@ Sideways in full screen the knob was half cut off and the times were off the scr
   APK: `VidoraX-1.4.0-client-test-6.apk`. Tests: `stage-layout.test.ts`.
 - Client test APKs are signed with `android/app/debug.keystore`, so they install over each other.
 
+### 4.69 "Audio only" for a video whose sound is inside it (2027-01-02, client screenshot)
+
+The quality sheet refused "Audio only" unless the site offered an audio file ("This video has no separate audio").
+Dailymotion, most HLS and every plain MP4 keep the sound in the video.
+
+- **Sheet:** `src/downloads/quality/extracted-audio.ts` adds one "Audio · M4A" row (`extractAudio`) to every offer with
+  a video that can have sound and is not live. Source: a quality with its own audio file, else the smallest from 480p up
+  (short side), else the largest. The request is the video's, with `variant.audioOnly`.
+- **Engine:** `VariantChoice.audioOnly`, kept in `variant_json` (no schema change) and part of `DownloadIdentity`, so the
+  sound and the video of one link are two downloads. HLS/DASH/split with a separate audio track fetch only that track.
+  Otherwise the video is downloaded, its sound taken out (`ProcessingInput.Sound`) and the video dropped. AAC is copied,
+  anything else becomes AAC. No sound = `AUDIO_TRACK_MISSING`.
+- **Streams cut by discontinuities:** the ads have other track PIDs and their own clock, and a reader gave only the
+  sound before the first ad (36 of 266 s, reported as completed). `TsParts` finds the changes, each part's sound is
+  taken, `SoundJoiner` (or the converter, when the formats differ) joins them.
+- **Page button:** taking the sound no longer turns the button into "Downloaded"; the video can still be taken.
+- Transformer leaves about 400 KB of free space at the front of its files: converted sound is written once more.
+
+Checked on the A17 (client-test-7): two Dailymotion videos (one upright), the video after its sound, the same sound
+again ("Audio already downloaded"), MP4, WebM (Opus/Vorbis to AAC), HLS and DASH with separate sound, a stream with four
+discontinuities, a silent video, the app stopped in the middle of a download.
+**Not run:** the new Kotlin tests (the JUnit/Robolectric/MockWebServer jars are gone from this Mac's Gradle cache); there
+is no test for `TsParts`/`SoundJoiner` beyond the one in `DownloadEngineMergeTest`. The JS suite passed (3,431) before
+the last small text and button changes. Limit: a page with a single quality still starts the video at one tap, without
+the sheet; there Convert → Audio, or the link pasted under Downloads → Add, gives the sound.
+
 ## 5. How to resume
 
 1. **Read `docs/ARCHITECTURE.md` in full** if you haven't. It is the spec. Then `docs/ROADMAP.md` for what comes next.

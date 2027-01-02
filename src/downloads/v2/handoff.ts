@@ -248,7 +248,7 @@ export async function handOffVerifiedVariant(
     if (decision.request.request.cookieProfile) notifyIncognitoDownload();
     const record = result.record;
     // H19: the stream's subtitles, chosen by Download Settings (off by default), are fetched once it completed.
-    void attachSubtitleChoice(deps.engine, record.id, decision.request);
+    if (!decision.request.variant?.audioOnly) void attachSubtitleChoice(deps.engine, record.id, decision.request);
     acceptedByVariant.set(key, record.id);
     // Ask for the permissions from this gesture; a refusal never affects the download itself.
     void ensureDownloadNotificationPermission().then(() => ensureGalleryPermission());

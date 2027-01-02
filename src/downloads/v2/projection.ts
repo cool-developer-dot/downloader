@@ -61,7 +61,7 @@ const FAILURE_MESSAGES: Record<DownloadErrorCode, string> = {
   DUPLICATE: 'Video already downloaded',
   UNKNOWN: 'The download failed.',
   VIDEO_TRACK_MISSING: 'The video file has no picture, so it can’t be saved.',
-  AUDIO_TRACK_MISSING: 'The audio track of this video is missing.',
+  AUDIO_TRACK_MISSING: 'No sound was found in this video.',
   TRACK_MISMATCH: 'The audio doesn’t belong to this video. Reopen the page and download again.',
   SEGMENT_FAILED: 'Part of the stream couldn’t be downloaded. Retry later.',
   MUX_FAILED: 'Couldn’t merge the audio and video. Retry to try again.',

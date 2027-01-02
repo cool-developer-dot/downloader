@@ -189,11 +189,12 @@ export const QualitySelectionSheet = memo(function QualitySelectionSheet({
 
   const chooseAudio = useCallback(() => {
     if (audioOptions.length === 0) {
-      ToastAndroid.show(t('lightVideoSheet.noAudioOnly'), ToastAndroid.LONG);
+      // Every video with sound has an audio row: what is left is a live stream, or a video without sound.
+      ToastAndroid.show(t(videoOptions.some((option) => option.isLive) ? 'lightVideoSheet.noAudioLive' : 'lightVideoSheet.noAudioOnly'), ToastAndroid.LONG);
       return;
     }
     setTrack('audio');
-  }, [audioOptions.length, t]);
+  }, [audioOptions.length, t, videoOptions]);
 
   const showInput = phase === 'idle' || phase === 'failed' || phase === 'cancelled';
   const showAnalyzing = isAnalyzeBusy(phase);
@@ -475,7 +476,7 @@ export const QualitySelectionSheet = memo(function QualitySelectionSheet({
                           best={option.id === bestId}
                           onSelect={handleRowPress}
                           interactionDisabled={creating || playing}
-                          onPlay={playsChosenQuality(option) ? handlePlay : undefined}
+                          onPlay={playsChosenQuality(option) && !option.extractAudio ? handlePlay : undefined}
                           testID={`quality-option-${option.id}`}
                         />
                       ))}

@@ -48,6 +48,8 @@ internal object DownloadIdentity {
       parts += "v=" + (id.toHttpUrlOrNull()?.let { canonical(it, CREDENTIAL_FIELD).key } ?: id.take(MAX_VARIANT_ID))
     }
     variant?.maxHeight?.let { parts += "h=$it" }
+    // The sound of a video is another file than the video: having one never blocks the other.
+    if (variant?.audioOnly == true) parts += "a=1"
     if (resource.stripped) {
       parts += "p=" + (pageUrl?.trim()?.toHttpUrlOrNull()?.let { canonical(it, PAGE_NOISE_FIELD).key } ?: "")
     }

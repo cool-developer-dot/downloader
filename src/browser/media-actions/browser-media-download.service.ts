@@ -275,7 +275,8 @@ export async function enqueueVerifiedBrowserVariant(
 
   const player = generalPageMediaContextStore.getActive();
   const original =
-    isHls || isDash || isSplit
+    // (The sound of a reduced copy is the original's: "Audio only" does not fetch the larger file for it.)
+    isHls || isDash || isSplit || input.option.extractAudio
       ? null
       : await resolveOriginalFile({
           offeredUrl: input.option.sourceUrl,

@@ -25,7 +25,9 @@ export const lightVideoSheetUr: CatalogStrings<typeof lightVideoSheetEn> = {
   rowHint: 'یہ کوالٹی ڈاؤن لوڈ کرتا ہے',
   playRowHint: 'آن لائن چلانے کے لیے دیر تک دبائیں',
   qualitiesA11y: 'کوالٹیاں',
-  noAudioOnly: 'اس ویڈیو کی الگ آڈیو ڈاؤن لوڈ کے لیے نہیں ہے۔ ویڈیو ڈاؤن لوڈ کریں، پھر کنورٹ → آڈیو استعمال کریں۔',
+  noAudioOnly: 'اس ویڈیو میں محفوظ کرنے کے لیے آواز نہیں ہے۔',
+  noAudioLive: 'یہ لائیو اسٹریم ہے۔ پہلے اسے ریکارڈ کریں، پھر کنورٹ → آڈیو استعمال کریں۔',
+  audioFromVideo: 'اس ویڈیو کی آواز، تصویر کے بغیر',
   // What a pasted link turned out to be, and the steps of checking it.
   reasonAudio: 'یہ آڈیو فائل ڈاؤن لوڈ نہیں ہو سکتی۔',
   reasonStream: 'یہ اسٹریم مل گئی مگر ابھی ڈاؤن لوڈ نہیں ہو سکتی۔',

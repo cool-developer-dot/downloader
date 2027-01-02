@@ -12,6 +12,7 @@ export {
   selectDefaultQualityOption,
   sortQualityOptions,
 } from './normalize';
+export { withExtractedAudio } from './extracted-audio';
 export {
   buildMediaInfoLine,
   buildQualityAccessibilityLabel,

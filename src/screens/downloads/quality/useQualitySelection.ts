@@ -58,6 +58,7 @@ import {
   toCreateDownloadInput,
   plainLinkOutcome,
   unsupportedReasonCopy,
+  withExtractedAudio,
   type AnalyzedMediaSelection,
   type QualityOption,
 } from '@/downloads/quality';
@@ -371,7 +372,8 @@ export function useQualitySelection(
   const applyAnalysis = useCallback((analysis: MediaAnalysisResult) => {
     const next = normalizeAnalysisToSelection(analysis);
     const standalone = selectVerifiedStandaloneQualities(next.options);
-    const filtered = { ...next, options: standalone };
+    // "Audio only" of a video is the engine's work: without it there is nothing to offer.
+    const filtered = { ...next, options: getV2Engine() ? withExtractedAudio(standalone) : standalone };
     const defaultOption = selectDefaultQualityOption(filtered.options);
     setSelection(filtered);
     setSelectedId(defaultOption?.id ?? null);
@@ -830,7 +832,9 @@ export function useQualitySelection(
           // The same video again: say so over whatever screen is in front, never as a failure.
           const message = translate(
             handoff.duplicate === 'ALREADY_DOWNLOADED'
-              ? 'downloads.alreadyDownloadedToast'
+              ? selectedOption.extractAudio
+                ? 'downloads.audioAlreadyDownloadedToast'
+                : 'downloads.alreadyDownloadedToast'
               : 'downloads.alreadyDownloadingToast',
           );
           if (Platform.OS === 'android') {
@@ -838,9 +842,13 @@ export function useQualitySelection(
           }
           AccessibilityInfo.announceForAccessibility(message);
         } else {
+          // The page's button goes on offering the video after its sound: the sheet says the download started.
+          if (selectedOption.extractAudio && Platform.OS === 'android') {
+            ToastAndroid.show(translate('downloads.successToast'), ToastAndroid.SHORT);
+          }
           AccessibilityInfo.announceForAccessibility(handoff.deduped ? 'Already in your downloads' : 'Download started');
         }
-        onDownloadCreated?.({ downloadId: handoff.downloadId, duplicate: handoff.duplicate, pasted: pasted != null });
+        onDownloadCreated?.({ downloadId: handoff.downloadId, duplicate: handoff.duplicate, pasted: pasted != null, audioOnly: selectedOption.extractAudio === true });
         close({ consumed: true });
         return true;
       } catch {

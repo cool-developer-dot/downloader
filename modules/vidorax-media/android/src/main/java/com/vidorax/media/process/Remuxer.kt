@@ -36,10 +36,11 @@ internal enum class OutputContainer { MP4, WEBM }
 internal data class RemuxOutcome(
   val output: File,
   val container: OutputContainer,
-  val videoFormat: Format,
+  /** Null for a sound-only output. */
+  val videoFormat: Format?,
   val audioFormat: Format?,
   /** First and last presentation times written per track, on the output timeline. */
-  val videoSpanUs: LongRange,
+  val videoSpanUs: LongRange?,
   val audioSpanUs: LongRange?,
   val samplesWritten: Long,
 )
@@ -65,6 +66,8 @@ internal class ProcessingException(val code: DownloadErrorCode, message: String,
  * - `trimAudioToVideo` (a live recording's separately recorded video and sound, one stream's timeline cut at each
  *   playlist's own segment edges): the output starts with the picture and the sound before or after it is dropped,
  *   so the file has no seconds of sound over no picture. Audio samples are all key frames: any one can start or end.
+ * - `soundOnly`: the audio track alone is written ("Audio only" of a video). With no picture to stay in sync with,
+ *   `joinTimeline` lets the times of a stream cut by discontinuities (each part has its own clock) run on.
  */
 @OptIn(UnstableApi::class)
 internal class Remuxer {
@@ -75,8 +78,11 @@ internal class Remuxer {
     onProgress: (Double) -> Unit = {},
     ensureActive: () -> Unit = {},
     trimAudioToVideo: Boolean = false,
+    soundOnly: Boolean = false,
+    joinTimeline: Boolean = false,
   ): RemuxOutcome {
     require(sources.isNotEmpty()) { "nothing to remux" }
+    require(!joinTimeline || soundOnly) { "only a sound-only output can be re-timed" }
     output.delete()
     val readers = ArrayList<SourceReader>(sources.size)
     var muxer: Muxer? = null
@@ -88,14 +94,15 @@ internal class Remuxer {
         val reader = SourceReader.open(source)
         readers += reader
         val info = reader.tracks
-        if (source.takeVideo && !videoTaken) {
+        if (source.takeVideo && !soundOnly && !videoTaken) {
           info.firstOrNull { it.kind == TrackKind.VIDEO }?.let { reader.select(it, TrackKind.VIDEO); videoTaken = true }
         }
         if (source.takeAudio && !audioTaken) {
           info.firstOrNull { it.kind == TrackKind.AUDIO }?.let { reader.select(it, TrackKind.AUDIO); audioTaken = true }
         }
       }
-      if (!videoTaken) throw ProcessingException(DownloadErrorCode.VIDEO_TRACK_MISSING, "no video track to write")
+      if (!videoTaken && !soundOnly) throw ProcessingException(DownloadErrorCode.VIDEO_TRACK_MISSING, "no video track to write")
+      if (soundOnly && !audioTaken) throw ProcessingException(DownloadErrorCode.AUDIO_TRACK_MISSING, "no audio track to write")
       if (sources.any { it.takeAudio && !it.takeVideo } && !audioTaken) {
         throw ProcessingException(DownloadErrorCode.AUDIO_TRACK_MISSING, "the audio file has no audio track")
       }
@@ -146,9 +153,9 @@ internal class Remuxer {
           throw ProcessingException(DownloadErrorCode.MUX_FAILED, "${entry.track.mimeType} cannot be written: ${e.message}", e)
         }
       }
-      val video = selected.first { it.kind == TrackKind.VIDEO }
-      val videoReader = readers.first { video in it.selected }
-      val rotation = video.format.rotationDegrees
+      val video = selected.firstOrNull { it.kind == TrackKind.VIDEO }
+      val videoReader = video?.let { v -> readers.first { v in it.selected } }
+      val rotation = video?.format?.rotationDegrees ?: 0
       if (container == OutputContainer.MP4 && rotation in ROTATIONS && rotation != 0) {
         built.addMetadataEntry(Mp4OrientationData(rotation))
       }
@@ -157,6 +164,8 @@ internal class Remuxer {
       var written = 0L
       var lastReported = -1.0
       var lastTimeUs = 0L
+      var joinShiftUs = 0L
+      var frameUs = DEFAULT_AUDIO_FRAME_US
       while (true) {
         // The reader whose next sample comes first on the output timeline.
         var next: SourceReader? = null
@@ -176,7 +185,7 @@ internal class Remuxer {
           continue
         }
         if (next.sampleEncrypted) throw ProcessingException(DownloadErrorCode.DRM_PROTECTED, "encrypted samples")
-        if (trimAudioToVideo && entry.kind == TrackKind.AUDIO && next !== videoReader) {
+        if (trimAudioToVideo && video != null && videoReader != null && entry.kind == TrackKind.AUDIO && next !== videoReader) {
           // Sound before the first picture, or after the last one (the picture is all read: nothing comes later).
           val timeUs = next.sampleTimeUs + entry.offsetUs - origin
           if (timeUs < 0 || (!videoReader.hasSample && timeUs > (video.lastUs ?: Long.MIN_VALUE))) {
@@ -192,7 +201,18 @@ internal class Remuxer {
           if (read > 0) {
             buffer.position(0)
             buffer.limit(read)
-            val timeUs = next.sampleTimeUs + entry.offsetUs - origin
+            var timeUs = next.sampleTimeUs + entry.offsetUs - origin
+            if (joinTimeline) {
+              // A new part with its own clock (earlier, or far ahead): it goes on right after the sound before it.
+              val last = entry.lastUs
+              if (last == null) {
+                joinShiftUs = -timeUs
+              } else if (timeUs + joinShiftUs < last - JOIN_OVERLAP_US || timeUs + joinShiftUs > last + JOIN_GAP_US) {
+                joinShiftUs = last + frameUs - timeUs
+              }
+              timeUs += joinShiftUs
+              if (last != null && timeUs - last in 1..JOIN_GAP_US) frameUs = timeUs - last
+            }
             val flags = if (next.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) C.BUFFER_FLAG_KEY_FRAME else 0
             // Sound in several DASH periods can overlap at the joins (the next period re-sends the frames the last one
             // ended with): an audio frame that is not after the one before it is that same frame again — written once.
@@ -223,7 +243,7 @@ internal class Remuxer {
         }
       }
       ensureActive()
-      if (video.firstUs == null) throw ProcessingException(DownloadErrorCode.VIDEO_TRACK_MISSING, "the video track has no samples")
+      if (video != null && video.firstUs == null) throw ProcessingException(DownloadErrorCode.VIDEO_TRACK_MISSING, "the video track has no samples")
       val audio = selected.firstOrNull { it.kind == TrackKind.AUDIO }
       if (audio != null && audio.firstUs == null) {
         throw ProcessingException(DownloadErrorCode.AUDIO_TRACK_MISSING, "the audio track has no samples")
@@ -250,9 +270,9 @@ internal class Remuxer {
       return RemuxOutcome(
         output = output,
         container = container,
-        videoFormat = video.format,
+        videoFormat = video?.format,
         audioFormat = audio?.format,
-        videoSpanUs = video.span(),
+        videoSpanUs = video?.span(),
         audioSpanUs = audio?.span(),
         samplesWritten = written,
       )
@@ -428,6 +448,13 @@ internal class Remuxer {
     private const val CANCEL_CHECK_SAMPLES = 64L
     private const val FIRST_TIME_SAMPLES = 48
     private val ROTATIONS = setOf(0, 90, 180, 270)
+
+    /** `joinTimeline`: times this far back are the same frames sent again; further back, or this far ahead, a new clock. */
+    private const val JOIN_OVERLAP_US = 1_000_000L
+    private const val JOIN_GAP_US = 1_000_000L
+
+    /** One AAC frame at 44.1 kHz, until the track's own spacing is known. */
+    private const val DEFAULT_AUDIO_FRAME_US = 23_220L
 
     /** Video codecs whose configuration may be in-band only (recovered by [CodecConfig]). */
     private val IN_BAND_CONFIG = setOf("video/mp4v-es", "video/avc", "video/hevc")

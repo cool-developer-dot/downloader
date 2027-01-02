@@ -28,6 +28,8 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 internal data class TranscodeRequest(
   val input: File,
   val track: TrackKind,
+  /** Sound only: files whose sound goes on after [input]'s, in order. */
+  val next: List<File> = emptyList(),
 )
 
 internal data class TranscodeOutcome(val output: File, val mimeType: String?)
@@ -132,8 +134,9 @@ internal class TransformerTranscoder(private val context: Context) : Transcoder 
       val videoOnly = EditedMediaItem.Builder(item).setRemoveAudio(true).build()
       Composition.Builder(EditedMediaItemSequence.withVideoFrom(listOf(videoOnly))).build()
     } else {
-      val audioOnly = EditedMediaItem.Builder(item).setRemoveVideo(true).build()
-      Composition.Builder(EditedMediaItemSequence.withAudioFrom(listOf(audioOnly))).build()
+      val items = listOf(item) + request.next.map { MediaItem.fromUri(Uri.fromFile(it)) }
+      val audioOnly = items.map { EditedMediaItem.Builder(it).setRemoveVideo(true).build() }
+      Composition.Builder(EditedMediaItemSequence.withAudioFrom(audioOnly)).build()
     }
   }
 
